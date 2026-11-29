@@ -334,8 +334,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.patch("/api/review/bulk")
     def bulk_annotation(body: BulkAnnotation):
-        db.annotate(body.ids,{"inclusion_status":body.inclusion_status})
-        return {"updated":len(body.ids)}
+        updated = db.annotate(body.ids, {"inclusion_status":body.inclusion_status}, active_only=True)
+        return {"updated": updated}
 
     @app.patch("/api/clips/{clip_id}/bookmark")
     def bookmark(clip_id: str, body: Bookmark):

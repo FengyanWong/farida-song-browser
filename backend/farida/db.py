@@ -344,13 +344,20 @@ class Database:
             if not con.execute('DELETE FROM playlists WHERE id=?', (playlist_id,)).rowcount:
                 raise KeyError(playlist_id)
 
-    def annotate(self, ids, patch):
+    def annotate(self, ids, patch, *, active_only=False):
+        updated = 0
         with self.connect() as con:
+            con.execute("BEGIN IMMEDIATE")
             for clip_id in ids:
-                previous = con.execute("SELECT manual_fields FROM annotations WHERE clip_id=?", (clip_id,)).fetchone()
+                previous = con.execute(
+                    "SELECT a.manual_fields,p.active FROM annotations a JOIN parts p ON p.id=a.clip_id "
+                    "WHERE a.clip_id=?", (clip_id,),
+                ).fetchone()
                 if not previous:
                     raise KeyError(clip_id)
-                fields = set(json.loads(previous[0]))
+                if active_only and not previous["active"]:
+                    continue
+                fields = set(json.loads(previous["manual_fields"]))
                 values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
                 fields.update(values)
                 if "inclusion_status" in values:
@@ -359,6 +366,8 @@ class Database:
                 con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
                 if "notes" in patch:
                     con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
+                updated += 1
+        return updated
 
     def bookmark(self, clip_id, value):
         if not self.clip(clip_id):

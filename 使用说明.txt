@@ -1,7 +1,7 @@
-法里达 · 歌切收藏 v0.0.5
+法里达 · 歌切收藏 v0.0.6
 
 【打开应用】
-下载发行版后，双击 FaridaSongBrowser-0.0.5-windows-x64.exe。
+下载发行版后，双击 FaridaSongBrowser-0.0.6-windows-x64.exe。
 无需安装 Python，也无需安装本应用。浏览器会自动打开页面。
 应用运行时不显示终端窗口。关闭最后一个应用标签页后约 5 秒自动退出；再次双击 EXE 可重新打开页面。
 源码开发版本仍可通过「Start Farida.cmd」运行，需要 Python 3.10 或更新版本。
@@ -98,8 +98,8 @@ Windows 数据保存在：%LOCALAPPDATA%\FaridaSongBrowser
 需要备份时，先退出应用，再复制整个数据文件夹。
 
 【开源与版本】
-v0.0.5，Windows x64。此版本尚未进行代码签名。
+v0.0.6，Windows x64。此版本尚未进行代码签名。
 源码：https://github.com/FengyanWong/farida-song-browser
-发行版：https://github.com/FengyanWong/farida-song-browser/releases/tag/v0.0.5
+发行版：https://github.com/FengyanWong/farida-song-browser/releases/tag/v0.0.6
 软件采用 GNU GPL 第 3 版，不提供担保。完整许可见 LICENSE。
 原视频、歌曲、封面及角色素材权利属于各自权利人，详见 THIRD_PARTY_NOTICES.md。

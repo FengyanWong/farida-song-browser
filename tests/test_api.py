@@ -78,6 +78,33 @@ def test_bulk_validation_is_atomic(settings,video):
         assert db.clips()['total']==2
 
 
+def test_bulk_review_skips_a_part_removed_after_selection(settings, video):
+    app, _ = client_app(settings)
+    with TestClient(app) as client:
+        authorize(client)
+        db = app.state.db
+        source = db.source(1)
+        db.save_video(source, video, [])
+        active = video['bvid'] + ':100'
+        archived = video['bvid'] + ':200'
+        original_status = db.clip(archived)['inclusion_status']
+        db.save_video(source, {**video, 'pages': video['pages'][:1]}, [])
+
+        result = client.patch('/api/review/bulk', json={
+            'ids': [active, archived], 'inclusion_status': 'excluded',
+        })
+        assert result.json() == {'updated': 1}
+        assert db.clip(active)['inclusion_status'] == 'excluded'
+        # Direct annotations still belong to this CID if it later returns.
+        response = client.patch(f'/api/clips/{archived}/annotation', json={'notes': '保留备注'})
+        assert response.status_code == 200
+        db.save_video(source, video, [])
+        restored = db.clip(archived)
+        assert restored['inclusion_status'] == original_status
+        assert 'inclusion_status' not in restored['manual_fields']
+        assert restored['notes'] == '保留备注'
+
+
 def test_shutdown_requires_local_token_but_not_bilibili_login(settings):
     stopped = []
     app = create_app(settings, scan_on_start=False, shutdown_callback=lambda: stopped.append(True))

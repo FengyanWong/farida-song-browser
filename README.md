@@ -2,7 +2,7 @@
 
 轻量的哔哩哔哩歌切收藏工具。中文深色界面，显示封面、标题、UP 主和上传时间；点击标题即可在页面内播放，也可打开原视频。
 
-**[下载 Windows 版 v0.0.5](https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.5/FaridaSongBrowser-0.0.5-windows-x64.exe)** · [全部下载与更新说明](https://github.com/FengyanWong/farida-song-browser/releases/latest)
+**[下载 Windows 版 v0.0.6](https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.6/FaridaSongBrowser-0.0.6-windows-x64.exe)** · [全部下载与更新说明](https://github.com/FengyanWong/farida-song-browser/releases/latest)
 
 ## 开始使用
 

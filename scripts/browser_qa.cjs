@@ -1,4 +1,4 @@
-// Uses an installed Playwright package and Edge; neither is an app dependency.
+// Uses Playwright with Edge on Windows and bundled Chromium elsewhere.
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -6,7 +6,7 @@ const { chromium }=require(process.argv[2] || process.env.FARIDA_PLAYWRIGHT_PATH
 
 (async()=>{
   const output=path.resolve('.local/browser-qa');fs.mkdirSync(output,{recursive:true});
-  const browser=await chromium.launch({channel:'msedge',headless:true});
+  const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
   const page=await context.newPage();const errors=[];const checks=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -28,15 +28,28 @@ const { chromium }=require(process.argv[2] || process.env.FARIDA_PLAYWRIGHT_PATH
     await page.waitForFunction(async()=>{const jobs=await(await fetch('/api/sync')).json();return jobs[0].state==='completed';});
     checks.push('Automatic startup update includes all six enabled sources');
     await page.screenshot({path:path.join(output,'catalog-desktop.png'),fullPage:true});
+    const id=await page.locator('#clip-rows [data-select]').first().getAttribute('data-select');
+    const checkbox=page.locator(`[data-select="${id}"]`);
+    await page.route('**/api/clips?*',async route=>{
+      const response=await route.fetch(), result=await response.json();
+      result.items.reverse();
+      await checkbox.focus();
+      await route.fulfill({response,json:result});
+    },{times:1});
+    await page.locator('[data-view=catalog]').click();
+    await page.waitForFunction(id=>[...document.querySelectorAll('#clip-rows [data-select]')].at(-1)?.dataset.select===id,id);
+    assert.equal(await checkbox.evaluate(el=>el===document.activeElement),true);
+    checks.push('Keyboard focus follows the selected clip control when refreshed rows reorder');
     await page.locator('#search').fill('月亮');await page.waitForTimeout(500);
     assert.equal(await page.locator('#clip-rows tr').count(),1);checks.push('Chinese debounced search');
-    const openResponse=page.waitForResponse(r=>r.url().includes('/open')&&r.request().method()==='POST');
-    await page.locator('.row-title').click();const opened=await (await openResponse).json();
-    assert.equal(opened.url,'https://www.bilibili.com/video/BV0000000001/?p=1');checks.push('Title dispatches verified part URL to system-browser endpoint');
     await page.locator('[data-bookmark]').click();await page.waitForTimeout(300);
     await page.locator('#clip-filter').selectOption('bookmarked');await page.waitForTimeout(300);
     assert.equal(await page.locator('#clip-rows tr').count(),1);checks.push('Bookmark filter within clips tab');
-    await page.locator('[data-detail]').click();await page.locator('#detail-dialog').waitFor({state:'visible'});
+    await page.locator('[data-detail]').click();
+    const details=page.getByRole('dialog',{name:'片段详情',exact:true});
+    const openResponse=page.waitForResponse(r=>r.url().includes('/open')&&r.request().method()==='POST');
+    await details.locator('[data-open]').click();const opened=await (await openResponse).json();
+    assert.equal(opened.url,'https://www.bilibili.com/video/BV0000000001/?p=1');checks.push('Open original dispatches the verified part URL');
     assert.equal(await page.locator('#detail-content a[href="https://fareeda.songlist.cc/"]').textContent(),'CLANNADOR · 小法的歌单 ↗');
     checks.push('Song-list attribution and original-site link in clip details');
     await page.getByText('修改歌名、分组与备注',{exact:true}).click();
@@ -59,7 +72,7 @@ const { chromium }=require(process.argv[2] || process.env.FARIDA_PLAYWRIGHT_PATH
     assert.match(await curatedCard.textContent(),/1 首歌 · 1 个 BV 链接/);
     assert.equal(await curatedCard.locator('a').getAttribute('href'),'https://fareeda.songlist.cc/');
     checks.push('Curated song-list source with attribution, counts, and refresh control');
-    await page.locator('#add-source').click();await page.locator('#source-name').fill('测试来源');await page.locator('#source-url').fill('99887766');await page.locator('#source-form button[type=submit]').click();await page.waitForTimeout(300);
+    await page.locator('#add-source').click();await page.getByRole('dialog',{name:'添加来源',exact:true}).locator('#source-name').fill('测试来源');await page.locator('#source-url').fill('99887766');await page.locator('#source-form button[type=submit]').click();await page.waitForTimeout(300);
     assert.equal(await page.locator('.source-card').count(),7);checks.push('Source management');
     await page.locator('#sync-button').click();await page.waitForTimeout(150);
     await page.locator('#job-banner').waitFor({state:'visible'});await page.locator('[data-cancel]').first().click();
@@ -74,7 +87,7 @@ const { chromium }=require(process.argv[2] || process.env.FARIDA_PLAYWRIGHT_PATH
       canvas.getContext('2d').drawImage(image,0,0);image.close();
       return canvas.toDataURL('image/png').split(',')[1];
     });
-    await page.locator('#pet-settings').click();
+    await page.locator('#pet-settings').click();await page.getByRole('dialog',{name:'桌面小伙伴',exact:true}).waitFor();
     await page.locator('#pet-files').setInputFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');
     await page.locator('#pet-dialog .close-dialog').last().click();await page.reload();
