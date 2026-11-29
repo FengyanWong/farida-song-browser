@@ -1,16 +1,20 @@
-"""Test the upgrade from the public v0.0.5 EXE, or preflight two source run.py files."""
+"""Exercise the published v0.0.5 Windows EXE upgrade, or a Mac first run, using the release ZIP."""
 import argparse
 from contextlib import contextmanager
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import platform
+import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -20,31 +24,51 @@ OLD_VERSION = "0.0.5"
 OLD_EXE_SHA256 = "a20af25446e9883d87c47bd016bc87b954ca1cdcc2d65c5d8bcaa0e03f997d8a"
 
 
+def unpack(archive, destination):
+    folder = f"FaridaSongBrowser-{__version__}"
+    with zipfile.ZipFile(archive) as package:
+        for item in package.infolist():
+            path = PurePosixPath(item.filename)
+            if (not path.parts or path.parts[0] != folder or ".." in path.parts
+                    or "\\" in item.filename or ":" in item.filename
+                    or stat.S_IFMT(item.external_attr >> 16) not in (0, stat.S_IFDIR, stat.S_IFREG)):
+                raise ValueError(f"Unexpected ZIP entry: {item.filename}")
+        if sys.platform == "darwin":
+            # The macOS extractor preserves the executable bit stored in the ZIP.
+            subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(destination)], check=True)
+        else:
+            package.extractall(destination)
+    name = "Start Farida.cmd" if os.name == "nt" else "Start Farida.command"
+    launcher = destination / folder / name
+    assert launcher.is_file() and os.access(launcher, os.X_OK), f"Cannot launch {launcher}"
+    return launcher
+
+
 @contextmanager
-def launch(path, version, data_dir):
-    # Run one process at a time, each on its own loopback port, with the same catalog.
+def launch(path, version, data_dir, env, log):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    command = [sys.executable, "-X", "utf8", str(path)] if path.name == "run.py" else [str(path)]
-    command += ["--no-browser", "--no-startup-scan", "--port", str(port), "--data-dir", str(data_dir)]
-    env = os.environ.copy()
-    for key in ("PYTHONPATH", "PYTHONHOME", "FARIDA_COOKIE_FILE", "FARIDA_DATA_DIR"):
-        env.pop(key, None)
-    process = subprocess.Popen(command, cwd=path.parent, env=env)
+    command = ([os.environ["COMSPEC"], "/d", "/c", "call", path.name]
+               if path.suffix.lower() == ".cmd" else [str(path)])
+    command += ["--no-browser", "--no-startup-scan", "--port", str(port)]
+    # Exercise the OS-specific default directory, including the existing v0.0.5 layout.
+    process = subprocess.Popen(command, cwd=path.parent, env=env, stdout=log, stderr=log,
+                               stdin=subprocess.DEVNULL, start_new_session=os.name != "nt")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = f"http://127.0.0.1:{port}"
     token = None
 
     def api(endpoint, method="GET", body=None):
         headers = {"Content-Type": "application/json", "X-Farida-Token": token} if body is not None else {}
         payload = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/{endpoint}",
-                                         method=method, headers=headers, data=payload)
+        request = urllib.request.Request(f"{base}/api/{endpoint}", method=method, headers=headers, data=payload)
         with opener.open(request, timeout=5) as response:
             return json.load(response)
 
     try:
-        deadline = time.monotonic() + 60
+        # A clean extraction installs dependencies on its first launch.
+        deadline = time.monotonic() + 300
         while True:
             if process.poll() is not None:
                 raise RuntimeError(f"{path.name} exited during startup ({process.returncode})")
@@ -54,26 +78,50 @@ def launch(path, version, data_dir):
             except OSError:
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f"{path.name} did not start on port {port}")
-                time.sleep(0.2)
+                time.sleep(0.25)
         assert health["application"] == "farida-song-browser" and health["version"] == version, health
         assert int((data_dir / "ui-port.txt").read_text()) == port
         session = api("session")
-        # v0.0.5 supplies its version only on /health.
+        # v0.0.5 reports the version on /health.
         assert session.get("version", health["version"]) == version and session["can_shutdown"]
         token = session["token"]
         assert api("auth")["state"] == "signed_out"
+        with opener.open(base, timeout=5) as response:
+            assert "法里达" in response.read().decode("utf-8")
+        with opener.open(base + "/assets/frida.webp", timeout=5) as response:
+            assert response.read(4) == b"RIFF"
         yield api
         assert api("shutdown", "POST", {})["status"] == "stopping"
-        assert process.wait(timeout=30) == 0, f"{path.name} exited abnormally"
+        assert process.wait(timeout=30) == 0
+    except Exception:
+        log.seek(0)
+        print(log.read().decode("utf-8", errors="replace")[-4000:], file=sys.stderr)
+        raise
     finally:
         if process.poll() is None:
             if os.name == "nt":
-                # The one-file launcher has a child process serving HTTP.
                 subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             else:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=15)
+
+
+def seed(api, note):
+    overview = api("overview")
+    assert overview["bookmarked"] == 0 and not api("playlists")["items"]
+    clips = api("clips?page_size=3")["items"]
+    order = [clips[i]["id"] for i in (2, 0, 1)]
+    clip_url = f"clips/{order[0]}"
+    api(clip_url + "/bookmark", "PATCH", {"bookmarked": True})
+    api(clip_url + "/annotation", "PATCH", {
+        "display_song_title": "升级测试 · 歌名", "song_group": "升级测试 · 分组",
+        "inclusion_status": "needs_review", "notes": note,
+    })
+    playlist = api("playlists", "POST", {"name": "升级测试 · 歌单", "clip_ids": order})
+    source_id = api("sources")[0]["id"]
+    api(f"sources/{source_id}", "PATCH", {"display_name": "升级测试 · 来源", "enabled": False})
+    return playlist["id"], order, source_id, overview["entries"]
 
 
 def verify(api, playlist_id, order, source_id, entries, note):
@@ -92,56 +140,58 @@ def verify(api, playlist_id, order, source_id, entries, note):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("old", type=Path, help="official v0.0.5 Windows EXE, or its source run.py")
-    parser.add_argument("candidate", type=Path, help="candidate Windows EXE, or its source run.py")
+    parser.add_argument("archive", type=Path, help="release ZIP to extract and launch")
+    parser.add_argument("--old-exe", type=Path, help="published v0.0.5 EXE (required on Windows)")
+    parser.add_argument("--report", type=Path, help="write the passing JSON report here")
     args = parser.parse_args()
-    old, candidate = args.old.resolve(strict=True), args.candidate.resolve(strict=True)
-    if not __debug__ or __version__ == OLD_VERSION:
-        parser.error("Run without -O from the candidate release checkout")
-    source_mode = old.name == candidate.name == "run.py"
-    hashes = {}
-    if not source_mode:
-        if os.name != "nt" or old.suffix.lower() != ".exe" or candidate.suffix.lower() != ".exe":
-            parser.error("Supply two Windows EXEs on Windows, or two source run.py files")
-        hashes = {"old_sha256": hashlib.sha256(old.read_bytes()).hexdigest(),
-                  "candidate_sha256": hashlib.sha256(candidate.read_bytes()).hexdigest()}
-        if hashes["old_sha256"] != OLD_EXE_SHA256:
+    if not __debug__ or sys.platform not in ("darwin", "win32"):
+        parser.error("Run on macOS or Windows without -O")
+    if bool(args.old_exe) != (os.name == "nt"):
+        parser.error("Pass --old-exe with the published v0.0.5 Windows EXE only on Windows")
+    archive = args.archive.resolve(strict=True)
+    report = {"platform": platform.system(), "architecture": platform.machine(),
+              "candidate_version": __version__, "zip_sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+    old = args.old_exe.resolve(strict=True) if args.old_exe else None
+    if old:
+        digest = hashlib.sha256(old.read_bytes()).hexdigest()
+        if digest != OLD_EXE_SHA256:
             parser.error("The old EXE does not match the published v0.0.5 Windows download")
+        report.update(old_version=OLD_VERSION, old_exe_sha256=digest)
 
-    old_note, new_note = "来自旧版的备注", "新版重启后保留的备注"
-    with tempfile.TemporaryDirectory(prefix="farida-upgrade-") as workspace:
-        data_dir = Path(workspace) / "升级测试"
-        with launch(old, OLD_VERSION, data_dir) as api:
-            overview = api("overview")
-            entries = overview["entries"]
-            assert overview["bookmarked"] == 0 and not api("playlists")["items"]
-            clips = api("clips?page_size=3")["items"]
-            order = [clips[i]["id"] for i in (2, 0, 1)]
-            clip_url = f"clips/{order[0]}"
-            api(clip_url + "/bookmark", "PATCH", {"bookmarked": True})
-            api(clip_url + "/annotation", "PATCH", {
-                "display_song_title": "升级测试 · 歌名", "song_group": "升级测试 · 分组",
-                "inclusion_status": "needs_review", "notes": old_note,
-            })
-            playlist = api("playlists", "POST", {"name": "升级测试 · 歌单", "clip_ids": order})
-            source_id = api("sources")[0]["id"]
-            api(f"sources/{source_id}", "PATCH", {"display_name": "升级测试 · 来源", "enabled": False})
-            expected = (playlist["id"], order, source_id, entries)
-            verify(api, *expected, old_note)
-        with launch(candidate, __version__, data_dir) as api:
-            verify(api, *expected, old_note)
-            api(clip_url + "/annotation", "PATCH", {"notes": new_note})
-        with launch(candidate, __version__, data_dir) as api:
-            verify(api, *expected, new_note)
-
-    print(json.dumps({
-        "mode": "source-preflight" if source_mode else "windows-exe-upgrade",
-        "old_version": OLD_VERSION, "candidate_version": __version__, **hashes,
-        "catalog_entries": entries,
-        "checks": ["signed-out isolated catalog", "bookmark", "manual title, group, status and note",
-                   "playlist name and order", "source name and disabled state",
-                   "candidate note edit survived restart", "three clean exits"],
-    }))
+    with tempfile.TemporaryDirectory(prefix="Farida 升级 ") as workspace:
+        root = Path(workspace)
+        launcher = unpack(archive, root / "歌曲 app")
+        env = os.environ.copy()
+        for key in ("PYTHONPATH", "PYTHONHOME", "FARIDA_COOKIE_FILE", "FARIDA_DATA_DIR"):
+            env.pop(key, None)
+        data_root = root / "测试用户"
+        if os.name == "nt":
+            env["LOCALAPPDATA"] = str(data_root)
+            data_dir = data_root / "FaridaSongBrowser"
+        else:
+            env["XDG_DATA_HOME"] = str(data_root)
+            data_dir = data_root / "farida-song-browser"
+        old_note, new_note = "初次启动的备注", "再次启动后保留的备注"
+        with (root / "launcher.log").open("w+b") as log:
+            with launch(old or launcher, OLD_VERSION if old else __version__, data_dir, env, log) as api:
+                expected = seed(api, old_note)
+                verify(api, *expected, old_note)
+            with launch(launcher, __version__, data_dir, env, log) as api:
+                verify(api, *expected, old_note)
+                api(f"clips/{expected[1][0]}/annotation", "PATCH", {"notes": new_note})
+            with launch(launcher, __version__, data_dir, env, log) as api:
+                verify(api, *expected, new_note)
+        report.update(mode="windows-exe-to-zip" if old else "macos-zip",
+                      launcher=launcher.name, catalog_entries=expected[3], checks=[
+                          "native launcher in extracted Unicode path", "default data directory",
+                          "catalog, UI and artwork", "bookmark, title, group, status and Unicode note",
+                          "playlist name and order", "source name and disabled state",
+                          "note edit survived restart", "three clean exits",
+                      ])
+    evidence = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    if args.report:
+        args.report.write_text(evidence, encoding="utf-8")
+    print(evidence, end="")
 
 
 if __name__ == "__main__":

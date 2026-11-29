@@ -20,22 +20,8 @@ as the optional companion at `frontend/assets/frida.webp`; its character artwork
 is separate from the application source license. The app's 法. logo is rendered
 from text, and no Microsoft font files are redistributed.
 
-## Windows executable
+## Python dependencies
 
-The executable bundles Python and these runtime packages: FastAPI, Starlette,
-HTTPX, HTTPCore, AnyIO, Uvicorn, Pydantic, pydantic-core, Segno, Certifi, Click,
-Colorama, h11, wsproto, IDNA, annotated-doc, annotated-types, OpenTelemetry API,
-typing-extensions, and typing-inspection. Exact versions are pinned in
-`requirements-lock.txt`. They retain their own license terms.
-
-The Windows ZIP includes `licenses/` with the installed distributions' license
-texts, Python's license, and a manifest of exact package versions and upstream
-distribution links. These notices are also embedded in the standalone executable.
-Package source distributions are available from the version-specific PyPI links
-in that manifest. The corresponding dependency source distributions are provided
-alongside the release for rebuilding the bundled application.
-
-PyInstaller builds the executable under its bootloader exception; its license is
-included with the bundled notices. Pillow is used only to render the build icon,
-and is not bundled into the application. Build-tool versions are pinned in
-`requirements-build.txt`.
+The launchers install the versions in `requirements-lock.txt` into a local
+Python virtual environment. Each dependency keeps its upstream license and
+distribution notices. Python is supplied by the user's Python installation.

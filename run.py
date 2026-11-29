@@ -113,7 +113,7 @@ def main():
         from farida.catalog_snapshot import seed_new_catalog
         from farida.resources import resource_root
     except ImportError:
-        print("Dependencies are not installed. Run Start Farida.cmd, or: python -m pip install -r requirements.txt")
+        print("Dependencies are missing. Open Start Farida.cmd on Windows or Start Farida.command on macOS to install them.")
         return 1
     remembered_port=settings.data_dir/'ui-port.txt'
     try:
