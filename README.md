@@ -2,7 +2,7 @@
 
 轻量的哔哩哔哩歌切收藏工具。中文深色界面，显示封面、标题、UP 主和上传时间；点击标题即可在页面内播放，也可打开原视频。
 
-**[下载 Windows / macOS 通用 ZIP v0.0.6](https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.6/FaridaSongBrowser-0.0.6.zip)** · [全部下载与更新说明](https://github.com/FengyanWong/farida-song-browser/releases/latest)
+**[下载 Windows / macOS 通用 ZIP](https://github.com/FengyanWong/farida-song-browser/releases/latest)**
 
 ## 开始使用
 
@@ -13,7 +13,7 @@
 
 关闭最后一个应用标签页后约 5 秒自动退出。刷新页面、切换标签页不会退出；再次双击启动脚本即可重新打开。
 
-## 源码版 v0.0.26
+## 功能
 
 - **找歌**　按歌名、UP 主、BV 号或分 P 链接搜索。可按上传日期筛选、合并同歌版本，也可跨页勾选歌曲。
 - **播放**　支持自建歌单、随机、循环和继续上次播放。歌单可拖动排序，也可复制或粘贴 B 站链接。
@@ -26,7 +26,7 @@
 
 默认采集离落、CLANNADOR、阿见、稻草仁尔的投稿，以及同时带有「法里达」「直播切片」标签的视频。启用整理歌单时，更新会先读取 **CLANNADOR** 的公开索引，再按顺序查 B 站视频。来源卡片的「查看待补全链接」可打开索引中尚无本机视频资料的条目。[小法的歌单](https://fareeda.songlist.cc/)
 
-GitHub 提供程序和随附的公开目录。之后采集的链接、歌单和收藏保存在本机。Windows 的数据目录是 `%LOCALAPPDATA%\FaridaSongBrowser`，macOS 默认使用 `~/.local/share/farida-song-browser`。从 Windows v0.0.5 升级时，先在旧版账号菜单中选择「退出应用」，再双击解压目录中的 `Start Farida.cmd`，原有数据会自动载入。如需备份，可在退出应用后复制数据目录。
+GitHub 提供程序和随附的公开目录。之后采集的链接、歌单和收藏保存在本机。Windows 的数据目录是 `%LOCALAPPDATA%\FaridaSongBrowser`，macOS 默认使用 `~/.local/share/farida-song-browser`。从 Windows v0.0.6 升级时，先在旧版账号菜单中选择「退出应用」，再双击解压目录中的 `Start Farida.cmd`，原有数据会自动载入。如需备份，可在退出应用后复制数据目录。
 
 ## 更多
 

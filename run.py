@@ -191,7 +191,7 @@ def main():
             from farida.catalog_snapshot import seed_new_catalog
             from farida.resources import resource_root
         except ImportError:
-            print("Dependencies are not installed. Run Start Farida.cmd, or: python -m pip install -r requirements.txt")
+            print("Open Start Farida.cmd on Windows or Start Farida.command on macOS to install the missing dependencies.")
             return 1
         remembered_port.write_text(str(port), encoding="utf-8")
         if seed_new_catalog(settings.db_path, resource_root() / "data" / "catalog.json"):

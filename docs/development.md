@@ -4,7 +4,7 @@
 
 ## 从源码运行
 
-需要 Python 3.10 或更新版本。Windows 可直接运行仓库中的 `Start Farida.cmd`，或手动创建环境：
+建议使用 Python 3.12。启动脚本需要 Python 3.11 或更新版本。在 Windows 打开 `Start Farida.cmd`，在 macOS 打开 `Start Farida.command`，也可手动创建开发环境：
 
 ```powershell
 py -3 -m venv .venv
@@ -14,7 +14,7 @@ py -3 -m venv .venv
 ```
 
 Linux / macOS 使用 `python3` 和 `.venv/bin/python`。测试使用离线数据，不需要哔哩哔哩登录。
-源码方式保留终端输出；Windows EXE 不显示终端。关闭最后一个应用标签页约 5 秒后自动退出，也可从账号菜单或登录界面选择「退出应用」。
+ZIP 启动后会保留终端窗口。关闭最后一个应用标签页约 5 秒后自动退出，也可从账号菜单或登录界面选择「退出应用」。
 每个页面通过同源 WebSocket 保持连接，不使用后台标签页定时心跳。刷新和页面恢复会重新连接，退出时沿用正常采集清理流程。
 
 应用只监听 `127.0.0.1`，默认端口为 8765；端口被占用时自动选择并记住其他端口。
@@ -25,7 +25,7 @@ Linux / macOS 使用 `python3` 和 `.venv/bin/python`。测试使用离线数据
 配置示例见 [`config.example.env`](../config.example.env)，该文件不会自动加载。
 数据目录默认为 Windows 的 `%LOCALAPPDATA%\FaridaSongBrowser`，或其他系统的
 `$XDG_DATA_HOME/farida-song-browser`（未设置时为 `~/.local/share/farida-song-browser`）。
-EXE 的诊断输出保存在数据目录下的 `launcher.log`。备份前先退出应用，再复制整个数据目录。
+启动脚本的终端窗口会显示诊断信息。备份前先退出应用，再复制整个数据目录。
 
 ## 播放与本地歌单
 
@@ -54,30 +54,14 @@ EXE 的诊断输出保存在数据目录下的 `launcher.log`。备份前先退�
 手动 JSON 备份格式 v2 包含最近播放，兼容恢复不含历史记录的 v1 文件。
 恢复前会生成恢复副本；不包含登录凭据。自动每日备份尚未启用。
 
-## 构建 Windows EXE
+## 构建通用 ZIP
 
-使用 Windows x64、Python 3.12。运行时依赖锁定在 `requirements-lock.txt`，构建依赖锁定在 `requirements-build.txt`。
+在仓库根目录中运行 `python scripts/build_portable.py`。生成的 ZIP 和 SHA-256 校验文件位于 `release/`。
+压缩包只使用仓库内的应用源码、界面、公开目录和启动文件。首次运行时，启动脚本通过 pip 安装 `requirements-lock.txt` 中的运行时依赖。
 
-```powershell
-py -3.12 -m venv .build-venv
-.\.build-venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.build-venv\Scripts\python.exe -X utf8 scripts\build_windows.py
-.\.build-venv\Scripts\python.exe -X utf8 scripts\download_dependency_sources.py
-.\.build-venv\Scripts\python.exe -X utf8 scripts\smoke_exe.py release\FaridaSongBrowser-0.0.26-windows-x64.exe
-```
-
-产物在 `release/`：单文件 EXE、ZIP、公开目录与链接清单、依赖源码包及 SHA-256 校验值。
-EXE 包含 Python 运行时、界面、Frida 精灵图、公开目录和许可证；用户无需安装 Python。
-每个发行版本的对应源码保存在同名 Git 标签中，依赖源码包附上游地址及校验信息。
-
-构建只使用已提交的 `data/`，不会读取个人数据库。需要更新公开目录时，先运行：
-
-```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts\export_public_catalog.py
-```
-
-检查并提交 `data/` 后再打包。详见[目录说明](../data/README.md)。
-本地数据库、账号会话、构建环境和发行文件都由 `.gitignore` 排除。
+在 macOS 上运行 `python scripts/smoke_upgrade.py release/FaridaSongBrowser-0.0.7.zip` 验证解压后的启动脚本和重启。
+在 Windows 上用同一脚本和 ZIP，再传入 `--old-zip` 及公开的 v0.0.6 ZIP 路径，即可用隔离目录验证旧版升级。
+每个正式版本的源码由同名 Git 标签标识。
 
 ## 排查接口问题
 
