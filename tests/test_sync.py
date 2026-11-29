@@ -46,6 +46,23 @@ async def test_full_scan_and_repeat_are_idempotent(db,settings,video):
     assert db.overview()["entries"]==2 and db.overview()["submissions"]==1
 
 
+async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, settings, video):
+    db.update_source(2, {"enabled": False})
+    worker = Collector(db, settings, lambda _: FakeAdapter(video))
+    for invalid_id in (2, 999):
+        with pytest.raises(ValueError, match="所选来源不存在或已停用"):
+            worker.start([1, invalid_id], "incremental")
+    assert db.jobs() == []
+
+    job = worker.start([3, 1, 3], "incremental")
+    assert job["source_ids"] == [3, 1]
+    assert {key: cp["source_url"] for key, cp in job["checkpoints"].items()} == {
+        str(sid): db.source(sid)["canonical_url"] for sid in (3, 1)
+    }
+    worker.cancel(job["id"])
+    await worker.task
+
+
 @pytest.mark.parametrize("malformed", [{"owner": "unknown"}, {"pages": [None]}])
 async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
     bad_bvid = "BV0000000001"

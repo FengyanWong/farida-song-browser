@@ -23,23 +23,30 @@ class Collector:
     def start(self, source_ids, mode):
         if self.task and not self.task.done():
             raise ValueError("已有采集任务正在运行")
-        if not source_ids:
-            source_ids = [s["id"] for s in self.db.sources() if s["enabled"]]
-        source_ids = list(dict.fromkeys(source_ids))
-        if not source_ids:
-            raise ValueError("请先启用至少一个来源")
-        for source_id in source_ids:
-            source = self.db.source(source_id)
-            if not source or not source["enabled"]:
-                raise ValueError("所选来源不存在或已停用")
-        checkpoints = {str(sid): {"page":1,"seen":[],"page_hashes":{},"state":"pending",
-                       "processed":0,"unavailable":[],"source_url":self.db.source(sid)["canonical_url"],
-                       "added_clips":0,"added_included":0,"attempted_at":None} for sid in source_ids}
         job_id = uuid.uuid4().hex
-        try:
-            self.db.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,checkpoints,started_at,heartbeat) VALUES(?,?,?,'queued',?,?,?)", (job_id,encode(source_ids),mode,encode(checkpoints),now(),now()))
-        except sqlite3.IntegrityError:
-            raise ValueError("已有采集任务正在运行") from None
+        with self.db.connect() as con:
+            # Keep source edits from changing the selected URLs before the job is queued.
+            con.execute("BEGIN IMMEDIATE")
+            select = "SELECT id,canonical_url FROM sources WHERE enabled=1"
+            if source_ids:
+                source_ids = list(dict.fromkeys(source_ids))
+                urls = dict(con.execute(select + " AND id IN (SELECT value FROM json_each(?))",
+                                        (encode(source_ids),)))
+                if len(urls) != len(source_ids):
+                    raise ValueError("所选来源不存在或已停用")
+            else:
+                urls = dict(con.execute(select + " ORDER BY id"))
+                source_ids = list(urls)
+                if not source_ids:
+                    raise ValueError("请先启用至少一个来源")
+            checkpoints = {str(sid): {"page":1,"seen":[],"page_hashes":{},"state":"pending",
+                           "processed":0,"unavailable":[],"source_url":urls[sid],
+                           "added_clips":0,"added_included":0,"attempted_at":None} for sid in source_ids}
+            try:
+                con.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,checkpoints,started_at,heartbeat) "
+                            "VALUES(?,?,?,'queued',?,?,?)", (job_id,encode(source_ids),mode,encode(checkpoints),now(),now()))
+            except sqlite3.IntegrityError:
+                raise ValueError("已有采集任务正在运行") from None
         return self._schedule(job_id)
 
     def resume(self, job_id):

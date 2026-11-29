@@ -182,7 +182,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if not startup_pending or (not preview_mode and login.status()['state'] != 'connected'):
             return
         startup_pending = False
-        if any(source['enabled'] for source in db.sources()):
+        if db.one("SELECT 1 FROM sources WHERE enabled=1 LIMIT 1"):
             collector.start([], 'incremental')
 
     async def initialize_account():
