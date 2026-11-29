@@ -1,4 +1,6 @@
 import asyncio
+import sqlite3
+from contextlib import contextmanager
 from copy import deepcopy
 
 import httpx
@@ -297,6 +299,52 @@ async def test_one_job_at_a_time(db,settings,video):
     worker.start([1],"full")
     with pytest.raises(ValueError):worker.start([2],"full")
     await worker.task
+
+
+def test_resume_keeps_validated_sources_locked_until_the_job_is_queued(db, settings, monkeypatch):
+    worker = Collector(db, settings)
+    monkeypatch.setattr(worker, "_schedule", db.job)
+    job_id = worker.start([1], "full")["id"]
+    db.execute("UPDATE sync_jobs SET state='cancelled',cancel_requested=1 WHERE id=?", (job_id,))
+    connect = db.connect
+    attempts = []
+    with connect() as editor:
+        editor.execute("PRAGMA busy_timeout=0")
+
+        def try_disable_source(statement):
+            if attempts or not statement.startswith("UPDATE sync_jobs"):
+                return
+            try:
+                editor.execute("UPDATE sources SET enabled=0 WHERE id=1")
+                editor.commit()
+                attempts.append("edited")
+            except sqlite3.OperationalError as error:
+                attempts.append(str(error))
+
+        @contextmanager
+        def observed_connection():
+            with connect() as con:
+                con.set_trace_callback(try_disable_source)
+                yield con
+
+        monkeypatch.setattr(db, "connect", observed_connection)
+        resumed = worker.resume(job_id)
+    assert attempts == ["database is locked"]
+    assert resumed["state"] == "queued" and resumed["cancel_requested"] == 0
+    assert db.source(1)["enabled"]
+
+
+@pytest.mark.parametrize("edit", [{"enabled": False}, {"url": "123456"}])
+def test_source_edit_before_resume_preserves_the_stopped_job(db, settings, monkeypatch, edit):
+    worker = Collector(db, settings)
+    monkeypatch.setattr(worker, "_schedule", db.job)
+    job_id = worker.start([1], "full")["id"]
+    db.execute("UPDATE sync_jobs SET state='cancelled',cancel_requested=1 WHERE id=?", (job_id,))
+    before = db.job(job_id)
+    db.update_source(1, edit)
+    with pytest.raises(ValueError):
+        worker.resume(job_id)
+    assert db.job(job_id) == before
 
 
 async def test_account_change_cancels_unstarted_job_and_allows_next(db,settings,video):

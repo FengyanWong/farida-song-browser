@@ -52,31 +52,35 @@ class Collector:
     def resume(self, job_id):
         if self.task and not self.task.done():
             raise ValueError("已有采集任务正在运行")
-        job = self.db.job(job_id)
-        if not job or job["state"] not in {"failed","paused","interrupted","cancelled"}:
-            raise ValueError("此任务不能继续")
-        for sid in job["source_ids"]:
-            if not self.db.source(sid) or not self.db.source(sid)["enabled"]:
+        with self.db.connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            job = con.execute("SELECT state,mode,source_ids,checkpoints FROM sync_jobs WHERE id=?", (job_id,)).fetchone()
+            if not job or job["state"] not in {"failed","paused","interrupted","cancelled"}:
+                raise ValueError("此任务不能继续")
+            sources = {row["id"]: row for row in con.execute(
+                "SELECT id,canonical_url,source_type FROM sources WHERE enabled=1 "
+                "AND id IN (SELECT value FROM json_each(?))", (job["source_ids"],))}
+            if any(sid not in sources for sid in json.loads(job["source_ids"])):
                 raise ValueError("请先重新启用任务中的来源")
-        for key, cp in job["checkpoints"].items():
-            source = self.db.source(int(key))
-            if cp.get("source_url") and cp["source_url"] != source["canonical_url"]:
-                raise ValueError("来源地址已更改，请新建扫描任务")
-            if cp.get("state") != "completed":
-                cp["state"] = "pending"
-                cp.pop("index_fetched_at", None)
-                if job["mode"] == "full" and source["source_type"] in {"uploader", "season", "series", "favorites"}:
-                    # New uploads, removals and reordering can move any earlier page.
-                    # Recheck the list while retaining the BV details already committed.
-                    cp.update(page=1, page_hashes={}, enumeration_finished=False)
-                    cp.pop("current_page", None)
-                    cp.pop("total", None)
-        job.update(state="queued", errors=[], finished_at=None)
-        try:
-            self.db.save_job(job)
-        except sqlite3.IntegrityError:
-            raise ValueError("已有采集任务正在运行") from None
-        self.db.execute("UPDATE sync_jobs SET cancel_requested=0 WHERE id=?", (job_id,))
+            checkpoints = json.loads(job["checkpoints"])
+            for key, cp in checkpoints.items():
+                source = sources[int(key)]
+                if cp.get("source_url") and cp["source_url"] != source["canonical_url"]:
+                    raise ValueError("来源地址已更改，请新建扫描任务")
+                if cp.get("state") != "completed":
+                    cp["state"] = "pending"
+                    cp.pop("index_fetched_at", None)
+                    if job["mode"] == "full" and source["source_type"] in {"uploader", "season", "series", "favorites"}:
+                        # Recheck earlier pages for reordering, retaining the BV details already committed.
+                        cp.update(page=1, page_hashes={}, enumeration_finished=False)
+                        cp.pop("current_page", None)
+                        cp.pop("total", None)
+            try:
+                con.execute("UPDATE sync_jobs SET state='queued',checkpoints=?,errors='[]',finished_at=NULL,"
+                            "cancel_requested=0,heartbeat=? WHERE id=?",
+                            (encode(checkpoints), datetime.now(timezone.utc).isoformat(timespec="microseconds"), job_id))
+            except sqlite3.IntegrityError:
+                raise ValueError("已有采集任务正在运行") from None
         return self._schedule(job_id)
 
     def _schedule(self, job_id):
