@@ -154,6 +154,32 @@ def test_guarded_bulk_skips_changed_and_missing_clips_without_losing_other_updat
         assert db.clip(a)["inclusion_status"] == db.clip(b)["inclusion_status"] == "included"
 
 
+def test_guarded_bulk_skips_a_part_archived_since_selection(settings, video):
+    app, _ = client_app(settings)
+    with TestClient(app) as client:
+        authorize(client)
+        db = app.state.db
+        source = db.source(1)
+        db.save_video(source, video, [])
+        selected = {clip["id"]: clip["inclusion_status"] for clip in client.get("/api/clips").json()["items"]}
+        active, archived = (video["bvid"] + suffix for suffix in (":100", ":200"))
+        db.save_video(source, {**video, "pages": video["pages"][:1]}, [])
+
+        response = client.patch("/api/review/bulk", json={
+            "ids": list(selected), "inclusion_status": "excluded", "expected_statuses": selected,
+        })
+        assert response.json() == {"updated": 1, "conflicts": [archived]}
+        assert db.clip(active)["inclusion_status"] == "excluded"
+        assert "inclusion_status" not in db.clip(archived)["manual_fields"]
+        # A deliberate edit to the archived part is still allowed.
+        edited = client.patch(f"/api/clips/{archived}/annotation", json={"notes": "保留备注"})
+        assert edited.status_code == 200
+        db.save_video(source, video, [])
+        restored = db.clip(archived)
+        assert restored["inclusion_status"] == selected[archived]
+        assert restored["notes"] == "保留备注"
+
+
 def test_bulk_validation_is_atomic(settings,video):
     app,_=client_app(settings)
     with TestClient(app) as client:

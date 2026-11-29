@@ -921,8 +921,13 @@ class Database:
             # Reset and edit must read the same manual fields they are about to update.
             con.execute("BEGIN IMMEDIATE")
             for clip_id in ids:
-                previous = con.execute("SELECT manual_fields,inclusion_status FROM annotations WHERE clip_id=?", (clip_id,)).fetchone()
-                if expected_statuses is not None and (not previous or previous["inclusion_status"] != expected_statuses[clip_id]):
+                previous = con.execute(
+                    "SELECT a.manual_fields,a.inclusion_status,p.active FROM annotations a "
+                    "JOIN parts p ON p.id=a.clip_id WHERE a.clip_id=?", (clip_id,),
+                ).fetchone()
+                if expected_statuses is not None and (
+                    not previous or not previous["active"] or previous["inclusion_status"] != expected_statuses[clip_id]
+                ):
                     conflicts.append(clip_id)
                     continue
                 if not previous:
