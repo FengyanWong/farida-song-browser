@@ -175,6 +175,7 @@ class BilibiliAdapter:
     def __init__(self, settings: Settings, transport=None):
         self.settings = settings
         self.transport, self.songlist = transport, None
+        self.songlist_bvids = None
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36", "Referer": "https://www.bilibili.com/"}
         cookie = SessionStore(settings).cookie_header()
         if cookie:
@@ -293,7 +294,10 @@ class BilibiliAdapter:
         resource_ids = None
         try:
             if kind == 'songlist':
-                bvids = list(dict.fromkeys(row['bvid'] for row in await self.get_songlist() if row['bvid']))
+                if self.songlist_bvids is None:
+                    songs = await self.get_songlist()
+                    self.songlist_bvids = list(dict.fromkeys(row['bvid'] for row in songs if row['bvid']))
+                bvids = self.songlist_bvids
                 return Page(bvids[(page-1)*size:page*size], page*size < len(bvids), len(bvids))
             elif kind == "uploader":
                 data = await self.signed("/x/space/wbi/arc/search", {"mid": uid, "pn": page, "ps": size, "order": "pubdate"})

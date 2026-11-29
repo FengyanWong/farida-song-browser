@@ -110,6 +110,10 @@ async def test_update_enumerates_whole_index_and_fetches_only_new_videos(db, set
         data['bvid'] = f'BV{i:010d}'
         if i < 30: db.save_video(source, data, ['法里达'])
         response['data']['songs'].append({'id': i+1, 'name': f'歌曲{i}', 'video': data['bvid']})
+    response['data']['songs'][30:30] = [
+        {'id': 32, 'name': '重复链接', 'video': 'BV0000000000'},
+        {'id': 33, 'name': '暂无链接', 'video': None},
+    ]
     detail_calls = []
     def handler(request):
         if str(request.url) == ENDPOINT: return httpx.Response(200, json=response)
@@ -125,6 +129,7 @@ async def test_update_enumerates_whole_index_and_fetches_only_new_videos(db, set
     job = db.job(job['id'])
     assert job['state'] == 'completed' and job['processed'] == 31
     assert job['checkpoints'][str(curated['id'])]['enumeration_finished']
+    assert db.source(curated['id'])['listed_songs'] == 33
     assert detail_calls == ['BV0000000030']
 
 
