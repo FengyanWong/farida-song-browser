@@ -69,7 +69,10 @@ export class PlaylistPlayer {
         if (this.refreshListsOnClose) this.loadPlaylists().catch(error=>toast(error.message));
       }
     });
-    $('#player-save').onclick=()=>this.edit({name:this.name,items:this.queue});
+    $('#player-save').onclick=()=>{
+      const name=Array.from(this.name ?? '').slice(0,$('#playlist-name').maxLength).join('');
+      this.edit({name,items:this.queue});
+    };
     $('#player-close').onclick=()=>this.stop(true);
     $('#player-prev').onclick=()=>this.previous();
     $('#player-next').onclick=()=>this.next(false);

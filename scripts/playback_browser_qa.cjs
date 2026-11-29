@@ -60,7 +60,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const all=(await(await fetch(base+'/api/play-queue')).json()).items.filter(item=>item.playback_url);
     assert.ok(all.length>40);
     const token=(await(await fetch(base+'/api/session')).json()).token;
-    const groupTitle='曲'.repeat(199)+'🎵';
+    const playlistName='曲'.repeat(79)+'🎵';
+    const groupTitle=playlistName+'曲'.repeat(119)+'🎵';
     for (const clip of all.slice(0,2)) {
       const response=await fetch(base+'/api/clips/'+encodeURIComponent(clip.id)+'/annotation',{
         method:'PATCH',headers:{'Content-Type':'application/json','X-Farida-Token':token},
@@ -81,6 +82,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       const state=await(await fetch(base+'/api/player-state')).json();
       return state.name===groupTitle && state.current_id===groupClip && state.position>=.4;
     });
+    const groupOrder=(await(await fetch(base+'/api/player-state')).json()).clip_ids;
+    await page.locator('#player-save').click();
+    const creating=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/playlists' && r.request().method()==='POST');
+    await page.locator('#playlist-save-button').click();
+    const created=await creating;assert.equal(created.status(),201);
+    const {id}=await created.json();
+    const savedGroup=await(await fetch(base+'/api/playlists/'+id)).json();
+    assert.equal(savedGroup.name,playlistName);
+    assert.deepEqual(savedGroup.items.map(item=>item.id),groupOrder);
+    await page.locator('#playlist-dialog').waitFor({state:'hidden'});
+    pass('A long queue title suggests a playlist name that saves immediately, preserving the boundary emoji and song order');
     await page.reload();
     await page.locator('#song-video').evaluate(video=>video.addEventListener('seeked',()=>{
       video.dataset.restoredPosition=String(video.currentTime);
