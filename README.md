@@ -2,15 +2,16 @@
 
 轻量的哔哩哔哩歌切收藏工具。中文深色界面，显示封面、标题、UP 主和上传时间；点击标题即可在页面内播放，也可打开原视频。
 
-**[下载 Windows 版 v0.0.5](https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.5/FaridaSongBrowser-0.0.5-windows-x64.exe)** · [全部下载与更新说明](https://github.com/FengyanWong/farida-song-browser/releases/latest)
+**[下载 Windows / macOS 通用 ZIP v0.0.6](https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.6/FaridaSongBrowser-0.0.6.zip)** · [全部下载与更新说明](https://github.com/FengyanWong/farida-song-browser/releases/latest)
 
 ## 开始使用
 
-1. 双击 EXE，无需安装 Python。页面自动打开，应用在后台运行，不显示终端窗口。
-2. 首次用哔哩哔哩手机 App 扫码登录。之后有效登录会自动使用，每次启动更新一次来源。
-3. 搜索歌名并播放，或勾选歌曲建立自己的歌单。退出时点击右上角账号菜单 → **退出应用**。
+1. 安装 Python 3.11 或更新版本（推荐 3.12），将整个 ZIP 解压到可写的文件夹。
+2. Windows 双击 `Start Farida.cmd`，macOS 双击 `Start Farida.command`。首次启动会联网安装依赖，然后在默认浏览器中打开。运行期间保持终端窗口打开。
+3. 首次用哔哩哔哩手机 App 扫码登录。之后有效登录会自动使用，每次启动更新一次来源。
+4. 搜索歌名并播放，或勾选歌曲建立自己的歌单。退出时点击右上角账号菜单 → **退出应用**。
 
-关闭最后一个应用标签页后约 5 秒自动退出。刷新页面、切换标签页不会退出；再次双击 EXE 即可重新打开。
+关闭最后一个应用标签页后约 5 秒自动退出。刷新页面、切换标签页不会退出；再次双击启动脚本即可重新打开。
 
 ## 源码版 v0.0.26
 
@@ -25,7 +26,7 @@
 
 默认采集离落、CLANNADOR、阿见、稻草仁尔的投稿，以及同时带有「法里达」「直播切片」标签的视频。启用整理歌单时，更新会先读取 **CLANNADOR** 的公开索引，再按顺序查 B 站视频。来源卡片的「查看待补全链接」可打开索引中尚无本机视频资料的条目。[小法的歌单](https://fareeda.songlist.cc/)
 
-GitHub 提供程序和随附的公开目录。之后采集的链接、歌单和收藏保存在本机 `%LOCALAPPDATA%\FaridaSongBrowser`。从 v0.0.5 升级时，先在账号菜单选择「退出应用」，再打开新 EXE，原有数据会自动载入。如需先留一份 v0.0.5 备份，可在退出后复制这个文件夹。
+GitHub 提供程序和随附的公开目录。之后采集的链接、歌单和收藏保存在本机。Windows 的数据目录是 `%LOCALAPPDATA%\FaridaSongBrowser`，macOS 默认使用 `~/.local/share/farida-song-browser`。从 Windows v0.0.5 升级时，先在旧版账号菜单中选择「退出应用」，再双击解压目录中的 `Start Farida.cmd`，原有数据会自动载入。如需备份，可在退出应用后复制数据目录。
 
 ## 更多
 
