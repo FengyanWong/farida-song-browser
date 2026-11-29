@@ -46,6 +46,30 @@ async def test_full_scan_and_repeat_are_idempotent(db,settings,video):
     assert db.overview()["entries"]==2 and db.overview()["submissions"]==1
 
 
+@pytest.mark.parametrize("malformed", [{"owner": "unknown"}, {"pages": [None]}])
+async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
+    bad_bvid = "BV0000000001"
+
+    class Adapter(FakeAdapter):
+        get_video_details = BilibiliAdapter.get_video_details
+
+        async def list_entries(self, source, page):
+            return Page([bad_bvid if source["id"] == 2 else video["bvid"]], False, 1)
+
+        async def request(self, path, params):
+            if params["bvid"] == bad_bvid:
+                return {**video, "bvid": bad_bvid, **malformed}
+            return video
+
+    worker = Collector(db, settings, lambda _: Adapter(video))
+    job_id = worker.start([2, 1], "full")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(2, "schema")]
+    assert job["checkpoints"]["2"]["state"] == "failed"
+    assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
+
+
 async def test_coauthor_scan_resumes_and_reuses_verified_details(db, settings, video):
     adapter = FakeAdapter(video)
     worker = Collector(db, settings, lambda _: adapter)

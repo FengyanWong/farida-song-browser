@@ -135,9 +135,10 @@ def sign_wbi(params: dict, keys: tuple[str, str], timestamp: int | None = None) 
 def validated_video(data: dict, bvid: str) -> dict:
     if not isinstance(data, dict) or data.get("bvid") != bvid or not BVID.fullmatch(bvid):
         raise UpstreamError("schema", "Video identity missing or mismatched")
-    owner = data.get("owner") or {}
+    owner = data.get("owner")
     pages = data.get("pages")
-    if not str(owner.get("mid", "")).isdigit() or not owner.get("name") or not isinstance(pages, list) or not pages:
+    if (not isinstance(owner, dict) or not str(owner.get("mid", "")).isdigit() or not owner.get("name")
+            or not isinstance(pages, list) or not pages):
         raise UpstreamError("schema", "Video uploader or part metadata missing")
     if not data.get("title") or not isinstance(data.get("pubdate"), int):
         raise UpstreamError("schema", "Video title or upload time missing")
@@ -145,7 +146,8 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Video metadata contains an incomplete part list")
     cids, numbers = set(), set()
     for part in pages:
-        if type(part.get("cid")) is not int or part["cid"] <= 0 or type(part.get("page")) is not int or part["page"] < 1:
+        if (not isinstance(part, dict) or type(part.get("cid")) is not int or part["cid"] <= 0
+                or type(part.get("page")) is not int or part["page"] < 1):
             raise UpstreamError("schema", "Invalid video part identity")
         if part["cid"] in cids or part["page"] in numbers:
             raise UpstreamError("schema", "Duplicate video part identity")
