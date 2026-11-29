@@ -67,6 +67,11 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         db.bookmark(clip, True)
         path = "/api/sources/" + str(old["id"])
         client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        for extra in ("&sid=679", "&sid=678&sid=679", "&fid=678", "&type=series"):
+            assert client.patch(path, json={"url": url + extra}).status_code == 400
+            assert db.source(old["id"]) == old
+        consistent = client.patch(path, json={"url": url + "&sid=678&spm_id_from=333"})
+        assert consistent.status_code == 200 and consistent.json() == old
         alias = "https://www.bilibili.com/medialist/play/394803911?business=space_collection&business_id=678"
         result = client.patch(path, json={"url": alias, "singing_collection": False})
         assert result.status_code == 200 and result.json() == {**old, "singing_collection": 0}

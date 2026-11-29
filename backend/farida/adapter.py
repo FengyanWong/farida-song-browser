@@ -91,15 +91,18 @@ def parse_source(value: str) -> dict:
     uid = numeric_id(parts[0]) if parsed.hostname == "space.bilibili.com" and parts else None
     kind, collection = "uploader", None
     if uid:
-        if query.get("fid"):
+        if len(parts) >= 3 and parts[1] == "lists":
+            types = query.get("type", ["series" if "sid" in query else "season"])
+            kind, collection = types[0], numeric_id(parts[2])
+            if kind not in {"season", "series"}:
+                raise ValueError("不支持此列表类型")
+            if "fid" in query or len(set(types)) > 1 or any(sid != collection for sid in query.get("sid", ())):
+                raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
+        elif query.get("fid"):
             kind, collection = "favorites", numeric_id(query["fid"][0])
         elif query.get("sid"):
             kind = "season" if "collectiondetail" in parsed.path else "series"
             collection = numeric_id(query["sid"][0])
-        elif len(parts) >= 3 and parts[1] == "lists":
-            kind, collection = query.get("type", ["season"])[0], numeric_id(parts[2])
-            if kind not in {"season", "series"}:
-                raise ValueError("不支持此列表类型")
         elif len(parts) > 1 and parts[1] not in {"video", "upload", ""}:
             raise ValueError("请使用带有合集或收藏夹 ID 的完整链接")
     elif len(parts) == 3 and parts[:2] == ["medialist", "play"]:

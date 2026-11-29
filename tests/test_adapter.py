@@ -9,6 +9,11 @@ def test_source_routes(url,kind):
     assert parse_source(url)["source_type"]==kind
 
 
+def test_list_link_with_only_a_matching_sid_keeps_its_series_identity():
+    base = "https://space.bilibili.com/1/lists/2"
+    assert parse_source(base + "?sid=2") == parse_source(base + "?type=series")
+
+
 @pytest.mark.parametrize("uid", ["UID: 394803911", "uid　394803911", "ＵＩＤ：３９４８０３９１１", "３９４８０３９１１"])
 def test_labelled_uid_has_the_same_canonical_source(uid):
     assert parse_source(uid) == parse_source("394803911")
