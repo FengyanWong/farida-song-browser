@@ -147,13 +147,11 @@ export class PlaylistPlayer {
   persistPreferences() {
     clearTimeout(this.preferencesTimer);
     if(!this.preferencesReady||this.persistenceSuspended)return Promise.resolve();
-    const body=JSON.stringify(this.preferences());
-    if(body===this.lastPreferenceBody)return this.saveChain;
-    const previous=this.lastPreferenceBody?JSON.parse(this.lastPreferenceBody):{};
-    const values=this.preferences();
-    const fields=Object.keys(values).filter(key=>values[key]!==previous[key]);
-    this.lastPreferenceBody=body;
+    const values=this.preferences(), sent=this.sentPreferences;
+    const fields=Object.keys(values).filter(key=>values[key]!==sent[key]?.value);
+    if(!fields.length)return this.saveChain;
     const sequence=++this.preferenceSequence;
+    for(const key of fields)sent[key]={value:values[key],sequence};
     const headers=this.preferenceWriter?{
       'X-Farida-Preference-Writer':this.preferenceWriter,
       'X-Farida-Preference-Sequence':String(sequence),
@@ -161,8 +159,9 @@ export class PlaylistPlayer {
     }:{};
     // Start the small request immediately so closing the page cannot strand it
     // behind a pending queue save. The backend rejects older sequence numbers.
-    const request=this.api('/api/player-preferences',{method:'PATCH',body,headers,keepalive:true}).catch(()=>{
-      if(this.preferenceSequence===sequence)this.lastPreferenceBody=null;
+    const request=this.api('/api/player-preferences',{method:'PATCH',body:JSON.stringify(values),headers,keepalive:true}).catch(()=>{
+      // Retry only the fields this failed request is still responsible for.
+      for(const key of fields)if(sent[key]?.sequence===sequence)delete sent[key];
     });
     this.saveChain=Promise.all([this.saveChain,request]).then(()=>{});
     return this.saveChain;
@@ -281,7 +280,9 @@ export class PlaylistPlayer {
       this.preferenceWriter=summary.preference_writer;this.preferenceSequence=0;
       this.video.volume=summary.volume??1;this.video.muted=!!summary.muted;
       this.setCompact(!!summary.compact,false);
-      this.lastPreferenceBody=JSON.stringify(this.preferences());this.preferencesReady=true;
+      this.sentPreferences={};
+      for(const [key,value] of Object.entries(this.preferences()))this.sentPreferences[key]={value};
+      this.preferencesReady=true;
       if (!this.queue.length) {
         this.saved=summary;this.applySavedModes(summary);
       }

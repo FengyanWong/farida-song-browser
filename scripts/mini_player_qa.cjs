@@ -194,6 +194,32 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#music-player').evaluate(el=>el.classList.contains('compact')),true);
     pass('Native volume, mute and compact layout survive reload without autoplay or lost queue; preference changes also persist while stopped');
 
+    const preferenceRoute='**/api/player-preferences',preferenceFields=[];
+    let firstWrite;
+    await page.route(preferenceRoute,route=>{
+      preferenceFields.push(route.request().headers()['x-farida-preference-fields']);
+      if(preferenceFields.length===1){firstWrite=route;return;}
+      return route.continue();
+    });
+    const video=page.locator('#song-video');
+    await video.evaluate(v=>{v.volume=.31;v.muted=true;});
+    await until(()=>!!firstWrite);
+    const nextWrite=page.waitForResponse(response=>response.url().endsWith('/api/player-preferences'));
+    await video.evaluate(v=>{v.muted=false;});
+    assert.equal((await nextWrite).ok(),true);
+    const writer=(await(await fetch(base+'/api/player-state?summary=true')).json()).preference_writer;
+    const otherTab=await fetch(base+'/api/player-preferences',{method:'PATCH',headers:{'Content-Type':'application/json',
+      'X-Farida-Token':token,'X-Farida-Preference-Writer':writer,'X-Farida-Preference-Sequence':'1','X-Farida-Preference-Fields':'muted'},
+      body:JSON.stringify({volume:1,muted:true,compact:false})});
+    assert.equal((await otherTab.json()).saved,true);
+    await firstWrite.fulfill({status:503,json:{detail:'测试暂时无法保存'}});
+    await video.evaluate(v=>v.dispatchEvent(new Event('volumechange')));
+    await until(()=>preferenceFields.length>=3,3000);
+    assert.deepEqual(preferenceFields,['volume,muted','muted','volume']);
+    await until(async()=>{const current=await state();return current.volume===.31&&current.muted;});
+    await page.unroute(preferenceRoute);
+    pass('After an older write fails, the next save retries volume alone and keeps the other tab’s mute setting');
+
     const backup=await(await fetch(base+'/api/backup')).json();
     const saved=JSON.parse(backup.tables.playback_state[0].value);Object.assign(saved,{volume:.61,muted:true,compact:false});
     backup.tables.playback_state[0].value=JSON.stringify(saved);
