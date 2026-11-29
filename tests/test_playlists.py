@@ -234,7 +234,7 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     mobile = url.replace('www.', 'm.')
     links = [
         f'【【法里达】歌曲分享】 {mobile}?p=2&share_source=copy',
-        '【歌曲分享-哔哩哔哩】', url,               # Title and URL copied on separate lines
+        '【歌曲分享-哔哩哔哩】', f'HTTPS://WWW.BILIBILI.COM/video/{bvid}/',  # Separate lines
         f'【歌曲分享】\n{mobile}?p=2',              # API clients may send a whole copied entry
         'Unrelated invalid row', url + '?p=1',     # Remains an invalid row and a duplicate
         '【待检查】', 'invalid',                    # Neither line is a valid entry

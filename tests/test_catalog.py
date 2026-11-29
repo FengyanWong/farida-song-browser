@@ -307,6 +307,8 @@ def test_english_performer_alias_matches_both_scripts(db,source,video):
 @pytest.mark.parametrize("query,expected_parts", [
     ("BV1br4y1R7BP", [1, 2]),
     (" https://www.bilibili.com/video/BV1br4y1R7BP/?p=2&from=share ", [2]),
+    ("HtTpS://WWW.BiLiBiLi.COM/video/BV1br4y1R7BP/?p=2", [2]),
+    ("https://WWW.BILIBILI.COM/VIDEO/BV1br4y1R7BP/?p=2", []),
     ("https://m.bilibili.com/video/BV1br4y1R7BP?share_source=copy#details", [1, 2]),
     ("【【法里达】歌曲分享-哔哩哔哩】 https://www.bilibili.com/video/BV1br4y1R7BP/?p=2&from=share", [2]),
     ("【歌曲分享】\r\nhttps://m.bilibili.com/video/BV1br4y1R7BP/?p=2#details", [2]),

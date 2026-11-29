@@ -16,11 +16,11 @@ from .songlist import CURATOR, URL as SONGLIST_URL
 
 
 VIDEO_LINK = re.compile(
-    r"(?:https?://)?(?:www\.|m\.)?bilibili\.com/video/(BV[0-9A-Za-z]{10})/?"
+    r"(?ai:(?:https?://)?(?:www\.|m\.)?bilibili\.com)/video/(BV[0-9A-Za-z]{10})/?"
     r"(?:\?([^#\s]*))?(?:#[^\s]*)?"
 )
 
-SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?(https?://\S+)")
+SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
 
 
@@ -60,7 +60,7 @@ def pasted_video_references(links):
         # The playlist textarea sends one item per line, including a separate share caption.
         if line.startswith("【") and line.endswith("】") and index < len(links):
             next_line = links[index].strip()
-            if next_line.startswith(("https://", "http://")):
+            if next_line.lower().startswith(("https://", "http://")):
                 pair = video_reference(line + "\n" + next_line)
                 if pair and pair[1] != 0:
                     index += 1
