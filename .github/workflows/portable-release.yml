@@ -1,0 +1,115 @@
+name: Verify and publish the v0.0.7 portable ZIP
+
+on:
+  push:
+    branches: [build/v0.0.7-portable]
+    paths: [.github/workflows/portable-release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 7340e7a0f49b71d72441848b07b332c1c283fc51
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+
+      - name: Build the ZIP from the release candidate
+        run: python scripts/build_portable.py
+
+      - name: Upgrade from the published v0.0.6 ZIP on Windows
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'FaridaSongBrowser-0.0.6.zip'
+          Invoke-WebRequest 'https://github.com/FengyanWong/farida-song-browser/releases/download/v0.0.6/FaridaSongBrowser-0.0.6.zip' -OutFile $old
+          New-Item -ItemType Directory evidence | Out-Null
+          git rev-parse HEAD | Set-Content evidence/source-commit.txt -Encoding ascii
+          python scripts/smoke_upgrade.py release/FaridaSongBrowser-0.0.7.zip --old-zip $old --report evidence/windows-upgrade.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Farida-v0.0.7-tested-zip
+          path: |
+            release/FaridaSongBrowser-0.0.7.zip
+            release/SHA256SUMS.txt
+            evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    needs: upgrade
+    runs-on: macos-latest
+    timeout-minutes: 20
+    outputs:
+      tested_sha256: ${{ steps.smoke.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 7340e7a0f49b71d72441848b07b332c1c283fc51
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Farida-v0.0.7-tested-zip
+      - name: Open and restart the exact ZIP from Windows
+        id: smoke
+        run: |
+          set -eu
+          python scripts/smoke_upgrade.py release/FaridaSongBrowser-0.0.7.zip --report evidence/macos.json
+          digest=$(jq -er .zip_sha256 evidence/macos.json)
+          test "$digest" = "$(jq -er .zip_sha256 evidence/windows-upgrade.json)"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [upgrade, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTED_SHA256: ${{ needs.macos.outputs.tested_sha256 }}
+      SOURCE_COMMIT: 7340e7a0f49b71d72441848b07b332c1c283fc51
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Farida-v0.0.7-tested-zip
+      - name: Publish the tested ZIP and its checksum
+        run: |
+          set -euo pipefail
+          test "$(cat evidence/source-commit.txt | tr -d '\r\n')" = "$SOURCE_COMMIT"
+          test "$(jq -er .old_version evidence/windows-upgrade.json)" = '0.0.6'
+          test "$(jq -er .old_zip_sha256 evidence/windows-upgrade.json)" = 'cf7fa1b7c9672f1ec6de4e88191aabf1e4e10997afff04b2ff3b2378738e5bf6'
+          cd release
+          sha256sum --check SHA256SUMS.txt
+          zip=FaridaSongBrowser-0.0.7.zip
+          test "$(sha256sum "$zip" | cut -d ' ' -f1)" = "$TESTED_SHA256"
+          tag=v0.0.7
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_COMMIT" --silent
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$SOURCE_COMMIT"
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Windows 和 macOS 共用同一个 ZIP。请先安装 Python 3.11 或更新版本（推荐 3.12），完整解压后，Windows 双击 `Start Farida.cmd`，macOS 双击 `Start Farida.command`。首次启动会联网安装依赖。
+
+          从 Windows v0.0.6 升级时，先在旧版的账号菜单中选择「退出应用」，将新 ZIP 解压到单独的文件夹，再启动新版。新版会继续使用原有的本地目录、收藏、备注和歌单。
+
+          这个版本包含主分支的播放器、播放队列与歌单搜索，以及「继续上次播放」。曲库和歌单搜索更快，分组名称很长时也能恢复到上次的歌曲和进度。音量等设置保存失败后可在下次保存时重试。采集期间会阻止编辑正在使用的来源。
+
+          Python 版本要求和运行依赖与 v0.0.6 相同。
+          NOTES
+          gh release create "$tag" "$zip" SHA256SUMS.txt --verify-tag --latest \
+            --title "法里达 · 歌切收藏 v0.0.7 (Windows / macOS)" --notes-file "$RUNNER_TEMP/notes.md"
