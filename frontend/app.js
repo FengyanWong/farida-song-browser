@@ -235,7 +235,7 @@ async function loadClips() {
       if (result.total) return loadClips();
       result.page=lastPage;
     }
-    const focus=scope===displayedCatalogScope && state.view==='catalog' ? bookmarkFocus() : null;
+    const focus=scope===displayedCatalogScope && state.view==='catalog' ? catalogFocus(result.page) : null;
     displayedCatalogScope=scope;
     showColumnOrder(params.get('sort'));
     state.clips=result;
@@ -246,7 +246,7 @@ async function loadClips() {
     }
     renderClips();
     guardCatalogResults(scope);
-    if (focus) restoreBookmarkFocus(focus);
+    if (focus) restoreCatalogFocus(focus);
     if (catalogLoadError && $('#notice').textContent===catalogLoadError) notice('');
     catalogLoadError=null;
   } catch(error) {
@@ -314,23 +314,35 @@ function clipRow(clip) {
     const target=clip.playback_url;
     const title=target?`<a class="row-title" href="${e(target)}" target="_blank" rel="noopener noreferrer" data-play="${e(clip.id)}" title="在此页面播放">${e(clip.display_song_title)}</a>`:`<span class="row-title">${e(clip.display_song_title)}</span>`;
     const status=clip.inclusion_status!=='included'?`<span class="badge ${clip.inclusion_status==='needs_review'?'warn':'muted'}">${clip.inclusion_status==='needs_review'?'待确认':'已排除'}</span>`:'';
-    return `<tr><td class="check-col"><input type="checkbox" data-select="${e(clip.id)}" aria-label="选择 ${e(clip.display_song_title)}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${clip.part_number}</span>`:''}<span class="original-title" title="${e(clip.raw_title)}">${clip.raw_title!==clip.display_song_title?e(clip.raw_title):''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small></td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${e(clip.id)}" aria-label="收藏 ${e(clip.display_song_title)}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${e(clip.id)}" aria-label="查看 ${e(clip.display_song_title)} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
+    return `<tr data-row-key="clip:${e(clip.id)}"><td class="check-col"><input type="checkbox" data-select="${e(clip.id)}" aria-label="选择 ${e(clip.display_song_title)}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${clip.part_number}</span>`:''}<span class="original-title" title="${e(clip.raw_title)}">${clip.raw_title!==clip.display_song_title?e(clip.raw_title):''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small></td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${e(clip.id)}" aria-label="收藏 ${e(clip.display_song_title)}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${e(clip.id)}" aria-label="查看 ${e(clip.display_song_title)} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
 }
 function bookmarkButton(id) {
   return $('#clip-rows').querySelector(`[data-bookmark="${CSS.escape(id)}"]`);
 }
-function bookmarkFocus() {
-  const button=document.activeElement;
-  if (!button.matches('#clip-rows [data-bookmark]')) return null;
-  return {id:button.dataset.bookmark, index:$$('#clip-rows [data-bookmark]').indexOf(button), page:state.clips.page,
-          group:state.clips.groups?.findIndex(group=>group.clip_ids.includes(button.dataset.bookmark))};
+const catalogRowActions=['select','retry-cover','play','bookmark','detail','select-group','group','play-group'];
+function catalogFocus(nextPage) {
+  const control=document.activeElement;
+  const row=control?.closest('#clip-rows [data-row-key]');
+  if (!row) return null;
+  const action=catalogRowActions.find(name=>control.hasAttribute('data-'+name));
+  if (!action) return null;
+  const selector=`[data-row-key="${CSS.escape(row.dataset.rowKey)}"] [data-${action}]`;
+  const page=state.clips.page;
+  if (action==='bookmark' && state.filter==='bookmarked') {
+    // Removing a favorite can erase its row or its entire page.
+    const index=$$('#clip-rows [data-bookmark]').indexOf(control);
+    const group=state.clips.groups?.findIndex(group=>group.clip_ids.includes(control.dataset.bookmark));
+    return {selector, bookmark:{index,group,page}};
+  }
+  return nextPage===page ? {selector} : null;
 }
-function restoreBookmarkFocus(previous) {
-  let target=bookmarkButton(previous.id);
-  if (!target && state.filter==='bookmarked') {
+function restoreCatalogFocus(previous) {
+  let target=$('#clip-rows').querySelector(previous.selector);
+  const {bookmark}=previous;
+  if (!target && bookmark) {
     const stars=$$('#clip-rows [data-bookmark]'), groups=$$('#clip-rows [data-group]');
-    const index=state.clips.page<previous.page ? stars.length-1 : Math.min(previous.index,stars.length-1);
-    target=stars[index] || groups[Math.min(previous.group??0,groups.length-1)] || $('#clip-filter');
+    const index=state.clips.page<bookmark.page ? stars.length-1 : Math.min(bookmark.index,stars.length-1);
+    target=stars[index] || groups[Math.min(bookmark.group??0,groups.length-1)] || $('#clip-filter');
   }
   target?.focus({preventScroll:true});
 }
@@ -366,7 +378,7 @@ function renderClips() {
   $('#clip-rows').innerHTML=state.grouped?(result.groups||[]).map((group,index)=>{
     const members=group.clip_ids.map(id=>byId.get(id)).filter(Boolean),expanded=state.expandedGroups.has(group.key);
     const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
-    return `<tr class="song-group-row"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${expanded?'收起':'展开'} ${e(group.title)} 的 ${group.count} 个版本">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
+    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${expanded?'收起':'展开'} ${e(group.title)} 的 ${group.count} 个版本">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
   }).join(''):result.items.map(clipRow).join('');
   const empty=$('#empty-state');empty.hidden=result.total>0;
   if(!result.total) {
@@ -602,7 +614,7 @@ async function showDetail(id) {
   if (request!==detailRequest || state.stopping || document.querySelector('dialog[open]')) return;
   const el=$('#detail-content');
   const credit=clip.songlist_credits?.length?`<dt>歌单整理</dt><dd><a href="https://fareeda.songlist.cc/" target="_blank" rel="noopener noreferrer">CLANNADOR · 小法的歌单 ↗</a><br>${clip.songlist_credits.map(song=>`${e(song.song_title)}${song.original_artist?` · 原唱 ${e(song.original_artist)}`:''}`).join('<br>')}</dd>`:'';
-  el.innerHTML=`<div class="dialog-heading"><h2>片段详情</h2><button class="icon-button close-dialog" aria-label="关闭">${icon('x')}</button></div><h3 class="detail-title">${e(clip.display_song_title)}</h3><div class="detail-original">${e(clip.raw_title)}</div><dl class="detail-grid"><dt>UP 主</dt><dd>${e(clip.uploader_name)} · UID ${e(clip.uploader_uid)}</dd><dt>上传时间</dt><dd>${dateTime(clip.published_at)}（当前时区）</dd><dt>分 P 信息</dt><dd>P${clip.part_number} · ${e(clip.raw_part_title)} · CID ${e(clip.cid)}</dd><dt>判断依据</dt><dd data-detail-reason>${e(clip.classification_reason)}${clip.manual_fields.length?' · 含手动修正':''}</dd><dt>来源</dt><dd>${clip.sources.map(s=>e(s.display_name)).join('、')}</dd>${credit}</dl><div class="tag-list">${clip.tags.map(tag=>`<span class="badge">${e(tag)}</span>`).join('')}</div><div class="review-actions"><button class="button primary small" data-classify="included" data-id="${e(id)}">确认收录</button><button class="button secondary small" data-classify="excluded" data-id="${e(id)}">排除此片段</button><button class="button secondary small" data-classify="needs_review" data-id="${e(id)}">保留待确认</button>${clip.playback_url?`<a class="button secondary small" href="${e(clip.playback_url)}" data-open="${e(id)}" target="_blank" rel="noopener noreferrer">${icon('external')}打开原视频</a><button type="button" class="button secondary small" data-copy-clip="${e(id)}">复制链接</button>`:''}</div><p id="detail-feedback" class="field-help" role="status" hidden></p><details><summary>修改歌名、分组与备注</summary><button type="button" class="text-button" id="detail-auto-title" ${clip.manual_fields.includes('display_song_title')?'':'hidden'}>使用自动歌名</button><form id="annotation-form" data-id="${e(id)}"><label class="field">显示歌名<input name="display_song_title" required maxlength="500" value="${e(clip.display_song_title)}"></label><label class="field">歌曲分组<input name="song_group" maxlength="200" value="${e(clip.song_group)}" placeholder="用于归拢不同演唱版本"></label><label class="field">个人备注<input name="notes" maxlength="5000" value="${e(clip.notes)}"></label><button class="button primary small">保存修正</button></form></details><details><summary>原始描述与数据来源</summary><div class="detail-description">${e(clip.description || '暂无描述')}</div><p class="detail-stats">${Object.entries(clip.statistics).map(([key,v])=>`${({view:'播放',like:'点赞',coin:'投币',favorite:'收藏',share:'分享',reply:'评论',danmaku:'弹幕'})[key]}：${v==null?'未知':v.toLocaleString()}`).join(' · ')}<br>以上为整个原视频的统计，不是此分 P 的单独统计。<br>获取于 ${dateTime(clip.stats_fetched_at)} · ${e(clip.provenance.details)}</p></details>`;
+  el.innerHTML=`<div class="dialog-heading"><h2 id="detail-dialog-title">片段详情</h2><button class="icon-button close-dialog" aria-label="关闭">${icon('x')}</button></div><h3 class="detail-title">${e(clip.display_song_title)}</h3><div class="detail-original">${e(clip.raw_title)}</div><dl class="detail-grid"><dt>UP 主</dt><dd>${e(clip.uploader_name)} · UID ${e(clip.uploader_uid)}</dd><dt>上传时间</dt><dd>${dateTime(clip.published_at)}（当前时区）</dd><dt>分 P 信息</dt><dd>P${clip.part_number} · ${e(clip.raw_part_title)} · CID ${e(clip.cid)}</dd><dt>判断依据</dt><dd data-detail-reason>${e(clip.classification_reason)}${clip.manual_fields.length?' · 含手动修正':''}</dd><dt>来源</dt><dd>${clip.sources.map(s=>e(s.display_name)).join('、')}</dd>${credit}</dl><div class="tag-list">${clip.tags.map(tag=>`<span class="badge">${e(tag)}</span>`).join('')}</div><div class="review-actions"><button class="button primary small" data-classify="included" data-id="${e(id)}">确认收录</button><button class="button secondary small" data-classify="excluded" data-id="${e(id)}">排除此片段</button><button class="button secondary small" data-classify="needs_review" data-id="${e(id)}">保留待确认</button>${clip.playback_url?`<a class="button secondary small" href="${e(clip.playback_url)}" data-open="${e(id)}" target="_blank" rel="noopener noreferrer">${icon('external')}打开原视频</a><button type="button" class="button secondary small" data-copy-clip="${e(id)}">复制链接</button>`:''}</div><p id="detail-feedback" class="field-help" role="status" hidden></p><details><summary>修改歌名、分组与备注</summary><button type="button" class="text-button" id="detail-auto-title" ${clip.manual_fields.includes('display_song_title')?'':'hidden'}>使用自动歌名</button><form id="annotation-form" data-id="${e(id)}"><label class="field">显示歌名<input name="display_song_title" required maxlength="500" value="${e(clip.display_song_title)}"></label><label class="field">歌曲分组<input name="song_group" maxlength="200" value="${e(clip.song_group)}" placeholder="用于归拢不同演唱版本"></label><label class="field">个人备注<input name="notes" maxlength="5000" value="${e(clip.notes)}"></label><button class="button primary small">保存修正</button></form></details><details><summary>原始描述与数据来源</summary><div class="detail-description">${e(clip.description || '暂无描述')}</div><p class="detail-stats">${Object.entries(clip.statistics).map(([key,v])=>`${({view:'播放',like:'点赞',coin:'投币',favorite:'收藏',share:'分享',reply:'评论',danmaku:'弹幕'})[key]}：${v==null?'未知':v.toLocaleString()}`).join(' · ')}<br>以上为整个原视频的统计，不是此分 P 的单独统计。<br>获取于 ${dateTime(clip.stats_fetched_at)} · ${e(clip.provenance.details)}</p></details>`;
   const form=el.querySelector('#annotation-form');
   detailEditor={id,form,original:Object.fromEntries(new FormData(form)),saving:false};
   detailDialog.showModal();

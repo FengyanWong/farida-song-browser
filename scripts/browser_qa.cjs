@@ -1,4 +1,4 @@
-// Uses an installed Playwright package and Edge; neither is an app dependency.
+// Uses Playwright with Edge on Windows and bundled Chromium on other platforms.
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -65,9 +65,61 @@ async function checkCoverRecovery(browser, base) {
   }
 }
 
+async function checkCatalogRefreshFocus(browser, base) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    let reversed = false, moveToSearch = false;
+    const sharedCover = 'https://i0.hdslb.com/qa/shared.jpg';
+    await page.route(sharedCover, route => route.abort());
+    await page.route(url => url.pathname === '/api/clips', async route => {
+      const response = await route.fetch(), result = await response.json();
+      for (const item of result.items) item.thumbnail_url = sharedCover;
+      if (reversed) {
+        result.items.reverse();
+        result.groups?.reverse();
+      }
+      if (moveToSearch) await page.locator('#search').focus();
+      await route.fulfill({response, json:result});
+    });
+    await page.goto(base);
+
+    async function checkReorderedControl(control, rowTitle, leaveRow = false) {
+      const titles = page.locator('#clip-rows ' + rowTitle);
+      const title = await titles.first().textContent();
+      assert.notEqual(await titles.last().textContent(), title);
+      const controls = page.locator('#clip-rows [data-' + control + ']');
+      await controls.first().focus();
+      reversed = !reversed;
+      moveToSearch = leaveRow;
+      // Returning to the tab triggers the same background refresh without moving focus.
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.waitForFunction(({rowTitle, title}) => {
+        const titles = document.querySelectorAll('#clip-rows ' + rowTitle);
+        return titles[titles.length - 1]?.textContent === title;
+      }, {rowTitle, title});
+      const expected = leaveRow ? page.locator('#search') : controls.last();
+      assert.equal(await expected.evaluate(el => el === document.activeElement), true,
+        leaveRow ? 'Refresh moved focus away from the search field' : 'Lost ' + control + ' focus on ' + title);
+      moveToSearch = false;
+    }
+
+    for (const control of ['select', 'play', 'detail', 'bookmark', 'retry-cover']) {
+      await checkReorderedControl(control, '.row-title');
+    }
+    await checkReorderedControl('detail', '.row-title', true);
+    await page.locator('#group-songs').check();
+    for (const control of ['group', 'select-group', 'play-group']) {
+      await checkReorderedControl(control, '.song-group-toggle b');
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 (async()=>{
   const output=path.resolve('.local/browser-qa');fs.mkdirSync(output,{recursive:true});
-  const browser=await chromium.launch({channel:'msedge',headless:true});
+  const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
   const page=await context.newPage();const errors=[];const checks=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -84,6 +136,8 @@ async function checkCoverRecovery(browser, base) {
     await page.waitForFunction(()=>[...document.querySelectorAll('.clip-cover img')].every(img=>img.complete&&img.naturalWidth>0));
     assert.equal(await page.locator('.clip-cover img').count(),8);
     assert.equal(await page.locator('.clip-cover[aria-label="暂无封面"]').count(),1);checks.push('Labeled preview, lazy cover thumbnails, missing-cover placeholder');
+    await checkCatalogRefreshFocus(browser, page.url());
+    checks.push('Background refresh keeps the focused action on the same clip or song group after reordering and respects focus moved to search');
     await checkCoverRecovery(browser, page.url());
     checks.push('Failed covers stay dormant on redraw, recover on reconnect or keyboard retry, and preserve the selected row and missing-cover placeholders');
     const startupJobs=await page.evaluate(async()=>await(await fetch('/api/sync')).json());
@@ -96,7 +150,7 @@ async function checkCoverRecovery(browser, base) {
     await page.locator('[data-bookmark]').click();await page.waitForTimeout(300);
     await page.locator('#clip-filter').selectOption('bookmarked');await page.waitForTimeout(300);
     assert.equal(await page.locator('#clip-rows tr').count(),1);checks.push('Bookmark filter within clips tab');
-    await page.locator('[data-detail]').click();await page.locator('#detail-dialog').waitFor({state:'visible'});
+    await page.locator('[data-detail]').click();await page.getByRole('dialog',{name:'片段详情',exact:true}).waitFor();
     const openResponse=page.waitForResponse(r=>r.url().includes('/open')&&r.request().method()==='POST');
     await page.locator('#detail-content [data-open]').click();const opened=await (await openResponse).json();
     assert.equal(opened.url,'https://www.bilibili.com/video/BV0000000001/?p=1');checks.push('Open original dispatches the verified part URL to the system-browser endpoint');
@@ -127,12 +181,14 @@ async function checkCoverRecovery(browser, base) {
     assert.match(await curatedCard.textContent(),/1 首歌 · 1 个 BV 链接/);
     assert.equal(await curatedCard.locator('a').getAttribute('href'),'https://fareeda.songlist.cc/');
     checks.push('Curated song-list source with attribution, counts, and refresh control');
-    await page.locator('#add-source').click();await page.locator('#source-name').fill('测试来源');
+    await page.locator('#add-source').click();
+    await page.getByRole('dialog',{name:'添加来源',exact:true}).locator('#source-name').fill('测试来源');
     const sourceUrl=page.locator('#source-url'),singing=page.locator('#singing-collection');
     await sourceUrl.fill('https://space.bilibili.com/123/lists/456?type=season');
     await singing.check();await page.locator('#source-form button[type=submit]').click();
     const newSource=page.locator('.source-card').filter({has:page.locator('h3',{hasText:'测试来源'})});
     await newSource.locator('[data-edit-source]').click();
+    await page.getByRole('dialog',{name:'编辑来源',exact:true}).waitFor();
     assert.equal(await singing.isChecked(),true);
     await sourceUrl.fill('https://space.bilibili.com/99887766');
     assert.equal(await singing.isDisabled(),true);assert.equal(await singing.isChecked(),false);
@@ -212,7 +268,7 @@ async function checkCoverRecovery(browser, base) {
       return canvas.toDataURL('image/png').split(',')[1];
     });
     await page.locator('#pet-settings').click();
-    await page.locator('#pet-files').setInputFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
+    await page.getByRole('dialog',{name:'桌面小伙伴',exact:true}).locator('#pet-files').setInputFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');
     await page.locator('#pet-dialog .close-dialog').last().click();await page.reload();
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');checks.push('v1 import and IndexedDB persistence');
