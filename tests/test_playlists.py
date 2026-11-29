@@ -250,6 +250,17 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     assert result == {'invalid': 8, 'duplicates': 2, 'missing': 0, 'unavailable': 0}
 
 
+def test_existing_catalog_indexes_pasted_links_by_video_and_part(db):
+    with db.connect() as con:
+        con.execute("DROP INDEX IF EXISTS parts_video_part")
+        con.execute("CREATE INDEX IF NOT EXISTS parts_video ON parts(video_bvid)")
+    db.initialize()
+    with db.connect() as con:
+        columns = [row["name"] for row in con.execute("PRAGMA index_info(parts_video_part)")]
+        assert columns == ["video_bvid", "part_number"]
+        assert not con.execute("PRAGMA index_info(parts_video)").fetchall()
+
+
 def test_pasted_part_uses_active_replacement_and_skips_unavailable(db, source, video):
     db.save_video(source, video, [])
     updated = deepcopy(video)

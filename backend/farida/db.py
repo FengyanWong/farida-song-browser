@@ -147,7 +147,8 @@ CREATE TABLE IF NOT EXISTS curated_songs (
  PRIMARY KEY(source_id,id)
 );
 CREATE INDEX IF NOT EXISTS curated_song_video ON curated_songs(bvid);
-CREATE INDEX IF NOT EXISTS parts_video ON parts(video_bvid);
+CREATE INDEX IF NOT EXISTS parts_video_part ON parts(video_bvid,part_number);
+DROP INDEX IF EXISTS parts_video;
 CREATE INDEX IF NOT EXISTS videos_pubdate ON videos(published_at);
 CREATE INDEX IF NOT EXISTS videos_uploader ON videos(uploader_uid);
 CREATE INDEX IF NOT EXISTS annotation_status ON annotations(inclusion_status);
@@ -796,7 +797,7 @@ class Database:
         found = set()
         playable = {}
         if targets:
-            # Start with the requested pairs and use the existing per-video index.
+            # Look up each requested (video, part number) pair directly.
             # A previously archived CID can share a part number with its replacement.
             sql = ("SELECT requested.key AS ordinal," + QUEUE_COLUMNS
                    + " FROM json_each(?) requested CROSS JOIN parts p"
