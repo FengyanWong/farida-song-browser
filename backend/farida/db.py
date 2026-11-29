@@ -248,6 +248,10 @@ class SourceConflict(Exception):
     """An editor's source or one of its changed settings has been replaced."""
 
 
+class SourceInUse(Exception):
+    """A queued or running scan includes the source being edited."""
+
+
 class PlaylistConflict(Exception):
     """The saved playlist changed or was deleted after an editor opened it."""
 
@@ -398,6 +402,12 @@ class Database:
         expected = changes.pop("expected", {})
         with self.connect() as con:
             con.execute("BEGIN IMMEDIATE")
+            in_use = con.execute("""SELECT 1 FROM sync_jobs AS j WHERE state IN ('queued','running')
+                AND EXISTS (SELECT 1 FROM json_each(j.source_ids) WHERE value=?) LIMIT 1""",
+                (source_id,),
+            ).fetchone()
+            if in_use:
+                raise SourceInUse()
             current = con.execute("SELECT canonical_url,source_type,display_name,enabled,singing_collection FROM sources WHERE id=?",
                                   (source_id,)).fetchone()
             if current is None:
@@ -599,13 +609,18 @@ class Database:
         where, args = self.filters(**filters)
         order = clip_order(sort)
         columns = BROWSE_COLUMNS if compact else DETAIL_COLUMNS
+        offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
-            total = con.execute("SELECT COUNT(*)" + CLIP_FROM + where, args).fetchone()[0]
             items = [dict(row) for row in con.execute(
                 "SELECT " + columns + CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?",
-                [*args, page_size, (page - 1) * page_size],
+                [*args, page_size, offset],
             )]
+            # An empty later page may be anywhere beyond the last match.
+            if len(items) < page_size and (page == 1 or items):
+                total = offset + len(items)
+            else:
+                total = con.execute("SELECT COUNT(*)" + CLIP_FROM + where, args).fetchone()[0]
         if not compact:
             for item in items:
                 self.clip_row(item)

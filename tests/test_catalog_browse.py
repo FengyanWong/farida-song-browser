@@ -53,13 +53,42 @@ def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, v
         assert next(row for row in exported if row["id"] == credited)["notes"] == "detail only"
 
 
+def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source, video, monkeypatch):
+    db.save_video(source, video, [])
+    db.save_video(source, {**video, "bvid": "BV0000000001"}, [])
+    connect = db.connect
+    statements = []
+
+    @contextmanager
+    def trace_reads():
+        with connect() as con:
+            con.set_trace_callback(statements.append)
+            yield con
+
+    monkeypatch.setattr(db, "connect", trace_reads)
+    for query, page, size, length, total in [
+        ("法里達", 1, 3, 3, 4),  # Full page with more results
+        ("法里達", 2, 2, 2, 4),  # Exactly full final page
+        ("法里達", 2, 3, 1, 4),  # Partial final page
+        ("法里達", 3, 3, 0, 4),  # Empty page beyond matching results
+        ("not found", 1, 3, 0, 0),
+        ("not found", 3, 3, 0, 0),
+    ]:
+        statements.clear()
+        result = db.clips(q=query, page=page, page_size=size, compact=True)
+        assert (len(result["items"]), result["total"]) == (length, total)
+        if length < size and (length or page == 1):
+            # These pages already establish the total; scanning the filter again is unnecessary.
+            assert sum(sql.lstrip().upper().startswith("SELECT") for sql in statements) == 1
+
+
 def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, source, video, monkeypatch):
     db.save_video(source, video, [])
     connect = db.connect
     writes = []
 
     @contextmanager
-    def update_before_page_query():
+    def update_between_reads():
         with connect() as reader:
             reads = 0
 
@@ -75,9 +104,10 @@ def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, sour
             reader.set_trace_callback(track)
             yield reader
 
-    monkeypatch.setattr(db, "connect", update_before_page_query)
-    page = db.clips(compact=True)
-    assert page["total"] == len(page["items"]) == 2
+    monkeypatch.setattr(db, "connect", update_between_reads)
+    page = db.clips(page_size=1, compact=True)
+    assert len(page["items"]) == 1
+    assert page["total"] == 2
     assert writes == [2]
     with connect() as con:
         assert con.execute("SELECT SUM(active) FROM parts").fetchone()[0] == 0

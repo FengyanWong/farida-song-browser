@@ -267,8 +267,11 @@ async def test_index_fetched_once_and_video_requests_follow_selected_order(db, s
         assert calls == ['index', 'video', 'tags']
 
 
-@pytest.mark.parametrize('patch', [{'enabled':False}, {'url':'https://space.bilibili.com/987654'}])
-async def test_source_changes_after_read_skip_video_lookup(db, settings, video, patch):
+@pytest.mark.parametrize('source_change', [
+    "UPDATE sources SET enabled=0 WHERE id=?",
+    "UPDATE sources SET canonical_url='https://space.bilibili.com/987654' WHERE id=?",
+])
+async def test_source_changes_after_read_skip_video_lookup(db, settings, video, source_change):
     curated = next(source for source in db.sources() if source['source_type'] == 'songlist')
     adapter = BilibiliAdapter(settings, transport=httpx.MockTransport(lambda _: httpx.Response(200,json=payload(video))))
     resolve = adapter.resolve_source
@@ -276,7 +279,8 @@ async def test_source_changes_after_read_skip_video_lookup(db, settings, video, 
     async def resolve_source(source):
         if source['id'] == curated['id']:
             return await resolve(source)
-        db.update_source(curated['id'], dict(patch))
+        # Simulate an out-of-band change while the application editor is locked.
+        db.execute(source_change, (curated['id'],))
         return {'uid':source['uid'], 'name':'测试', 'method':'fixture'}
     async def list_entries(source, page):
         listed.append(source['id'])

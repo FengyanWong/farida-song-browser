@@ -146,3 +146,27 @@ def test_independent_source_edits_merge_while_competing_names_keep_the_first_sav
         assert db.source(source["id"])["display_name"] == "新名"
         # Older clients do not send an editing baseline.
         assert client.patch(target, json={"display_name": "传统客户端"}).json()["display_name"] == "传统客户端"
+
+
+@pytest.mark.parametrize("state", ["queued", "running"])
+def test_source_edit_checks_for_a_scan_inside_its_write_transaction(settings, monkeypatch, state):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        original = db.source(1)
+        update_source = db.update_source
+
+        # A scan can start after the request arrives, before the source edit gets the write lock.
+        def enqueue_then_edit(source_id, patch):
+            db.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,started_at,heartbeat) "
+                       "VALUES('race','[1]','full',?,'2026-01-01','2026-01-01')", (state,))
+            return update_source(source_id, patch)
+
+        with monkeypatch.context() as context:
+            context.setattr(db, "update_source", enqueue_then_edit)
+            response = client.patch("/api/sources/1", json={"url": "UID: 987654321"})
+        assert response.status_code == 409
+        assert db.source(1) == original
+        assert client.patch("/api/sources/2", json={"enabled": False}).status_code == 200
+        db.execute("UPDATE sync_jobs SET state='completed' WHERE id='race'")
+        assert client.patch("/api/sources/1", json={"url": "UID: 987654321"}).status_code == 200

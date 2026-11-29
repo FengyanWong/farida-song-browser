@@ -25,7 +25,7 @@ from .config import Settings
 from . import __version__
 from .resources import resource_root
 from .auth import BilibiliLogin
-from .db import Database, PLAYER_STATE_SQL, PlaylistConflict, SourceConflict
+from .db import Database, PLAYER_STATE_SQL, PlaylistConflict, SourceConflict, SourceInUse
 from .sync import Collector
 from .lifetime import WindowLifetime
 from .playback import Playback
@@ -524,10 +524,10 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.patch("/api/sources/{source_id}")
     def update_source(source_id: int,body: SourceUpdate):
-        if any(job["state"] in {"queued","running"} and source_id in job["source_ids"] for job in db.jobs()):
-            raise HTTPException(409,"请先取消此来源的采集任务，再修改设置")
         try:
             return db.update_source(source_id, body.model_dump(exclude_none=True))
+        except SourceInUse as error:
+            raise HTTPException(409, "请先取消此来源的采集任务，再修改设置") from error
         except SourceConflict as error:
             raise HTTPException(409, "此来源已在其他页面更改，请重新打开并核对最新设置。",
                                 headers={"X-Farida-Error": "source_conflict"}) from error
