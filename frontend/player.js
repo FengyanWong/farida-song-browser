@@ -2,6 +2,12 @@ import { $, $$, escape as e, icon, toast, copyClipLinks } from './ui.js';
 import { bindPlaylistDrag } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
+const searchTextByItem = new WeakMap();
+
+function normalizeSearchText(value) {
+  return String(value??'').normalize('NFKC').toLocaleLowerCase('zh-CN')
+    .replace(/fareeda|farida|法里達/g,'法里达');
+}
 
 export class PlaylistPlayer {
   constructor(api, parameters, selectedClips, canPlay) {
@@ -180,15 +186,19 @@ export class PlaylistPlayer {
     clear.onclick=()=>{input.value='';update();input.focus();};
   }
   matchingItems(items,query) {
-    const normalize=value=>String(value??'').normalize('NFKC').toLocaleLowerCase('zh-CN')
-      .replace(/fareeda|farida|法里達/g,'法里达');
-    const terms=normalize(query).trim().split(/\s+/).filter(Boolean);
-    const rows=items.map((item,index)=>({item,index}));
-    if(!terms.length)return rows;
-    return rows.filter(({item})=>{
-      const text=normalize([item.display_song_title,item.uploader_name,item.raw_title,item.raw_part_title].join(' '));
-      return terms.every(term=>text.includes(term));
+    const terms=normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
+    if(!terms.length)return items.map((item,index)=>({item,index}));
+    const matches=[];
+    items.forEach((item,index)=>{
+      // Refreshed metadata arrives on a new item object, even for the same clip ID.
+      let text=searchTextByItem.get(item);
+      if(text===undefined){
+        text=normalizeSearchText([item.display_song_title,item.uploader_name,item.raw_title,item.raw_part_title].join(' '));
+        searchTextByItem.set(item,text);
+      }
+      if(terms.every(term=>text.includes(term)))matches.push({item,index});
     });
+    return matches;
   }
   setQueueTabStop(button) {
     if (this.queueTabStop === button) return;
@@ -400,7 +410,9 @@ export class PlaylistPlayer {
       }else{
         // Send the full order only when establishing a queue (including a resumed queue).
         const savedQueue=queue.length>maxPlaylistItems ? queue.slice(queueSave.start,queueSave.start+maxPlaylistItems) : queue;
-        const body=JSON.stringify({name,clip_ids:savedQueue.map(item=>item.id),...progress,...preferences});
+        // PlayerState allows 200 Unicode code points; generated group labels can be longer.
+        const savedName=name.length>200 ? Array.from(name).slice(0,200).join('') : name;
+        const body=JSON.stringify({name:savedName,clip_ids:savedQueue.map(item=>item.id),...progress,...preferences});
         const headers=this.preferenceWriter?{'X-Farida-Preference-Writer':this.preferenceWriter}:{};
         const result=await this.api('/api/player-state',{method:'PUT',body,headers,keepalive:keepalive&&body.length<50000});
         queueSave.key=result.queue_key;

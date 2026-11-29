@@ -128,7 +128,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute("UPDATE parts SET active=0 WHERE id=?",(sys.argv[2],)); db.commit(); db.close()',
       path.join(output,'数据','catalog.sqlite3'),fixtures[2].id],{encoding:'utf8',windowsHide:true});
     assert.equal(archived.status,0,archived.stderr);
+    fixtureById.set(fixtures[0].id,{...fixtures[0],raw_part_title:'已更新的分P'});
     await page.locator('#playlist-edit').click();
+    await page.locator('#playlist-search').fill('已更新的分P');
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^1 \/ 6 首/);
+    assert.equal(await page.locator('#playlist-items [data-item="0"][data-move="1"]').count(),1);
+    fixtureById.set(fixtures[0].id,fixtures[0]);
+    pass('A freshly loaded playlist can find changed metadata on a clip already searched in the queue');
     await checkComposition('#playlist-search','#playlist-items');
     pass('Chinese IME keeps both lists stable until confirmation and searches all performer spellings after one redraw');
     await page.locator('#playlist-search').fill('月亮');

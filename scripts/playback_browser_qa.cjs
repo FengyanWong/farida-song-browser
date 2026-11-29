@@ -59,6 +59,37 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.goto(base);await page.locator('#clip-rows tr').first().waitFor();
     const all=(await(await fetch(base+'/api/play-queue')).json()).items.filter(item=>item.playback_url);
     assert.ok(all.length>40);
+    const token=(await(await fetch(base+'/api/session')).json()).token;
+    const groupTitle='曲'.repeat(199)+'🎵';
+    for (const clip of all.slice(0,2)) {
+      const response=await fetch(base+'/api/clips/'+encodeURIComponent(clip.id)+'/annotation',{
+        method:'PATCH',headers:{'Content-Type':'application/json','X-Farida-Token':token},
+        body:JSON.stringify({display_song_title:groupTitle,song_group:''}),
+      });
+      assert.equal(response.status,200);
+    }
+    await page.locator('#group-songs').check();
+    const groupSave=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/player-state' && r.request().method()==='PUT');
+    await page.getByRole('button',{name:`播放 ${groupTitle} 的所有版本`,exact:true}).click();
+    assert.equal((await groupSave).status(),200);
+    assert.equal(await page.locator('#player-queue-name').textContent(),groupTitle+' · 不同版本');
+    await startClick('#player-next');
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    await page.locator('#song-video').evaluate(video=>{video.currentTime=.5;video.pause();});
+    const groupClip=requests.at(-1);
+    await until(async()=>{
+      const state=await(await fetch(base+'/api/player-state')).json();
+      return state.name===groupTitle && state.current_id===groupClip && state.position>=.4;
+    });
+    await page.reload();
+    await page.locator('#song-video').evaluate(video=>video.addEventListener('seeked',()=>{
+      video.dataset.restoredPosition=String(video.currentTime);
+    },{once:true}));
+    await startClick('#player-remembered');
+    assert.equal(requests.at(-1),groupClip);
+    await page.waitForFunction(()=>Number(document.querySelector('#song-video').dataset.restoredPosition)>=.4);
+    await page.locator('#player-close').click();await page.locator('#group-songs').uncheck();
+    pass('Long group titles retain their live label and resume the saved song and position with a whole emoji at the name limit');
     await startClick('#play-all');
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
     assert.equal(await page.locator('#player-queue li').count(),all.length);
@@ -184,7 +215,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const download=await downloaded;const backupPath=path.join(output,'backup.json');await download.saveAs(backupPath);
     const backup=JSON.parse(fs.readFileSync(backupPath,'utf8'));assert.equal(backup.format,'farida-backup');
     assert.ok(backup.tables.playlists.length>0);assert.ok(!('credentials' in backup.tables));
-    const token=(await(await fetch(base+'/api/session')).json()).token;
     await fetch(base+'/api/clips/'+encodeURIComponent(lastId)+'/bookmark',{method:'PATCH',headers:{'Content-Type':'application/json','X-Farida-Token':token},body:JSON.stringify({bookmarked:true})});
     page.on('dialog',async dialog=>dialog.accept());
     await page.locator('#backup-file').setInputFiles(backupPath);
