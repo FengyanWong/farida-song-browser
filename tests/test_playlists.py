@@ -250,6 +250,19 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     assert result == {'invalid': 8, 'duplicates': 2, 'missing': 0, 'unavailable': 0}
 
 
+def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, source, video):
+    db.save_video(source, video, [])
+    bvid = video['bvid']
+    url = f'https://www.bilibili.com/video/{bvid}/'
+    caption = '【歌曲分享】'
+    invalid = url + '?p=1&p=2'
+    following = url + '?p=2'
+    split = db.resolve_playlist_links([caption, invalid, following])
+    assert split == db.resolve_playlist_links([caption + '\n' + invalid, following])
+    assert split['invalid'] == 1
+    assert [item['id'] for item in split['items']] == [bvid + ':200']
+
+
 def test_existing_catalog_indexes_pasted_links_by_video_and_part(db):
     with db.connect() as con:
         con.execute("DROP INDEX IF EXISTS parts_video_part")

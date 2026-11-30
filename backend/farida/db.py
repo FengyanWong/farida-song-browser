@@ -62,7 +62,7 @@ def pasted_video_references(links):
             next_line = links[index].strip()
             if next_line.lower().startswith(("https://", "http://")):
                 pair = video_reference(line + "\n" + next_line)
-                if pair and pair[1] != 0:
+                if pair is not None:
                     index += 1
                     yield pair
                     continue
