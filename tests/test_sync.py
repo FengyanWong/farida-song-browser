@@ -68,6 +68,7 @@ async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, se
 @pytest.mark.parametrize("malformed", [
     {"owner": "unknown"}, {"pages": [None]}, {"pages": [{"cid": 100, "page": 1, "part": ["caption"]}]},
     {"title": ["title"]}, {"owner": {"mid": 210887872, "name": ["uploader"]}}, {"desc": ["description"]},
+    {"pubdate": True}, {"pubdate": -62_135_596_801}, {"pubdate": 253_402_300_800},
 ])
 async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
     bad_bvid = "BV0000000001"
@@ -90,6 +91,20 @@ async def test_malformed_video_metadata_fails_only_its_source(db, settings, vide
     assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(2, "schema")]
     assert job["checkpoints"]["2"]["state"] == "failed"
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
+
+
+@pytest.mark.parametrize("seconds, expected", [
+    (-62_135_596_800, "0001-01-01T00:00:00+00:00"),
+    (0, "1970-01-01T00:00:00+00:00"),
+    (253_402_300_799, "9999-12-31T23:59:59+00:00"),
+])
+async def test_scan_preserves_representable_upload_times(db, settings, video, seconds, expected):
+    adapter = FakeAdapter({**video, "pubdate": seconds})
+    worker = Collector(db, settings, lambda _: adapter)
+    job = worker.start([1], "full")
+    await worker.task
+    assert db.job(job["id"])["state"] == "completed"
+    assert db.clip(video["bvid"] + ":100")["published_at"] == expected
 
 
 async def test_coauthor_scan_resumes_and_reuses_verified_details(db, settings, video):

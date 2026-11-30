@@ -150,8 +150,12 @@ def validated_video(data: dict, bvid: str) -> dict:
             or not isinstance(owner.get("name"), str) or not owner["name"]
             or not isinstance(pages, list) or not pages):
         raise UpstreamError("schema", "Video uploader or part metadata missing")
-    if not isinstance(data.get("title"), str) or not data["title"] or not isinstance(data.get("pubdate"), int):
-        raise UpstreamError("schema", "Video title or upload time missing")
+    if not isinstance(data.get("title"), str) or not data["title"]:
+        raise UpstreamError("schema", "Video title missing")
+    pubdate = data.get("pubdate")
+    # Whole UTC epoch seconds from 0001-01-01 through 9999-12-31.
+    if type(pubdate) is not int or not -62_135_596_800 <= pubdate < 253_402_300_800:
+        raise UpstreamError("schema", "Invalid video upload time")
     if data.get("desc") is not None and not isinstance(data["desc"], str):
         raise UpstreamError("schema", "Invalid video description")
     if isinstance(data.get("videos"), int) and data["videos"] > 0 and data["videos"] != len(pages):

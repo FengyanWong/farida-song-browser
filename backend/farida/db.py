@@ -505,8 +505,9 @@ class Database:
         if isinstance(thumbnail, str) and thumbnail.startswith("http://"):
             thumbnail = "https://" + thumbnail[7:]
         provenance = {"details": "https://api.bilibili.com/x/web-interface/view", "tags": "https://api.bilibili.com/x/tag/archive/tags", "retrieved_at": stamp}
+        published_at = UTC_EPOCH + timedelta(seconds=data["pubdate"])
         fields = dict(bvid=bvid, aid=data.get("aid"), uploader_uid=str(data["owner"]["mid"]), uploader_name=data["owner"]["name"],raw_title=data["title"], description=data.get("desc") or "", tags=encode(tags), thumbnail_url=thumbnail,
-                      published_at=datetime.fromtimestamp(data["pubdate"], timezone.utc).isoformat(timespec="seconds"), duration_seconds=data.get("duration"), verification_status="verified",availability_status="available", statistics=encode(stats), stats_fetched_at=stamp, stats_scope="submission", fetched_at=stamp, provenance=encode(provenance),raw_metadata=encode(data))
+                      published_at=published_at.isoformat(timespec="seconds"), duration_seconds=data.get("duration"), verification_status="verified",availability_status="available", statistics=encode(stats), stats_fetched_at=stamp, stats_scope="submission", fetched_at=stamp, provenance=encode(provenance),raw_metadata=encode(data))
         if cached:
             for field in ("fetched_at", "stats_fetched_at", "provenance"):
                 fields[field] = cached[field]
