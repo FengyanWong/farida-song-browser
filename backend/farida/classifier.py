@@ -21,7 +21,7 @@ def is_singing_collection(source):
 
 def matching_curated_song(part_title, multipart, titles):
     if multipart and titles:
-        target = normalize(part_title.strip("《》"))
+        target = normalize(part_title.strip().strip("《》"))
         titles = {title for title in titles if normalize(title) == target}
     return next(iter(titles)) if len(titles) == 1 else None
 

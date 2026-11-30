@@ -54,7 +54,7 @@ def test_user_can_reset_only_title_to_latest_local_credit_and_resume_refreshes(s
 ])
 def test_reset_uses_same_exact_part_and_ambiguous_credit_rules_as_collection(db, source, video, multipart, titles, expected):
     video["title"] = "法里达翻唱《原视频曲名》"
-    video["pages"][0]["part"] = "《ＭＯＯＮ》"
+    video["pages"][0]["part"] = "　《ＭＯＯＮ》 "
     if not multipart:
         video["pages"] = video["pages"][:1]
     save_index(db, video["bvid"], *titles)
