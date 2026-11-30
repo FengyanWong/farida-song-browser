@@ -456,6 +456,28 @@ async def test_scan_accepts_an_absent_description(db, settings, video, source, o
     assert db.clip(video["bvid"] + ":100")["description"] == ""
 
 
+@pytest.mark.parametrize("stats", [None, []])
+async def test_scan_keeps_clips_when_video_statistics_are_unavailable(db, settings, video, stats):
+    first, second = video["bvid"], "BV0000000002"
+
+    class Adapter(FakeAdapter):
+        async def get_video_details(self, bvid):
+            data = await super().get_video_details(bvid)
+            if bvid == first:
+                data["stat"] = stats
+            return data
+
+    adapter = Adapter(video, {1: Page([first, second], False, 2)})
+    worker = Collector(db, settings, lambda _: adapter)
+    for mode in ("full", "incremental"):
+        job = worker.start([1], mode)
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+        assert set(db.clip(first + ":100")["statistics"].values()) == {None}
+        assert db.clip(second + ":100")["statistics"]["view"] == 42
+    assert adapter.video_calls == [first, second]
+
+
 @pytest.mark.parametrize("legacy_detail", [{}, {"pages": []}])
 async def test_refresh_repairs_missing_cached_video_parts(db, settings, video, source, legacy_detail):
     db.save_video(source, video, [])

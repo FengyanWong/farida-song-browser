@@ -505,7 +505,13 @@ class Database:
         bvid = data["bvid"]
         if source["source_type"] == "uploader" and not video_has_uploader(data, source["uid"]):
             raise ValueError("Video owner and coauthors do not match configured UID")
-        stats = {key: value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None for key in ("view","like","coin","favorite","share","reply","danmaku") for value in [data.get("stat", {}).get(key)]}
+        raw_stats = data.get("stat")
+        if not isinstance(raw_stats, dict):
+            raw_stats = {}
+        stats = {}
+        for key in ("view", "like", "coin", "favorite", "share", "reply", "danmaku"):
+            value = raw_stats.get(key)
+            stats[key] = value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
         thumbnail = data.get("pic")
         if isinstance(thumbnail, str) and thumbnail.startswith("http://"):
             thumbnail = "https://" + thumbnail[7:]
