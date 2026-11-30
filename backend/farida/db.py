@@ -523,7 +523,9 @@ class Database:
             value = raw_stats.get(key)
             stats[key] = value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
         thumbnail = data.get("pic")
-        if isinstance(thumbnail, str) and thumbnail.startswith("http://"):
+        if not isinstance(thumbnail, str):
+            thumbnail = None
+        elif thumbnail.startswith("http://"):
             thumbnail = "https://" + thumbnail[7:]
         provenance = {"details": "https://api.bilibili.com/x/web-interface/view", "tags": "https://api.bilibili.com/x/tag/archive/tags", "retrieved_at": stamp}
         published_at = UTC_EPOCH + timedelta(seconds=data["pubdate"])

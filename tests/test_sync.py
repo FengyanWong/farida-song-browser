@@ -496,6 +496,24 @@ async def test_scan_keeps_clips_when_video_statistics_are_unavailable(db, settin
     assert adapter.video_calls == [first, second]
 
 
+@pytest.mark.parametrize("picture,expected", [
+    ({"url": "unknown format"}, None), ([], None),
+    ("http://i0.hdslb.com/test.jpg", "https://i0.hdslb.com/test.jpg"),
+])
+async def test_thumbnail_metadata_during_scan_and_cache_reuse(db, settings, video, picture, expected):
+    video["pic"] = picture
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    for mode in ("full", "incremental"):
+        job = worker.start([1], mode)
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+        clip = db.clip(video["bvid"] + ":100")
+        assert clip["thumbnail_url"] == expected
+        assert clip["playback_url"].endswith("/?p=1")
+    assert adapter.video_calls == [video["bvid"]]
+
+
 @pytest.mark.parametrize("legacy_detail", [{}, {"pages": []}])
 async def test_refresh_repairs_missing_cached_video_parts(db, settings, video, source, legacy_detail):
     db.save_video(source, video, [])
