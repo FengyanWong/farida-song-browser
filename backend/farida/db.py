@@ -384,13 +384,14 @@ class Database:
         row["last_error"] = json.loads(row["last_error"]) if row["last_error"] else None
         return row
 
-    def _read_source(self, con, source_id):
-        row = con.execute(SOURCE_SELECT + " WHERE s.id=?", (source_id,)).fetchone()
+    def _read_source(self, con, source_id, *, include_counts=True):
+        select = SOURCE_SELECT if include_counts else "SELECT s.* FROM sources s"
+        row = con.execute(select + " WHERE s.id=?", (source_id,)).fetchone()
         return self._source_row(row) if row is not None else None
 
-    def source(self, source_id):
+    def source(self, source_id, *, include_counts=True):
         with self.connect() as con:
-            return self._read_source(con, source_id)
+            return self._read_source(con, source_id, include_counts=include_counts)
 
     def add_source(self, name, url, singing_collection=False):
         fields = parse_source(url)

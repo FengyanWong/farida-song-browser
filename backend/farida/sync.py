@@ -135,7 +135,7 @@ class Collector:
             self.db.execute("UPDATE sync_jobs SET heartbeat=? WHERE id=? AND state='running'", (now(),job_id))
 
     def _selected_source(self, source_id, expected_url):
-        source = self.db.source(source_id)
+        source = self.db.source(source_id, include_counts=False)
         if not source or not source["enabled"]:
             raise UpstreamError("source_changed", "采集来源已停用或不存在。")
         if expected_url and source["canonical_url"] != expected_url:
