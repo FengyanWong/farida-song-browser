@@ -48,7 +48,6 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
     music_pattern = r"歌切|翻唱|直播翻唱|清唱|弹唱|演唱|合唱|歌回|唱歌|纯享|cover|acoustic|歌曲|音乐合集|歌单"
     music = bool(re.search(music_pattern, normalize(title + " " + part_title + " " + " ".join(tags)))) or bool(collection)
     title_out, song = song_title_and_quote(title, part_title, multipart, curated_song)
-    parent_song = QUOTED_SONG.search(title)
     negative = bool(re.search(r"杂谈|聊天|打游戏|游戏实况|整活|鬼畜|反应|reaction|meme|闲聊", local))
     if source["source_type"] == "search":
         required = {normalize(t) for t in source.get("required_tags", [])}
@@ -62,7 +61,7 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
         return curated_song, 'included', 'CLANNADOR 歌单收录；视频与分 P 已核对', VERSION
     if collection:
         return title_out, "included", "此片段属于已核对并标记为法里达歌唱合集的来源", VERSION
-    if performer_mentioned and (music or song or parent_song):
+    if performer_mentioned and (music or song or (multipart and QUOTED_SONG.search(title))):
         return title_out, "included", "法里达身份信号与歌名／歌唱信号同时存在", VERSION
     if not performer_mentioned:
         return title_out, "needs_review", "尚无足够证据确认演唱者是法里达", VERSION

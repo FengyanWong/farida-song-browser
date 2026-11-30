@@ -292,9 +292,11 @@ def test_bulk_is_atomic(db,source,video):
 
 
 def test_multipart_parent_song_does_not_replace_other_parts(db,source,video):
-    video['title']='法里达翻唱《月亮代表我的心》以及其他歌曲'
+    video['title']='法里达《月亮代表我的心》'
     db.save_video(source,video,[])
-    assert db.clip(video['bvid']+':200')['display_song_title']=='夜に駆ける'
+    clip=db.clip(video['bvid']+':200')
+    assert clip['inclusion_status']=='included'
+    assert clip['display_song_title']=='夜に駆ける'
 
 
 def test_english_performer_alias_matches_both_scripts(db,source,video):
