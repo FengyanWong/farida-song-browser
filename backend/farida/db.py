@@ -935,16 +935,15 @@ class Database:
                     raise KeyError(playlist_id)
             if clip_ids is not None:
                 ids = list(dict.fromkeys(clip_ids))
-                missing = con.execute(
-                    "SELECT 1 FROM json_each(?) requested "
-                    "LEFT JOIN parts p ON p.id=requested.value WHERE p.id IS NULL LIMIT 1",
-                    (encode(ids),),
-                ).fetchone()
-                if missing:
-                    raise ValueError('歌单包含不存在的片段，请刷新列表。')
                 con.execute('DELETE FROM playlist_items WHERE playlist_id=?', (playlist_id,))
-                con.executemany('INSERT INTO playlist_items(playlist_id,clip_id,position) VALUES(?,?,?)',
-                                ((playlist_id, clip_id, position) for position, clip_id in enumerate(ids)))
+                try:
+                    con.execute('INSERT INTO playlist_items(playlist_id,clip_id,position) '
+                                'SELECT ?,value,key FROM json_each(?)', (playlist_id, encode(ids)))
+                except sqlite3.IntegrityError as exc:
+                    # A missing clip fails the foreign key check and rolls back the replacement.
+                    if str(exc) == 'FOREIGN KEY constraint failed':
+                        raise ValueError('歌单包含不存在的片段，请刷新列表。') from exc
+                    raise
             if summary:
                 row = con.execute('SELECT * FROM playlists WHERE id=?', (playlist_id,)).fetchone()
                 revision = playlist_revision(row, ids) if clip_ids is not None else self._stored_playlist_revision(con, row)
