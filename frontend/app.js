@@ -627,9 +627,12 @@ function updateSingingCollectionControl() {
     }
   } catch {}
   checkbox.disabled=!collection;
-  if(!collection)checkbox.checked=false;
+  checkbox.checked=collection && state.editSource.singingCollection;
 }
 $('#source-url').addEventListener('input',updateSingingCollectionControl);
+$('#singing-collection').addEventListener('change',event=>{
+  state.editSource.singingCollection=event.target.checked;
+});
 function setSourceSaving(saving) {
   const submit=$('#source-form button[type=submit]');
   submit.disabled=saving;
@@ -640,10 +643,9 @@ function setSourceSaving(saving) {
   else updateSingingCollectionControl();
 }
 function showSource(source) {
-  state.editSource={source,saving:false};
+  state.editSource={source,saving:false,singingCollection:!!source?.singing_collection};
   $('#source-name').value=source?.display_name || '';
   $('#source-url').value=source?.canonical_url || '';
-  $('#singing-collection').checked=!!source?.singing_collection;
   setSourceSaving(false);
   $('#source-form-error').textContent='';
   $('#source-dialog-title').textContent=source?'编辑来源':'添加来源';
