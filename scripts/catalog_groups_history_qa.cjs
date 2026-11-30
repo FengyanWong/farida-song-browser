@@ -284,7 +284,11 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     pass('A delayed detail response preserves the latest review status for a subsequent bulk action');
 
     await checkRow(page,clipA).check();await checkRow(page,clipB).check();
-    await classify(page,clipC,'excluded');await until(async()=>await checkRow(page,clipC).count()===0);
+    await page.locator(`[data-detail="${clipC}"]`).press('Enter');
+    await dialog.waitFor({state:'visible'});
+    await dialog.locator('[data-classify=excluded]').press('Enter');
+    await until(async()=>await checkRow(page,clipC).count()===0);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.detail),clipD);
     assert.equal(await checkRow(page,clipA).isChecked(),true);assert.equal(await checkRow(page,clipB).isChecked(),true);
     const secondTab=await context.newPage();
     try {

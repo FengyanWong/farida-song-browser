@@ -339,21 +339,21 @@ function catalogFocus(nextPage) {
   if (!action) return null;
   const selector=`[data-row-key="${CSS.escape(row.dataset.rowKey)}"] [data-${action}]`;
   const page=state.clips.page;
-  if (action==='bookmark' && state.filter==='bookmarked') {
-    // Removing a favorite can erase its row or its entire page.
-    const index=$$('#clip-rows [data-bookmark]').indexOf(control);
-    const group=state.clips.groups?.findIndex(group=>group.clip_ids.includes(control.dataset.bookmark));
-    return {selector, bookmark:{index,group,page}};
+  if (action==='detail' || (action==='bookmark' && state.filter==='bookmarked')) {
+    // A review or a removed favorite can erase the focused row or its entire page.
+    const index=$$(`#clip-rows [data-${action}]`).indexOf(control);
+    const group=state.clips.groups?.findIndex(group=>group.clip_ids.includes(control.dataset[action]));
+    return {selector, neighbor:{action,index,group,page}};
   }
   return nextPage===page ? {selector} : null;
 }
 function restoreCatalogFocus(previous) {
   let target=$('#clip-rows').querySelector(previous.selector);
-  const {bookmark}=previous;
-  if (!target && bookmark) {
-    const stars=$$('#clip-rows [data-bookmark]'), groups=$$('#clip-rows [data-group]');
-    const index=state.clips.page<bookmark.page ? stars.length-1 : Math.min(bookmark.index,stars.length-1);
-    target=stars[index] || groups[Math.min(bookmark.group??0,groups.length-1)] || $('#clip-filter');
+  const {neighbor}=previous;
+  if (!target && neighbor) {
+    const controls=$$(`#clip-rows [data-${neighbor.action}]`), groups=$$('#clip-rows [data-group]');
+    const index=state.clips.page<neighbor.page ? controls.length-1 : Math.min(neighbor.index,controls.length-1);
+    target=controls[index] || groups[Math.min(neighbor.group??0,groups.length-1)] || $('#clip-filter');
   }
   target?.focus({preventScroll:true});
 }
