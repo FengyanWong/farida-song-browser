@@ -17,7 +17,11 @@ export class PlaylistPlayer {
     this.playlistListRequest=0;this.editRequest=0;
     this.video=$('#song-video');this.preferencesReady=false;this.compact=false;
     this.shuffle=false;this.repeat='off';this.skipUnavailable=false;this.unavailable=new Set();this.logicalPlay=null;this.recoveryAttempts=0;this.resumePoint=null;this.visited=new Set();this.history=[];this.saveChain=Promise.resolve();
-    $('#player-shuffle').onclick=()=>{this.shuffle=!this.shuffle;this.visited=new Set([this.index]);this.history=[];this.modeButtons();this.remember();};
+    $('#player-shuffle').onclick=()=>{
+      this.shuffle=!this.shuffle;this.visited.clear();this.history=[];
+      if(this.shuffle && this.index>=0)this.visited.add(this.index);
+      this.modeButtons();this.remember();
+    };
     $('#player-skip-unavailable').onclick=()=>{this.skipUnavailable=!this.skipUnavailable;this.modeButtons();this.remember();};
     $('#player-repeat').onclick=()=>{this.repeat={off:'all',all:'one',one:'off'}[this.repeat];this.modeButtons();this.remember();};
     $('#player-remembered').onclick=()=>this.resumeRemembered();
@@ -101,8 +105,7 @@ export class PlaylistPlayer {
       const button=event.target.closest('[data-queue-index]');
       if(!button||!this.canPlay())return;
       const target=Number(button.dataset.queueIndex);
-      if(this.shuffle&&this.index>=0&&target!==this.index)this.history.push(this.index);
-      this.play(target);
+      this.playWithHistory(target);
     };
     $('#playlist-items').onclick=event=>this.editItem(event);
     this.playlistDrag=bindPlaylistDrag($('#playlist-items'),{
@@ -250,7 +253,7 @@ export class PlaylistPlayer {
     if(this.skipUnavailable&&['unavailable','unsupported'].includes(category)){
       this.unavailable.add(this.index);
       const target=this.nextIndex(false,true);
-      if(target!==undefined){this.history.push(this.index);return this.play(target);}
+      if(target!==undefined)return this.playWithHistory(target);
       this.modeButtons();
       this.failure('队列中已没有可继续播放的歌曲。可重试当前歌曲，或打开原视频。');return;
     }
@@ -387,8 +390,11 @@ export class PlaylistPlayer {
       if(ended)this.status('歌单已播放完');
       this.remember();return;
     }
-    if(target!==this.index)this.history.push(this.index);
-    this.play(target);
+    this.playWithHistory(target);
+  }
+  playWithHistory(target) {
+    if(this.shuffle && this.index>=0 && target!==this.index)this.history.push(this.index);
+    return this.play(target);
   }
   previousPosition() {
     // In shuffle mode, walk back through the user's actual play order.
@@ -403,8 +409,10 @@ export class PlaylistPlayer {
     const position=this.previousPosition();
     if(position<0)return;
     const target=this.shuffle?this.history[position]:position;
-    if(this.shuffle)this.history.length=position;
-    this.visited.delete(this.index);
+    if(this.shuffle){
+      this.history.length=position;
+      this.visited.delete(this.index);
+    }
     this.play(target);
   }
   remember(keepalive=false) {
@@ -493,7 +501,8 @@ export class PlaylistPlayer {
     this.remember();
     const generation=++this.generation;
     this.abort?.abort();this.abort=new AbortController();
-    this.index=index;this.visited.add(index);this.segments=[];this.loading=true;this.failed=false;this.handlingFailure=null;
+    this.index=index;this.segments=[];this.loading=true;this.failed=false;this.handlingFailure=null;
+    if(this.shuffle)this.visited.add(index);
     if(!recovering){this.logicalPlay={id:this.queue[index].id,recorded:false,pending:false};this.recoveryAttempts=0;}
     this.resumePoint={segment:resume?.segment||0,position:resume?.position||0};
     this.video.pause();this.video.removeAttribute('src');this.video.load();
