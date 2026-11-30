@@ -502,7 +502,7 @@ async function loadMissingLinks() {
     const rows=page.items.map(song=>`<li><span><strong>${e(song.song_title||song.bvid)}</strong>${song.original_artist?`<small class="muted">原唱：${e(song.original_artist)}</small>`:''}</span><a href="${e(song.url)}" target="_blank" rel="noopener noreferrer" aria-label="打开原视频 ${e(song.bvid)}">${e(song.bvid)} ↗</a></li>`);
     list.insertAdjacentHTML('beforeend',rows.join(''));
     view.count+=page.items.length;
-    view.after=page.next_after_id;
+    view.after=page.next_after_id_text ?? page.next_after_id;
     status.textContent=view.count?`已显示 ${view.count} 条`:'当前没有待补全的链接。';
     if (document.activeElement===more) {
       const firstNew=list.children[previous]?.querySelector('a');

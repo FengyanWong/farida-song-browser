@@ -172,11 +172,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       return {id:i+1,song_title:i<2?'同名 <夜曲>':'歌曲 '+(i+1),original_artist:i===1?'':'原唱 '+(i+1),bvid,url:'https://www.bilibili.com/video/'+bvid+'/'};
     });
     const fixturePage=(items,next_after_id)=>({items,next_after_id,attribution:'CLANNADOR',source_url:'https://fareeda.songlist.cc/'});
+    const largeCursor='9007199254740993';
     let failMore=true;
     const pages=async route=>{
       const after=new URL(route.request().url()).searchParams.get('after_id');
-      if(after==='0')return route.fulfill({json:fixturePage(entries.slice(0,40),40)});
-      assert.equal(after,'40');
+      if(after==='0')return route.fulfill({json:{...fixturePage(entries.slice(0,40),Number(largeCursor)),next_after_id_text:largeCursor}});
+      assert.equal(after,largeCursor);
       if(failMore){failMore=false;return route.fulfill({status:503,json:{detail:'读取失败测试'}});}
       return route.fulfill({json:fixturePage(entries.slice(40),null)});
     };

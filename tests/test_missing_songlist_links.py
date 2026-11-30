@@ -42,6 +42,24 @@ def test_missing_links_paginate_index_entries_and_omit_loaded_videos(settings, v
         assert db.jobs() == []
 
 
+def test_large_missing_link_cursor_round_trips_exactly(settings):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        sid = next(s["id"] for s in db.sources() if s["source_type"] == "songlist")
+        first_id = 2**53 + 1
+        with db.connect() as con:
+            con.executemany("INSERT INTO curated_songs VALUES(?,?,'歌曲','','','',?,'2026-01-01')", [
+                (sid, first_id, "BV0000000001"), (sid, first_id + 1, "BV0000000002"),
+            ])
+        path = f"/api/sources/{sid}/missing-links"
+        first = client.get(path, params={"limit": 1}).json()
+        assert first["next_after_id"] == first_id
+        assert first["next_after_id_text"] == str(first_id)
+        last = client.get(path, params={"limit": 1, "after_id": first["next_after_id_text"]}).json()
+        assert [row["id"] for row in last["items"]] == [first_id + 1]
+        assert last["next_after_id"] is None
+
+
 def test_missing_links_reject_other_sources_and_invalid_pagination(settings):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         source = next(s for s in client.app.state.db.sources() if s["source_type"] == "songlist")
