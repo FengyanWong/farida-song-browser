@@ -398,6 +398,24 @@ async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,
     assert db.clip(video["bvid"]+":100")["stats_fetched_at"]==stamp
 
 
+@pytest.mark.parametrize("legacy_detail", [{}, {"pages": []}])
+async def test_refresh_repairs_missing_cached_video_parts(db, settings, video, source, legacy_detail):
+    db.save_video(source, video, [])
+    clip_id = video["bvid"] + ":100"
+    db.annotate([clip_id], {"display_song_title": "我的歌名"})
+    db.execute("UPDATE videos SET raw_metadata=? WHERE bvid=?", (encode(legacy_detail), video["bvid"]))
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+
+    for _ in range(2):
+        job = worker.start([source["id"]], "incremental")
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+        assert adapter.video_calls == [video["bvid"]]
+    clip = db.clip(clip_id)
+    assert clip["display_song_title"] == "我的歌名" and "翻唱" in clip["tags"]
+
+
 async def test_tag_failure_does_not_mark_available_video_deleted(db,settings,video,source):
     db.save_video(source,video,['法里达','翻唱'])
     adapter=FakeAdapter(video)

@@ -273,7 +273,11 @@ class Collector:
                         # only its new links need Bilibili calls during an update.
                         fresh = True
                     use_cached = (job["mode"] == "incremental" and fresh) or (existing and existing["availability_status"] == "available" and existing["fetched_at"] >= job["started_at"] and any(bvid in checkpoint.get("seen", []) for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])))
-                    data = json.loads(existing["raw_metadata"]) if use_cached else await adapter.get_video_details(bvid)
+                    data = json.loads(existing["raw_metadata"]) if use_cached else None
+                    # Older imports can have a recent timestamp but no saved part list.
+                    if not isinstance(data, dict) or not data.get("pages"):
+                        use_cached = False
+                        data = await adapter.get_video_details(bvid)
                     if kind == "uploader" and not video_has_uploader(data, source["uid"]):
                         raise UpstreamError("video_identity", f"Video {bvid} has no owner or coauthor matching source UID {source['uid']}")
                     if use_cached:
