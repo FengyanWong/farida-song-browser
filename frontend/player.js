@@ -134,6 +134,14 @@ export class PlaylistPlayer {
       if(this.segment+1<this.segments.length){this.segment++;this.resumePoint={segment:this.segment,position:0};this.loadSegment(this.generation);}
       else this.next(true);
     });
+    // Native controls can seek within the last segment before starting a new listen.
+    this.video.addEventListener('seeking',()=>{
+      if(!this.logicalPlay && this.segments.length && this.video.paused && !this.video.ended)
+        this.resumePoint={segment:this.segment,position:this.video.currentTime};
+    });
+    this.video.addEventListener('play',()=>{
+      if(!this.logicalPlay && this.segments.length)this.play(this.index,this.resumePoint);
+    });
     this.video.addEventListener('playing',()=>{
       if(!this.segments.length||this.loading||this.handlingFailure===this.generation)return;
       if(this.unavailable.delete(this.index))this.modeButtons();
@@ -406,7 +414,11 @@ export class PlaylistPlayer {
     if(!this.canPlay()||!this.queue.length)return;
     const target=this.nextIndex(ended);
     if(target===undefined){
-      if(ended)this.status('歌单已播放完');
+      if(ended){
+        this.logicalPlay=null;
+        this.resumePoint={segment:0,position:0};
+        this.status('歌单已播放完');
+      }
       this.remember();return;
     }
     this.playWithHistory(target);
@@ -584,6 +596,7 @@ export class PlaylistPlayer {
   }
   async resume(generation) {
     if (generation!==this.generation || !this.canPlay()) return;
+    if (!this.logicalPlay && this.segments.length) return this.play(this.index,this.resumePoint);
     try {await this.video.play();}
     catch(error) {
       if(generation!==this.generation||error.name==='AbortError')return;

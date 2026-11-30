@@ -165,6 +165,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Selected songs form a named playlist; order, rename and removal save to SQLite and survive reload');
 
     await page.locator('#playlist-select').selectOption(savedId);
+    mode='segments';
     await startClick('#playlist-play');
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
     const finalSongRequests=requests.length;
@@ -180,6 +181,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(requests.length,finalSongRequests);
     pass('Next on the last song preserves paused or playing status until the media ends');
 
+    assert.ok((await page.locator('#song-video').getAttribute('src')).endsWith('_part2'));
+    const replayHistory=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/listening-history'
+      && request.method()==='POST' && request.postDataJSON().clip_id===saved.items[0].id);
+    await startClick('#player-toggle');
+    await page.waitForFunction(key=>{
+      const video=document.querySelector('#song-video');
+      return video.currentSrc.endsWith('/'+key) && video.currentTime>0;
+    },'test_'+(finalSongRequests+1));
+    await replayHistory;
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentSrc.endsWith('_part2'));
+    pass('Replaying a finished song starts at the first segment and records a new listen');
+
     const deleted=await fetch(base+'/api/playlists/'+savedId,{method:'DELETE',headers:{'X-Farida-Token':token}});
     assert.ok(deleted.ok);
     await page.locator('#playlist-play').click();
@@ -187,8 +200,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-play').isDisabled(),true);
     assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
     assert.equal(await page.locator('#player-queue-name').textContent(),saved.name);
-    assert.equal(requests.length,finalSongRequests);
-    await page.locator('#player-close').click();
+    assert.equal(requests.length,finalSongRequests+1);
+    await page.locator('#player-close').click();mode='normal';
     pass('Playing a playlist deleted in another session refreshes the chooser and preserves the current queue');
 
     const filtered=(await(await fetch(base+'/api/play-queue?q='+encodeURIComponent('月亮'))).json()).items.filter(item=>item.playback_url);
