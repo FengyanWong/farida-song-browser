@@ -553,11 +553,10 @@ class Database:
                 if is_singing_collection(classification_source):
                     break
             # Old CIDs stay stored so annotations/bookmarks can survive a later reappearance.
-            existing_parts = {row["id"]: row for row in con.execute("""
+            unseen_parts = {row["id"]: row for row in con.execute("""
                 SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason
                 FROM parts p LEFT JOIN annotations a ON a.clip_id=p.id WHERE p.video_bvid=?
             """, (bvid,))}
-            con.execute("UPDATE parts SET active=0 WHERE video_bvid=?", (bvid,))
             for part in data["pages"]:
                 # Public snapshots can represent an omitted caption as JSON null.
                 if part.get("part") is None:
@@ -567,7 +566,7 @@ class Database:
                 curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)
                 title,status,reason,version = classify(data,part,tags,classification_source,
                                                       curated_song=curated, performer_mentioned=performer_mentioned)
-                previous = existing_parts.get(clip_id)
+                previous = unseen_parts.pop(clip_id, None)
                 if previous is None:
                     added_clips += 1
                     added_included += int(status == "included")
@@ -580,6 +579,9 @@ class Database:
                     con.execute("UPDATE annotations SET display_song_title=?,inclusion_status=?,classification_reason=?,classification_version=? WHERE clip_id=?", (title,status,reason,version,clip_id))
                 else:
                     con.execute("INSERT INTO annotations(clip_id,display_song_title,inclusion_status,classification_reason,classification_version) VALUES(?,?,?,?,?)", (clip_id,title,status,reason,version))
+            if unseen_parts:
+                con.execute("UPDATE parts SET active=0 WHERE active=1 AND id IN (SELECT value FROM json_each(?))",
+                            (encode(list(unseen_parts)),))
             if collection_job:
                 job, cp = collection_job
                 next_cp, processed = self._write_video_checkpoint(con, source["id"], bvid, job, cp, added_clips, added_included)
