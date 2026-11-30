@@ -666,12 +666,10 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
                 if not values:
                     return {'saved': False}
             with db.connect() as con:
-                con.execute('BEGIN IMMEDIATE')
-                row = con.execute('SELECT value FROM playback_state WHERE id=1').fetchone()
-                saved = PlayerState.model_validate_json(row['value']) if row else PlayerState()
-                updated = saved.model_copy(update=values)
+                # Patch only accepted preferences without loading saved queue IDs into Python.
                 con.execute('INSERT INTO playback_state(id,value) VALUES(1,?) '
-                            'ON CONFLICT(id) DO UPDATE SET value=excluded.value', (updated.model_dump_json(),))
+                            'ON CONFLICT(id) DO UPDATE SET value=json_patch(playback_state.value,?)',
+                            (PlayerState(**values).model_dump_json(), json.dumps(values)))
             if writer is not None:
                 revisions.update(dict.fromkeys(values, int(sequence)))
                 preference_writers.move_to_end(writer)
