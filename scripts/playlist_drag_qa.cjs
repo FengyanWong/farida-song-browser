@@ -85,6 +85,30 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-items [data-item="4"][data-move="1"]').click();reorder(4,5);
     await save();assert.deepEqual(await ids(),expected);pass('Handle keyboard arrows and existing move buttons both reorder the full playlist while filtered');
 
+    await open();
+    const list=page.locator('#playlist-items');
+    const song=await list.locator('li b').first().textContent();
+    async function checkFocusedSong(selector) {
+      const state=await list.evaluate((list,selector)=>{
+        const control=document.activeElement, bounds=list.getBoundingClientRect();
+        const rect=control.getBoundingClientRect(), top=bounds.top+list.clientTop;
+        return {
+          matches:control.matches(selector),
+          song:control.closest('li')?.querySelector('b')?.textContent,
+          visible:rect.top>=top && rect.bottom<=top+list.clientHeight,
+        };
+      },selector);
+      assert.deepEqual(state,{matches:true,song,visible:true});
+    }
+    await list.locator('[data-drag-index="0"]').focus();
+    for(let i=0;i<10;i++)await page.keyboard.press('ArrowDown');
+    await checkFocusedSong('[data-drag-index="10"]');
+    await list.locator('[data-item="10"][data-move="-1"]').focus();
+    for(let i=0;i<10;i++)await page.keyboard.press('Enter');
+    await checkFocusedSong('[data-item="0"][data-move="1"]');
+    await save();assert.deepEqual(await ids(),expected);
+    pass('Keyboard reordering keeps the same song visible past both edges of the playlist');
+
     await open();await page.locator('#playlist-search').fill('筛选');
     await page.evaluate(()=>window.addEventListener('pointerdown',event=>window.__qaPointer=event.pointerId,{capture:true}));
     await move(2,5,true,false);await page.keyboard.press('Escape');await page.mouse.up();

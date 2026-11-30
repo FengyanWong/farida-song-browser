@@ -4,7 +4,7 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
   const status=document.createElement('span');status.className='sr-only';status.setAttribute('role','status');
   (dialog||list.parentElement).append(status);
   let drag=null,frame=0,suppressClick=false,clickTimer;
-  const focusIndex=index=>list.querySelector(`[data-drag-index="${index}"]`)?.focus({preventScroll:true});
+  const focusIndex=(index,options)=>list.querySelector(`[data-drag-index="${index}"]`)?.focus(options);
   const announce=index=>{status.textContent=`已移到第 ${index+1} 首`;};
   function finish(commit=false) {
     const current=drag;if(!current)return;
@@ -15,8 +15,8 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
     const items=getItems();
     const unchanged=items.length===current.items.length&&items.every((item,index)=>item===current.items[index]);
     if(commit&&current.started&&current.target!==null&&current.target!==current.from&&unchanged){
-      onMove(current.from,current.target);focusIndex(current.target);announce(current.target);
-    } else {focusIndex(current.from);if(current.started)status.textContent='已取消调整顺序';}
+      onMove(current.from,current.target);focusIndex(current.target,{preventScroll:true});announce(current.target);
+    } else {focusIndex(current.from,{preventScroll:true});if(current.started)status.textContent='已取消调整顺序';}
   }
   function setMarker(row, side) {
     if (row === drag.marker && side === drag.side) return;

@@ -838,7 +838,7 @@ export class PlaylistPlayer {
     list.scrollTop=scroll;
     if (keepFocus) {
       const next=targetSelector && list.querySelector(targetSelector);
-      (next || $('#playlist-search')).focus({preventScroll:true});
+      (next || $('#playlist-search')).focus({preventScroll:event.detail!==0});
     }
   }
   showEditorError(edit,error) {
