@@ -378,9 +378,11 @@ async function toggleBookmark(button) {
 }
 function renderClips() {
   const result=state.clips;
-  const byId=new Map(result.items.map(clip=>[clip.id,clip]));
+  let offset=0;
   $('#clip-rows').innerHTML=state.grouped?(result.groups||[]).map((group,index)=>{
-    const members=group.clip_ids.map(id=>byId.get(id)).filter(Boolean),expanded=state.expandedGroups.has(group.key);
+    // The catalog returns each group's recordings together, in display order.
+    const members=result.items.slice(offset,offset+group.count),expanded=state.expandedGroups.has(group.key);
+    offset+=group.count;
     const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
     return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${expanded?'收起':'展开'} ${e(group.title)} 的 ${group.count} 个版本">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
   }).join(''):result.items.map(clipRow).join('');
