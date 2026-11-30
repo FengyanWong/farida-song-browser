@@ -554,9 +554,11 @@ class Database:
             raise ValueError("找不到此采集任务。")
         return next_cp, processed
 
-    def reuse_video(self, source, video, collection_job=None):
+    def reuse_video(self, source, video, collection_job=None, *, metadata=None):
         # Reclassification and a new membership are not a fresh upstream retrieval.
-        self.save_video(source, json.loads(video["raw_metadata"]), json.loads(video["tags"]), cached=video, collection_job=collection_job)
+        if metadata is None:
+            metadata = json.loads(video["raw_metadata"])
+        self.save_video(source, metadata, json.loads(video["tags"]), cached=video, collection_job=collection_job)
 
     def filters(self, q="", status="included", source_id=None, uploader=None, after=None, before=None, bookmarked=False, **_):
         clauses, args = ["p.active=1"], []

@@ -292,7 +292,7 @@ class Collector:
                     if kind == "uploader" and not video_has_uploader(data, source["uid"]):
                         raise UpstreamError("video_identity", f"Video {bvid} has no owner or coauthor matching source UID {source['uid']}")
                     if use_cached:
-                        self.db.reuse_video(source, existing, collection_job=(job, cp))
+                        self.db.reuse_video(source, existing, collection_job=(job, cp), metadata=data)
                     else:
                         try:
                             tags = await adapter.get_video_tags(bvid)
