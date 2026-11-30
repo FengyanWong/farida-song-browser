@@ -137,7 +137,24 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     let saved=await(await fetch(base+'/api/playlists/'+savedId)).json();
     assert.deepEqual(saved.items.map(item=>item.id),[selected[1],selected[0]]);
     await page.reload();await page.locator('#playlist-select option',{}).filter({hasText:'我的晚安歌单'}).waitFor({state:'attached'});
-    await page.locator('#playlist-select').selectOption(savedId);await startClick('#playlist-play');
+    await page.locator('#playlist-select').selectOption(savedId);
+    const queueLookup=url=>url.pathname==='/api/play-queue';
+    const failLookup=(route,detail)=>route.fulfill({status:503,json:{detail}});
+    await page.route(queueLookup,route=>failLookup(route,'当前队列读取失败'),{times:1});
+    await page.locator('#play-all').click();
+    await until(async()=>await page.locator('#toast').textContent()==='当前队列读取失败');
+    assert.equal(await page.locator('#play-all').isEnabled(),true);
+
+    let releaseLookup;
+    const gate=new Promise(resolve=>{releaseLookup=resolve;});
+    await page.route(queueLookup,async route=>{await gate;await failLookup(route,'旧队列读取失败');},{times:1});
+    await Promise.all([page.waitForRequest(r=>queueLookup(new URL(r.url()))),page.locator('#play-all').click()]);
+    await startClick('#playlist-play');
+    const staleReply=page.waitForResponse(r=>queueLookup(new URL(r.url())));
+    releaseLookup();await (await staleReply).finished();
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    assert.notEqual(await page.locator('#toast').textContent(),'旧队列读取失败');
+    pass('Play All reports current lookup failures and ignores a late error after a saved playlist starts');
     assert.equal(await page.locator('#player-position').textContent(),'1 / 2');
     await page.locator('#player-close').click();
     await page.locator('#playlist-edit').click();await page.locator('#playlist-items [data-remove]').last().click();

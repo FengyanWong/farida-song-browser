@@ -479,13 +479,19 @@ export class PlaylistPlayer {
   async fromResults(id) {
     if (!this.canPlay()) return;
     const request=this.beginQueueRequest();
+    $('#play-all').disabled=true;
+    let items;
     try {
-      $('#play-all').disabled=true;
-      const items=await this.results();
-      if(request!==this.queueRequest)return;
-      this.start(items,'当前筛选结果',id);
-    } catch(error) {toast(error.message);}
-    finally {if(request===this.queueRequest)$('#play-all').disabled=false;}
+      items=await this.results();
+    } catch(error) {
+      if(request===this.queueRequest)toast(error.message);
+      return;
+    } finally {
+      if(request===this.queueRequest)$('#play-all').disabled=false;
+    }
+    if(request!==this.queueRequest)return;
+    try {this.start(items,'当前筛选结果',id);}
+    catch(error) {toast(error.message);}
   }
   start(items,name,id,resume=null) {
     if (!this.canPlay()) return;
