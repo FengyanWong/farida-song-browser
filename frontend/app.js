@@ -653,7 +653,8 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
         selection.clip={...selection.clip,display_song_title:clip.display_song_title};
         selection.titleEditorOrder=editorOrder;
       }
-      if (patch.inclusion_status) {
+      if (patch.inclusion_status && editorOrder>=(selection.statusEditorOrder??0)) {
+        selection.statusEditorOrder=editorOrder;
         if (state.filter!=='all' && state.filter!=='bookmarked' && state.filter!==clip.inclusion_status) state.selected.delete(editor.id);
         else selection.expectedStatus=clip.inclusion_status;
         updateSelection();

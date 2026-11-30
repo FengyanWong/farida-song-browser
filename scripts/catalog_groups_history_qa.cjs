@@ -265,6 +265,24 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       const loaded=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/clips');
       await page.locator('[data-view=catalog]').click();await(await loaded).finished();
     };
+    const catalogResponse=()=>page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/clips');
+    await Promise.all([catalogResponse(),page.locator('#clip-filter').selectOption('all')]);
+    await checkRow(page,clipA).check();
+    await openDetail(clipA);
+    const lateStatus=await holdDetailReply(clipA,'annotation');
+    await dialog.locator('[data-classify=excluded]').click();await lateStatus.received;
+    await dialog.locator('.close-dialog').click();
+    await Promise.all([catalogResponse(),classify(page,clipA,'needs_review')]);
+    await Promise.all([catalogResponse(),lateStatus.release()]);
+    const bulkReview=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/review/bulk');
+    await Promise.all([catalogResponse(),page.locator('[data-bulk=included]').click()]);
+    const reviewed=await bulkReview;
+    assert.equal(reviewed.request().postDataJSON().expected_statuses[clipA],'needs_review');
+    assert.deepEqual(await reviewed.json(),{updated:1,conflicts:[]});
+    assert.equal((await api(detailPath(clipA))).inclusion_status,'included');
+    await Promise.all([catalogResponse(),page.locator('#clip-filter').selectOption('included')]);
+    pass('A delayed detail response preserves the latest review status for a subsequent bulk action');
+
     await checkRow(page,clipA).check();await checkRow(page,clipB).check();
     await classify(page,clipC,'excluded');await until(async()=>await checkRow(page,clipC).count()===0);
     assert.equal(await checkRow(page,clipA).isChecked(),true);assert.equal(await checkRow(page,clipB).isChecked(),true);
