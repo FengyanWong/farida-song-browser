@@ -99,6 +99,22 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(requests.slice(skipRequests),[all[0].id,all[1].id]);assert.equal(history.length,skipHistory+1);assert.equal(history.at(-1),all[1].id);
     pass('Explicit unavailable clips are skipped when enabled, including with single-song repeat');await repeat('列表循环');await stop();
 
+    lookup=id=>id===all[1].id?{category:'unavailable'}:null;
+    for(const shuffled of [false,true]){
+      await start();await pause();
+      if(shuffled)await page.locator('#player-shuffle').click();
+      await page.locator('[data-queue-index="1"]').click();
+      await until(()=>requests.at(-1)===all[2].id);await ready();await pause();
+      const beforePrevious=requests.length;
+      await page.locator('#player-prev').click();await until(()=>requests.length>beforePrevious);
+      assert.deepEqual(requests.slice(beforePrevious),[all[0].id]);
+      await ready();await pause();
+      assert.ok(await page.locator('#player-prev').isDisabled());
+      if(shuffled)await page.locator('#player-shuffle').click();
+      await stop();
+    }
+    pass('Previous bypasses a known unavailable song in both ordered and shuffled playback');
+
     lookup=()=>({category:'unsupported'});const allFailed=requests.length;
     await start();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);
     assert.equal(requests.length,allFailed+3);assert.ok((await page.locator('#player-status').textContent()).includes('没有可继续'));

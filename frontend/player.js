@@ -251,6 +251,7 @@ export class PlaylistPlayer {
       this.unavailable.add(this.index);
       const target=this.nextIndex(false,true);
       if(target!==undefined){this.history.push(this.index);return this.play(target);}
+      this.modeButtons();
       this.failure('队列中已没有可继续播放的歌曲。可重试当前歌曲，或打开原视频。');return;
     }
     this.failure(error.message||'暂时无法播放，请重试或打开原视频。');
@@ -360,7 +361,7 @@ export class PlaylistPlayer {
     $('#player-repeat').textContent={off:'循环：关',all:'列表循环',one:'单曲循环'}[this.repeat];
     $('#player-skip-unavailable').textContent=this.skipUnavailable?'跳过失效：开':'跳过失效：关';
     $('#player-skip-unavailable').setAttribute('aria-pressed',String(this.skipUnavailable));
-    $('#player-prev').disabled=this.shuffle?!this.history.length:this.index<=0;
+    $('#player-prev').disabled=this.previousPosition()<0;
     $('#player-next').disabled=!this.queue.length;
   }
   nextIndex(ended,skipping=false) {
@@ -389,10 +390,22 @@ export class PlaylistPlayer {
     if(target!==this.index)this.history.push(this.index);
     this.play(target);
   }
+  previousPosition() {
+    // In shuffle mode, walk back through the user's actual play order.
+    let position=this.shuffle?this.history.length-1:this.index-1;
+    while(position>=0 && this.skipUnavailable && this.unavailable.has(this.shuffle?this.history[position]:position)){
+      position--;
+    }
+    return position;
+  }
   previous() {
     if (!this.canPlay()) return;
-    const target=this.shuffle?this.history.pop():this.index-1;
-    if(target!==undefined&&target>=0){this.visited.delete(this.index);this.play(target);}
+    const position=this.previousPosition();
+    if(position<0)return;
+    const target=this.shuffle?this.history[position]:position;
+    if(this.shuffle)this.history.length=position;
+    this.visited.delete(this.index);
+    this.play(target);
   }
   remember(keepalive=false) {
     const current=this.queue[this.index];
