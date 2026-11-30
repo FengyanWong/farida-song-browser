@@ -741,8 +741,12 @@ class Database:
             con.execute('INSERT INTO listening_history(clip_id,last_played_at) VALUES(?,?) '
                         'ON CONFLICT(clip_id) DO UPDATE SET last_played_at=excluded.last_played_at',
                         (clip_id, played_at.isoformat(timespec='microseconds')))
-            con.execute('DELETE FROM listening_history WHERE clip_id NOT IN '
-                        '(SELECT clip_id FROM listening_history ORDER BY history_microseconds(last_played_at) DESC,clip_id LIMIT 100)')
+            excess = con.execute('SELECT COUNT(*) FROM listening_history').fetchone()[0] - 100
+            if excess > 0:
+                # Evict from the end of the displayed history, including its clip ID tie-break.
+                con.execute('DELETE FROM listening_history WHERE clip_id IN '
+                            '(SELECT clip_id FROM listening_history ORDER BY history_microseconds(last_played_at),clip_id DESC LIMIT ?)',
+                            (excess,))
         return {'saved': True}
 
     def _read_clip(self, con, clip_id):

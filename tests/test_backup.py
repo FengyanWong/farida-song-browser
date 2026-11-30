@@ -91,6 +91,16 @@ def test_restored_history_uses_absolute_times_for_display_and_retention(db, sour
     db.record_listening(ids[-1])
     assert {row['id'] for row in db.listening_history()} == set(ids[1:])
 
+    # Replaying a song also trims an oversized restore. Equal times keep the smaller clip IDs.
+    snapshot['tables']['listening_history'] = [
+        {'clip_id': clip_id, 'last_played_at': times[0]} for clip_id in ids
+    ]
+    restore_backup(db, snapshot)
+    replayed = max(ids)
+    db.record_listening(replayed)
+    stored = {row['clip_id'] for row in db.all('SELECT clip_id FROM listening_history')}
+    assert stored == {replayed, *sorted(ids)[:99]}
+
 
 def test_legacy_backup_clears_current_history_and_preserves_recovery(db, source, video):
     db.save_video(source, video, [])
