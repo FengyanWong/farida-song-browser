@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import pytest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
@@ -9,6 +10,35 @@ from pathlib import Path
 spec=importlib.util.spec_from_file_location('launcher',Path(__file__).resolve().parents[1]/'run.py')
 launcher=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
+
+
+@pytest.mark.parametrize('base', ['', 'relative-data'])
+def test_default_library_stays_with_user_across_launch_folders(tmp_path, monkeypatch, base):
+    from farida.config import data_directory
+
+    windows = os.name == 'nt'
+    variable = 'LOCALAPPDATA' if windows else 'XDG_DATA_HOME'
+    folder = 'FaridaSongBrowser' if windows else 'farida-song-browser'
+    home = tmp_path / 'home'
+    expected = home / ('' if windows else '.local/share') / folder
+    monkeypatch.setattr(Path, 'home', lambda: home)
+    monkeypatch.delenv('FARIDA_DATA_DIR', raising=False)
+    monkeypatch.setenv(variable, base)
+    for name in ('old-release', 'new-release'):
+        release = tmp_path / name
+        release.mkdir()
+        monkeypatch.chdir(release)
+        assert data_directory() == expected
+
+    # An older launcher may already have created a library under the working directory.
+    legacy = release / base / folder
+    legacy.mkdir(parents=True)
+    (legacy / 'catalog.sqlite3').touch()
+    assert data_directory() == legacy
+    monkeypatch.setenv(variable, str(tmp_path / 'custom'))
+    assert data_directory() == tmp_path / 'custom' / folder
+    monkeypatch.setenv('FARIDA_DATA_DIR', 'portable')
+    assert data_directory() == Path('portable')
 
 
 def test_restart_waits_for_previous_lock(tmp_path):

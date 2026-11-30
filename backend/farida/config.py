@@ -7,8 +7,17 @@ def data_directory() -> Path:
     if os.getenv("FARIDA_DATA_DIR"):
         return Path(os.environ["FARIDA_DATA_DIR"]).expanduser()
     if os.name == "nt":
-        return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "FaridaSongBrowser"
-    return Path(os.getenv("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "farida-song-browser"
+        base, fallback, folder = os.getenv("LOCALAPPDATA"), "", "FaridaSongBrowser"
+    else:
+        base, fallback, folder = os.getenv("XDG_DATA_HOME"), ".local/share", "farida-song-browser"
+    if base is not None:
+        candidate = Path(base) / folder
+        if candidate.is_absolute():
+            return candidate
+        # Keep a library that an older launch created under a relative data path.
+        if (candidate / "catalog.sqlite3").is_file():
+            return candidate.absolute()
+    return Path.home() / fallback / folder
 
 
 @dataclass
