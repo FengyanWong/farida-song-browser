@@ -37,7 +37,7 @@
     <div class="page">
       <section class="page-heading"><h1 id="page-title">片段收藏<span class="title-dot">.</span></h1><div class="heading-actions"><button class="button secondary" id="export-button"><span data-icon="download"></span>导出</button><button class="button primary" id="sync-button"><span data-icon="refresh"></span>采集更新</button></div></section>
       <div id="preview-notice" class="notice preview-notice" role="note" hidden><strong>预览模式</strong> · 片段和封面均为演示数据，并非真实采集结果。可试用搜索、收藏与来源设置；采集和播放仅作演示。</div>
-      <div id="connection-retry" class="notice error" hidden><span role="status">暂时无法连接本地服务。如果已退出应用，可重新打开 EXE。</span> <button type="button" class="text-button" id="retry-session">重试连接</button></div>
+      <div id="connection-retry" class="notice error" hidden><span role="status">暂时无法连接本地服务。如果应用已退出，请按原方式启动。ZIP 版请双击解压目录中的 <code>Start Farida.cmd</code>（Windows）或 <code>Start Farida.command</code>（macOS）。</span> <button type="button" class="text-button" id="retry-session">重试连接</button></div>
       <div id="notice" role="status" class="notice" hidden></div>
       <section id="job-banner" class="job-banner" aria-live="polite" hidden></section>
       <button id="player-remembered" class="button secondary small" hidden>继续上次播放</button>
@@ -86,7 +86,7 @@
     <p class="field-help">验证登录后自动更新全部已启用来源。有效登录会保存在本机，下次打开时自动验证，无需每次扫码。</p>
     <div class="dialog-actions"><button class="text-button" data-quit-app hidden>退出应用</button><button id="login-retry" class="button secondary" hidden>刷新二维码</button><button id="login-check" class="button primary" hidden>检查登录</button><button class="button secondary close-dialog login-dismiss" hidden>关闭</button></div>
   </dialog>
-  <dialog id="shutdown-dialog" aria-labelledby="shutdown-title"><div class="dialog-heading"><h2 id="shutdown-title">应用已退出</h2></div><p class="muted">可以关闭此标签页。再次双击法里达 EXE 即可打开，已保存的目录和收藏会保留。</p></dialog>
+  <dialog id="shutdown-dialog" aria-labelledby="shutdown-title"><div class="dialog-heading"><h2 id="shutdown-title">应用已退出</h2></div><p class="muted">可以关闭此标签页，目录和收藏已保存在本机。下次按原方式启动即可。ZIP 版请双击解压目录中的 <code>Start Farida.cmd</code>（Windows）或 <code>Start Farida.command</code>（macOS）。</p></dialog>
   <dialog id="detail-dialog" aria-labelledby="detail-dialog-title"><div id="detail-content"></div></dialog>
   <dialog id="pet-dialog" aria-labelledby="pet-dialog-title"><div class="dialog-heading"><h2 id="pet-dialog-title">桌面小伙伴</h2><button class="icon-button close-dialog" aria-label="关闭"><span data-icon="x"></span></button></div><p class="muted">Frida 已陪你就位。也可以导入自己的标准精灵图。</p><div class="pet-format-note"><b>自动识别 v1 / v2</b><span>v1 · 1536 × 1872 · 9 个动画状态</span><span>v2 · 1536 × 2288 · 加上 16 个注视方向</span><small>PNG / WebP，最大 20 MB。可同时选择 pet.json 读取名称。</small></div><label class="import-pet-label button primary"><span data-icon="upload"></span>选择宠物文件<input id="pet-files" type="file" multiple accept=".png,.webp,.json" hidden></label><p id="pet-message" class="field-help" aria-live="polite"></p><label class="checkbox-label"><input id="pet-visible" type="checkbox" checked>显示小伙伴</label><label class="checkbox-label"><input id="pet-motion" type="checkbox" checked>播放动画</label><div class="dialog-actions"><button class="button secondary" id="pet-reset">恢复默认 Frida</button><button class="button secondary close-dialog">完成</button></div></dialog>
   <section id="mini-player" class="mini-player" aria-label="迷你播放器" hidden>
