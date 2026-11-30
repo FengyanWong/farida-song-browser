@@ -471,8 +471,8 @@ class Database:
         with self.connect() as con:
             con.execute('DELETE FROM curated_songs WHERE source_id=?', (source['id'],))
             con.executemany('INSERT INTO curated_songs(source_id,id,song_title,original_artist,language,style,bvid,fetched_at) VALUES(?,?,?,?,?,?,?,?)',
-                            [(source['id'], row['id'], row['song_title'], row['original_artist'], row['language'], row['style'], row['bvid'], stamp)
-                             for row in rows])
+                            ((source['id'], row['id'], row['song_title'], row['original_artist'], row['language'], row['style'], row['bvid'], stamp)
+                             for row in rows))
 
     def save_video(self, source, data, tags, cached=None, collection_job=None):
         validated_video(data, data["bvid"])
