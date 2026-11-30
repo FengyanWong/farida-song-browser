@@ -69,6 +69,7 @@ async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, se
     {"owner": "unknown"}, {"pages": [None]}, {"pages": [{"cid": 100, "page": 1, "part": ["caption"]}]},
     {"title": ["title"]}, {"owner": {"mid": 210887872, "name": ["uploader"]}}, {"desc": ["description"]},
     {"pubdate": True}, {"pubdate": -62_135_596_801}, {"pubdate": 253_402_300_800},
+    {"pages": [{"cid": 100, "page": 1_000_000_000}]}, {"pages": [{"cid": 100, "page": 2**63}]},
 ])
 async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
     bad_bvid = "BV0000000001"

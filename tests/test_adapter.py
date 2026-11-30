@@ -73,6 +73,15 @@ def test_video_identity_and_part_validation(video):
     with pytest.raises(UpstreamError):validated_video(video,video["bvid"])
 
 
+def test_largest_supported_part_number_round_trips_in_links(db, source, video):
+    video["pages"][1]["page"] = 999_999_999
+    db.save_video(source, validated_video(video, video["bvid"]), [])
+    clip_id = video["bvid"] + ":200"
+    links = db.playlist_copy_links([clip_id])["links"]
+    assert [item["id"] for item in db.clips(q=links[0])["items"]] == [clip_id]
+    assert [item["id"] for item in db.resolve_playlist_links(links)["items"]] == [clip_id]
+
+
 def test_incomplete_part_list_is_rejected(video):
     video['videos']=3
     with pytest.raises(UpstreamError):validated_video(video,video['bvid'])

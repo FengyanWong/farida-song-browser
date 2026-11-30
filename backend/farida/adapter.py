@@ -162,8 +162,9 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Video metadata contains an incomplete part list")
     cids, numbers = set(), set()
     for part in pages:
+        # Catalog search and playlist import accept up to nine digits in a part link.
         if (not isinstance(part, dict) or type(part.get("cid")) is not int or part["cid"] <= 0
-                or type(part.get("page")) is not int or part["page"] < 1):
+                or type(part.get("page")) is not int or not 1 <= part["page"] <= 999_999_999):
             raise UpstreamError("schema", "Invalid video part identity")
         if part["cid"] in cids or part["page"] in numbers:
             raise UpstreamError("schema", "Duplicate video part identity")
