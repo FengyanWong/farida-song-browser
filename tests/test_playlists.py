@@ -265,15 +265,19 @@ def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, so
     assert escaped == split
 
 
-def test_existing_catalog_indexes_pasted_links_by_video_and_part(db):
+@pytest.mark.parametrize("old_index,columns", [
+    ("parts_video", "video_bvid"),
+    ("parts_video_part", "video_bvid,part_number"),
+])
+def test_existing_catalog_upgrades_the_video_parts_index(db, old_index, columns):
     with db.connect() as con:
-        con.execute("DROP INDEX IF EXISTS parts_video_part")
-        con.execute("CREATE INDEX IF NOT EXISTS parts_video ON parts(video_bvid)")
+        con.execute("DROP INDEX parts_video_part_active")
+        con.execute(f"CREATE INDEX {old_index} ON parts({columns})")
     db.initialize()
     with db.connect() as con:
-        columns = [row["name"] for row in con.execute("PRAGMA index_info(parts_video_part)")]
-        assert columns == ["video_bvid", "part_number"]
-        assert not con.execute("PRAGMA index_info(parts_video)").fetchall()
+        names = [row["name"] for row in con.execute("PRAGMA index_info(parts_video_part_active)")]
+        assert names == ["video_bvid", "part_number", "active"]
+        assert not con.execute(f"PRAGMA index_info({old_index})").fetchall()
 
 
 def test_pasted_part_uses_active_replacement_and_skips_unavailable(db, source, video):

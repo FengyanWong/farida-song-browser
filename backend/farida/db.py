@@ -167,7 +167,8 @@ CREATE TABLE IF NOT EXISTS curated_songs (
  PRIMARY KEY(source_id,id)
 );
 CREATE INDEX IF NOT EXISTS curated_song_video ON curated_songs(bvid);
-CREATE INDEX IF NOT EXISTS parts_video_part ON parts(video_bvid,part_number);
+CREATE INDEX IF NOT EXISTS parts_video_part_active ON parts(video_bvid,part_number,active);
+DROP INDEX IF EXISTS parts_video_part;
 DROP INDEX IF EXISTS parts_video;
 CREATE INDEX IF NOT EXISTS videos_pubdate ON videos(published_at);
 CREATE INDEX IF NOT EXISTS videos_uploader ON videos(uploader_uid);
