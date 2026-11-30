@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
+from farida.classifier import normalize_performer
 
 
 BROWSE_FIELDS = set("""
@@ -55,34 +56,52 @@ def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, v
 
 def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source, video, monkeypatch):
     db.save_video(source, video, [])
-    db.save_video(source, {**video, "bvid": "BV0000000001"}, [])
+    second_bvid = "BV0000000001"
+    db.save_video(source, {**video, "bvid": second_bvid}, ["翻唱"])
+    archived_bvid = "BV0000000002"
+    db.save_video(source, {**video, "bvid": archived_bvid}, ["已归档"])
+    db.execute("UPDATE parts SET active=0 WHERE video_bvid=?", (archived_bvid,))
+    clip_ids = [f"{bvid}:{cid}" for bvid in (second_bvid, video["bvid"]) for cid in (100, 200)]
     connect = db.connect
-    statements = []
+    statements, search_inputs = [], []
 
     @contextmanager
     def trace_reads():
         with connect() as con:
+            def counted_search(text):
+                search_inputs.append(text)
+                return normalize_performer(text)
+
+            con.create_function("search_text", 1, counted_search, deterministic=True)
             con.set_trace_callback(statements.append)
             yield con
 
     monkeypatch.setattr(db, "connect", trace_reads)
-    for query, page, size, length, total in [
-        ("法里達", 1, 3, 3, 4),  # Full page with more results
-        ("法里達", 2, 2, 2, 4),  # Exactly full final page
-        ("法里達", 2, 3, 1, 4),  # Partial final page
-        ("法里達", 3, 3, 0, 4),  # Empty page beyond matching results
-        ("not found", 1, 3, 0, 0),
-        ("not found", 3, 3, 0, 0),
+    for query, page, size, matches, calls in [
+        ("法里達", 1, 3, clip_ids, 4),  # Full page with more results
+        ("法里達", 2, 2, clip_ids, 4),  # Exactly full final page
+        ("法里達", 2, 3, clip_ids, 4),  # Partial final page
+        ("法里達", 3, 3, clip_ids, 4),  # Empty page beyond matching results
+        ("月亮", 2, 1, clip_ids[::2], 4),  # Nonmatches also need just one normalization
+        ("not found", 1, 3, [], 4),
+        ("not found", 3, 3, [], 4),
+        ("", 1, 5, clip_ids, 0),
+        ("  ", 2, 3, clip_ids, 0),
+        (second_bvid, 1, 3, clip_ids[:2], 0),
     ]:
         statements.clear()
+        search_inputs.clear()
         result = db.clips(q=query, page=page, page_size=size, compact=True)
-        assert (len(result["items"]), result["total"]) == (length, total)
-        if length < size and (length or page == 1):
-            # These pages already establish the total; scanning the filter again is unnecessary.
-            assert sum(sql.lstrip().upper().startswith("SELECT") for sql in statements) == 1
+        assert [item["id"] for item in result["items"]] == matches[(page - 1) * size:page * size]
+        assert result["total"] == len(matches)
+        assert len(search_inputs) == len(set(search_inputs)) == calls, (query, page, size)
+        if calls == 0:
+            # Each non-text example fits on a partial page and needs no separate count.
+            assert sum(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in statements) == 1
 
 
-def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, source, video, monkeypatch):
+@pytest.mark.parametrize("query", ["", "法里達"])
+def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, source, video, monkeypatch, query):
     db.save_video(source, video, [])
     connect = db.connect
     writes = []
@@ -92,21 +111,32 @@ def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, sour
         with connect() as reader:
             reads = 0
 
+            def archive_parts():
+                with connect() as writer:
+                    writes.append(writer.execute("UPDATE parts SET active=0").rowcount)
+
+            def archive_during_search(text):
+                if not writes:
+                    archive_parts()
+                return normalize_performer(text)
+
             def track(sql):
                 nonlocal reads
                 if not sql.lstrip().upper().startswith("SELECT"):
                     return
                 reads += 1
                 if reads == 2:
-                    with connect() as writer:
-                        writes.append(writer.execute("UPDATE parts SET active=0").rowcount)
+                    archive_parts()
 
-            reader.set_trace_callback(track)
+            if query:
+                reader.create_function("search_text", 1, archive_during_search, deterministic=True)
+            else:
+                reader.set_trace_callback(track)
             yield reader
 
     monkeypatch.setattr(db, "connect", update_between_reads)
-    page = db.clips(page_size=1, compact=True)
-    assert len(page["items"]) == 1
+    page = db.clips(q=query, page_size=1)
+    assert [(item["id"], item["active"]) for item in page["items"]] == [(video["bvid"] + ":100", 1)]
     assert page["total"] == 2
     assert writes == [2]
     with connect() as con:

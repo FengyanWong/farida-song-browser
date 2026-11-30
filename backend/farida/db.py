@@ -292,6 +292,22 @@ def ordered_catalog_sql(columns, where, sort, grouped):
             + query + " JOIN ordered ON ordered.id=p.id ORDER BY ordered.first_ordinal,ordered.ordinal")
 
 
+def text_search_page(con, columns, where, args, order, offset, size):
+    # Count matches in display order, keeping only the IDs needed for this page.
+    ordered = "SELECT p.id" + CLIP_FROM + where + " ORDER BY " + order
+    page_ids = []
+    total = 0
+    end = offset + size
+    for total, (clip_id,) in enumerate(con.execute(ordered, args), start=1):
+        if offset < total <= end:
+            page_ids.append(clip_id)
+    if not page_ids:
+        return [], total
+    page = ("SELECT " + columns + " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
+            + CLIP_JOINS + " ORDER BY requested.key")
+    return list(dict_rows(con.execute(page, (encode(page_ids),)))), total
+
+
 class SourceConflict(Exception):
     """An editor's source or one of its changed settings has been replaced."""
 
@@ -677,23 +693,26 @@ class Database:
         row['songlist_attribution'], row['songlist_url'] = songlist_credit(row['has_curated_credit'])
         return row
 
-    def clips(self, page=1, page_size=40, sort="newest", *, compact=False, **filters):
-        where, args = self.filters(**filters)
+    def clips(self, page=1, page_size=40, sort="newest", *, compact=False, q="", **filters):
+        where, args = self.filters(q=q, **filters)
         order = clip_order(sort)
         columns = BROWSE_COLUMNS if compact else DETAIL_COLUMNS
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
-            rows = con.execute(
-                "SELECT " + columns + CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?",
-                [*args, page_size, offset],
-            )
-            items = list(dict_rows(rows))
-            # An empty later page may be anywhere beyond the last match.
-            if len(items) < page_size and (page == 1 or items):
-                total = offset + len(items)
+            if q.strip() and video_reference(q) is None:
+                items, total = text_search_page(con, columns, where, args, order, offset, page_size)
             else:
-                total = con.execute("SELECT COUNT(*)" + CLIP_FROM + where, args).fetchone()[0]
+                rows = con.execute(
+                    "SELECT " + columns + CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?",
+                    [*args, page_size, offset],
+                )
+                items = list(dict_rows(rows))
+                # An empty later page may be anywhere beyond the last match.
+                if len(items) < page_size and (page == 1 or items):
+                    total = offset + len(items)
+                else:
+                    total = con.execute("SELECT COUNT(*)" + CLIP_FROM + where, args).fetchone()[0]
         if not compact:
             for item in items:
                 self.clip_row(item)
