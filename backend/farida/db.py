@@ -894,8 +894,11 @@ class Database:
         if row is None:
             raise KeyError(playlist_id)
         result = dict(row)
-        result['items'] = [dict(item) for item in con.execute(QUEUE_SELECT +
-            ' JOIN playlist_items pi ON pi.clip_id=p.id WHERE pi.playlist_id=? ORDER BY pi.position,pi.clip_id', (playlist_id,))]
+        items = con.execute(
+            QUEUE_SELECT + ' JOIN playlist_items pi ON pi.clip_id=p.id WHERE pi.playlist_id=? ORDER BY pi.position,pi.clip_id',
+            (playlist_id,),
+        )
+        result['items'] = list(dict_rows(items))
         result['revision'] = playlist_revision(row, [item['id'] for item in result['items']])
         return result
 
