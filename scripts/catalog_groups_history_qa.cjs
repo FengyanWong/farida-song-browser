@@ -240,6 +240,19 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await api(detailPath(clip.id)+'/annotation','PATCH',{display_song_title:clip.display_song_title,notes:clip.notes});
     }
     pass('Automatic titles are available only with a saved override and preserve drafts on cancellation, failed requests, retry and late replies');
+    const oldLabel='旧歌名筛选测试',newLabel='已修改的选中歌曲';
+    await api(detailPath(clipA)+'/annotation','PATCH',{display_song_title:oldLabel});
+    await page.locator('#search').fill(oldLabel);
+    const selectedRow=page.locator(`[data-select="${clipA}"]`);
+    await until(async()=>await firstDetails.count()===1);await selectedRow.check();
+    await openDetail(clipA);await expand();await titleInput.fill(newLabel);await save.click();
+    await until(async()=>await selectedRow.count()===0);
+    await page.locator('#playlist-add-selected').click();
+    assert.equal(await page.locator('#playlist-items li b').evaluate(el=>el.firstChild.textContent),newLabel);
+    await page.locator('#playlist-dialog .close-dialog').first().click();await page.locator('#clear-selection').click();
+    await api(detailPath(clipA)+'/annotation','PATCH',{display_song_title:manualA.display_song_title});
+    await page.locator('#search').fill('');await selectedRow.waitFor();
+    pass('Adding a selected song to a playlist keeps its saved title after a rename removes it from the current search');
     const [clipC,clipD]=await firstDetails.evaluateAll(buttons=>buttons.slice(2,4).map(b=>b.dataset.detail));
     const checkRow=(tab,id)=>tab.locator(`[data-select="${id}"]`);
     const classify=async(tab,id,status)=>{

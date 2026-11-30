@@ -630,6 +630,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
   } else if (!Object.keys(patch).length) { detailDialog.close(); return; }
   editor.saving=true;
   const selection=state.selected.get(editor.id);
+  const editorOrder=detailRequest;
   const autoButton=$('#detail-auto-title');
   const buttons=detailDialog.querySelectorAll('[data-classify], #annotation-form button, #detail-auto-title');
   buttons.forEach(button=>button.disabled=true);
@@ -640,10 +641,17 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
     const clip=automaticTitle
       ? await api(path+'/automatic-title',{method:'POST'})
       : await api(path+'/annotation',{method:'PATCH',body:JSON.stringify(patch)});
-    if (patch.inclusion_status && selection && selection===state.selected.get(editor.id)) {
-      if (state.filter!=='all' && state.filter!=='bookmarked' && state.filter!==clip.inclusion_status) state.selected.delete(editor.id);
-      else selection.expectedStatus=clip.inclusion_status;
-      updateSelection();
+    if (selection && selection===state.selected.get(editor.id)) {
+      if ((automaticTitle || 'display_song_title' in patch) && editorOrder>=(selection.titleEditorOrder??0)) {
+        // A rename can move the song off this page. Existing queues keep their own title.
+        selection.clip={...selection.clip,display_song_title:clip.display_song_title};
+        selection.titleEditorOrder=editorOrder;
+      }
+      if (patch.inclusion_status) {
+        if (state.filter!=='all' && state.filter!=='bookmarked' && state.filter!==clip.inclusion_status) state.selected.delete(editor.id);
+        else selection.expectedStatus=clip.inclusion_status;
+        updateSelection();
+      }
     }
     if (detailDialog.open && editor===detailEditor) {
       Object.assign(editor.original,patch);
