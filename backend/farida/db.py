@@ -86,6 +86,11 @@ def history_microseconds(value):
     return (datetime.fromisoformat(value) - UTC_EPOCH) // MICROSECOND
 
 
+def duration_seconds(value):
+    """Keep whole, nonnegative seconds that fit SQLite's INTEGER column."""
+    return value if type(value) is int and 0 <= value < 2**63 else None
+
+
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -530,7 +535,7 @@ class Database:
         provenance = {"details": "https://api.bilibili.com/x/web-interface/view", "tags": "https://api.bilibili.com/x/tag/archive/tags", "retrieved_at": stamp}
         published_at = UTC_EPOCH + timedelta(seconds=data["pubdate"])
         fields = dict(bvid=bvid, aid=data.get("aid"), uploader_uid=str(data["owner"]["mid"]), uploader_name=data["owner"]["name"],raw_title=data["title"], description=data.get("desc") or "", tags=encode(tags), thumbnail_url=thumbnail,
-                      published_at=published_at.isoformat(timespec="seconds"), duration_seconds=data.get("duration"), verification_status="verified",availability_status="available", statistics=encode(stats), stats_fetched_at=stamp, stats_scope="submission", fetched_at=stamp, provenance=encode(provenance),raw_metadata=encode(data))
+                      published_at=published_at.isoformat(timespec="seconds"), duration_seconds=duration_seconds(data.get("duration")), verification_status="verified",availability_status="available", statistics=encode(stats), stats_fetched_at=stamp, stats_scope="submission", fetched_at=stamp, provenance=encode(provenance),raw_metadata=encode(data))
         if cached:
             for field in ("fetched_at", "stats_fetched_at", "provenance"):
                 fields[field] = cached[field]
@@ -562,7 +567,7 @@ class Database:
                 if part.get("part") is None:
                     part = {**part, "part": ""}
                 clip_id = f"{bvid}:{part['cid']}"
-                con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),part.get("duration")))
+                con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),duration_seconds(part.get("duration"))))
                 curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)
                 title,status,reason,version = classify(data,part,tags,classification_source,
                                                       curated_song=curated, performer_mentioned=performer_mentioned)

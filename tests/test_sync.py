@@ -513,6 +513,30 @@ async def test_scan_keeps_clips_when_video_statistics_are_unavailable(db, settin
     assert adapter.video_calls == [first, second]
 
 
+@pytest.mark.parametrize("duration,part_duration,expected_video,expected_part", [
+    ({"seconds": 300}, 0, None, 0),
+    (300, 2**63, 300, None),
+    (0, 150, 0, 150),
+    (False, -1, None, None),
+])
+async def test_optional_durations_during_scan_and_cache_reuse(
+        db, settings, video, duration, part_duration, expected_video, expected_part):
+    bvid = video["bvid"]
+    video["duration"] = duration
+    video["pages"][0]["duration"] = part_duration
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    for mode in ("full", "incremental"):
+        job = worker.start([1], mode)
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+        stored = db.one("SELECT duration_seconds FROM videos WHERE bvid=?", (bvid,))
+        assert stored["duration_seconds"] == expected_video
+        assert db.clip(bvid + ":100")["duration_seconds"] == expected_part
+        assert db.clip(bvid + ":200")["duration_seconds"] == 150
+    assert adapter.video_calls == [bvid]
+
+
 @pytest.mark.parametrize("picture,expected", [
     ({"url": "unknown format"}, None), ([], None),
     ("http://i0.hdslb.com/test.jpg", "https://i0.hdslb.com/test.jpg"),
