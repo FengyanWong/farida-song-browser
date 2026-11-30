@@ -625,7 +625,9 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
                 # This page sends preferences separately. A delayed initial queue
                 # write must preserve a newer compact/volume change, even across tabs.
                 con.execute("BEGIN IMMEDIATE")
-                row = con.execute("SELECT value FROM playback_state WHERE id=1").fetchone()
+                row = con.execute(
+                    "SELECT json_remove(value,'$.clip_ids') AS value FROM playback_state WHERE id=1"
+                ).fetchone()
                 latest = PlayerState.model_validate_json(row['value']) if row else PlayerState()
                 body = body.model_copy(update=latest.model_dump(include={'volume','muted','compact'}))
             con.execute("INSERT INTO playback_state(id,value) VALUES(1,?) "
