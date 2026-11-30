@@ -382,7 +382,10 @@ export class PlaylistPlayer {
   next(ended) {
     if(!this.canPlay()||!this.queue.length)return;
     const target=this.nextIndex(ended);
-    if(target===undefined){this.status('歌单已播放完');this.remember();return;}
+    if(target===undefined){
+      if(ended)this.status('歌单已播放完');
+      this.remember();return;
+    }
     if(target!==this.index)this.history.push(this.index);
     this.play(target);
   }

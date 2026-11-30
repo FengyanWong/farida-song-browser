@@ -147,6 +147,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(saved.items.length,1);assert.equal(saved.name,'晚安 · 一首');
     pass('Selected songs form a named playlist; order, rename and removal save to SQLite and survive reload');
 
+    await page.locator('#playlist-select').selectOption(savedId);
+    await startClick('#playlist-play');
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    const finalSongRequests=requests.length;
+    await page.locator('#player-toggle').click();
+    await page.waitForFunction(()=>document.querySelector('#player-status').textContent==='已暂停');
+    await page.locator('#player-next').click();
+    assert.equal(await page.locator('#player-status').textContent(),'已暂停');
+    await page.locator('#player-toggle').click();
+    await page.waitForFunction(()=>document.querySelector('#player-status').textContent==='正在播放');
+    await page.locator('#player-next').click();
+    assert.equal(await page.locator('#player-status').textContent(),'正在播放');
+    await page.waitForFunction(()=>document.querySelector('#song-video').ended && document.querySelector('#player-status').textContent==='歌单已播放完');
+    assert.equal(requests.length,finalSongRequests);
+    await page.locator('#player-close').click();
+    pass('Next on the last song preserves paused or playing status until the media ends');
+
     const filtered=(await(await fetch(base+'/api/play-queue?q='+encodeURIComponent('月亮'))).json()).items.filter(item=>item.playback_url);
     assert.ok(filtered.length>1);
     await page.locator('#search').fill('月亮');
