@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 
 from .adapter import BVID, parse_source, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, is_singing_collection, matching_curated_song,
-                         normalize, normalize_performer, song_title_and_quote)
+                         mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
 
@@ -500,6 +500,7 @@ class Database:
         if cached:
             for field in ("fetched_at", "stats_fetched_at", "provenance"):
                 fields[field] = cached[field]
+        performer_mentioned = mentions_performer(data, tags)
         with self.connect() as con:
             added_clips = added_included = 0
             curated_titles = {row[0] for row in con.execute('SELECT song_title FROM curated_songs WHERE bvid=?', (bvid,))}
@@ -530,7 +531,8 @@ class Database:
                 clip_id = f"{bvid}:{part['cid']}"
                 con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),part.get("duration")))
                 curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)
-                title,status,reason,version = classify(data,part,tags,classification_source,curated_song=curated)
+                title,status,reason,version = classify(data,part,tags,classification_source,
+                                                      curated_song=curated, performer_mentioned=performer_mentioned)
                 previous = existing_parts.get(clip_id)
                 if previous is None:
                     added_clips += 1

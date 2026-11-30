@@ -33,13 +33,17 @@ def song_title_and_quote(video_title, part_title, multipart, curated_song=None):
     return curated_song or title, bool(quote)
 
 
-def classify(video, part, tags, source, *, curated_song=None):
+def mentions_performer(video, tags):
+    return "法里达" in normalize_performer(" ".join([video["title"], video.get("desc") or "", *tags]))
+
+
+def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None):
     title = video["title"]
     part_title = part.get("part", "")
-    context = normalize_performer(" ".join([title, video.get("desc") or "", *tags]))
+    if performer_mentioned is None:
+        performer_mentioned = mentions_performer(video, tags)
     multipart = len(video["pages"]) > 1
     local = normalize(part_title if multipart else title)
-    performer = "法里达" in context
     collection = is_singing_collection(source)
     music_pattern = r"歌切|翻唱|直播翻唱|清唱|弹唱|演唱|合唱|歌回|唱歌|纯享|cover|acoustic|歌曲|音乐合集|歌单"
     music = bool(re.search(music_pattern, normalize(title + " " + part_title + " " + " ".join(tags)))) or bool(collection)
@@ -58,8 +62,8 @@ def classify(video, part, tags, source, *, curated_song=None):
         return curated_song, 'included', 'CLANNADOR 歌单收录；视频与分 P 已核对', VERSION
     if collection:
         return title_out, "included", "此片段属于已核对并标记为法里达歌唱合集的来源", VERSION
-    if performer and (music or song or parent_song):
+    if performer_mentioned and (music or song or parent_song):
         return title_out, "included", "法里达身份信号与歌名／歌唱信号同时存在", VERSION
-    if not performer:
+    if not performer_mentioned:
         return title_out, "needs_review", "尚无足够证据确认演唱者是法里达", VERSION
     return title_out, "needs_review", "已发现法里达相关内容，尚未确认是歌唱片段", VERSION
