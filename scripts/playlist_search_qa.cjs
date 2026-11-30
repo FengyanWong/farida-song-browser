@@ -166,6 +166,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-items li').count(),5);
     await page.locator('#playlist-search').fill('古典');
     assert.equal(await page.locator('#playlist-items li').count(),1);
+    assert.equal(await page.locator('#playlist-copy-text').isVisible(),true);
+    assert.equal(await page.locator('#playlist-copy-text').inputValue(),links);
+    await page.locator('#playlist-items [data-move="-1"]').click();
+    assert.equal(await page.locator('#playlist-copy-text').isHidden(),true);
+    await page.locator('#playlist-items [data-move="1"]').click();
     await page.locator('#playlist-search').press('Escape');
     assert.equal(await page.locator('#playlist-search').inputValue(),'');
     assert.equal(await page.locator('#playlist-dialog').isVisible(),true);

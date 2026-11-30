@@ -799,10 +799,12 @@ export class PlaylistPlayer {
   }
   renderEditing(searchOnly=false) {
     this.playlistDrag?.cancel();
-    $('#playlist-copy-links').disabled = !!this.editing.copying || !this.editing.items.length;
-    $('#playlist-copy-status').textContent = '';
-    $('#playlist-copy-text').hidden = true;
-    $('#playlist-copy-text').value = '';
+    if (!searchOnly) {
+      $('#playlist-copy-links').disabled = !!this.editing.copying || !this.editing.items.length;
+      $('#playlist-copy-status').textContent = '';
+      $('#playlist-copy-text').hidden = true;
+      $('#playlist-copy-text').value = '';
+    }
     const input=$('#playlist-search'),query=input.value,items=this.editing.items,rows=this.matchingItems(items,query);
     input.dataset.appliedQuery=query;
     $('#playlist-item-count').textContent=query.trim()?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
