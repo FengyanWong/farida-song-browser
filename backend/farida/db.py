@@ -662,10 +662,11 @@ class Database:
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
-            items = [dict(row) for row in con.execute(
+            rows = con.execute(
                 "SELECT " + columns + CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?",
                 [*args, page_size, offset],
-            )]
+            )
+            items = list(dict_rows(rows))
             # An empty later page may be anywhere beyond the last match.
             if len(items) < page_size and (page == 1 or items):
                 total = offset + len(items)
@@ -720,7 +721,7 @@ class Database:
                 columns = BROWSE_COLUMNS if compact else DETAIL_COLUMNS
                 rows = con.execute("SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))",
                                    (encode(ids),))
-                rows_by_id = {row["id"]: dict(row) for row in rows}
+                rows_by_id = {row["id"]: row for row in dict_rows(rows)}
         groups, items = [], []
         for key, ids in selected.items():
             first = rows_by_id[ids[0]]
