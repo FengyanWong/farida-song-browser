@@ -706,6 +706,7 @@ export class PlaylistPlayer {
     this.renderEditing();
   }
   addItems(items) {
+    if (!items.length) return {added:0,existing:0,overflow:0};
     const current=this.editing.items, ids=new Set(current.map(item=>item.id));
     let added=0, existing=0, overflow=0;
     for (const item of items) {
