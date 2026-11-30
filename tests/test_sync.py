@@ -93,6 +93,23 @@ async def test_malformed_video_metadata_fails_only_its_source(db, settings, vide
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 
+async def test_invalid_uploader_list_entry_does_not_stop_other_sources(db, settings, video):
+    class Adapter(FakeAdapter):
+        list_entries = BilibiliAdapter.list_entries
+
+        async def signed(self, path, params):
+            rows = [None] if params["mid"] == "210887872" else [{"bvid": video["bvid"]}]
+            return {"list": {"vlist": rows}, "page": {"count": 1}}
+
+    worker = Collector(db, settings, lambda _: Adapter(video))
+    job_id = worker.start([2, 1], "full")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(2, "schema")]
+    assert job["checkpoints"]["2"]["state"] == "failed"
+    assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
+
+
 @pytest.mark.parametrize("seconds, expected", [
     (-62_135_596_800, "0001-01-01T00:00:00+00:00"),
     (0, "1970-01-01T00:00:00+00:00"),

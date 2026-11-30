@@ -363,7 +363,9 @@ class BilibiliAdapter:
                 more = page < int(data["numPages"])
             else:
                 raise ValueError("Unsupported source type")
-            if not isinstance(rows, list) or any(not BVID.fullmatch(str(r.get("bvid", ""))) for r in rows):
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or not BVID.fullmatch(str(row.get("bvid", ""))) for row in rows
+            ):
                 raise UpstreamError("schema", "Enumeration returned invalid video identities")
             return Page(list(dict.fromkeys(r["bvid"] for r in rows)), more, total, resource_ids)
         except (KeyError, TypeError, ValueError) as exc:
