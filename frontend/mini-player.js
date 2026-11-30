@@ -26,7 +26,8 @@ export class MiniPlayer {
     window.addEventListener('resize',this.schedule);
     this.sync();
   }
-  schedule() {
+  schedule(event) {
+    if(event?.type==='volumechange'&&this.video.volume>0)this.lastVolume=this.video.volume;
     if(this.frame)return;
     this.frame=requestAnimationFrame(()=>{this.frame=null;this.sync();});
   }
@@ -67,7 +68,6 @@ export class MiniPlayer {
     const original=$('#mini-player-original'),mainOriginal=$('#player-original');
     original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
     const volume=Math.round(this.video.volume*100),muted=this.video.muted||this.video.volume===0;
-    if(this.video.volume>0)this.lastVolume=this.video.volume;
     $('#mini-player-volume').value=String(volume);$('#mini-player-volume').setAttribute('aria-valuetext',volume+'%'+(muted?'，已静音':''));
     $('#mini-player-mute').textContent=muted?'有声':'静音';$('#mini-player-mute').setAttribute('aria-label',muted?'取消静音':'静音');
     $('#mini-player-mute').setAttribute('aria-pressed',String(muted));

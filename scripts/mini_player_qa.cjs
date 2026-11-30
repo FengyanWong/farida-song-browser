@@ -81,7 +81,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-select').selectOption(String(playlist.id));await page.locator('#playlist-play').click();await ready();
     assert.equal(await page.locator('#mini-player').isVisible(),false);
     const firstSrc=await page.locator('#song-video').getAttribute('src');
+    const nativeVideo=page.locator('#song-video');
+    await nativeVideo.evaluate(video=>{video.volume=.25;});
+    await until(async()=>(await state()).volume===.25);
+    await nativeVideo.evaluate(video=>{video.volume=0;});
+    await until(async()=>(await state()).volume===0);
     await scrollBottom();assert.equal(await page.locator('#mini-player-title').textContent(),all[0].display_song_title);
+    await page.locator('#mini-player-mute').click();
+    assert.equal(await nativeVideo.evaluate(video=>video.volume),.25);
+    pass('Unmuting the mini-player restores the last audible volume set on the main player');
     assert.equal(await page.locator('video,audio').count(),1);assert.equal(await page.locator('#song-video').getAttribute('src'),firstSrc);assert.equal(plays.length,1);
     await page.locator('#mini-player-toggle').click();
     await page.waitForFunction(()=>document.querySelector('#song-video').paused&&document.querySelector('#mini-player-toggle').textContent==='播放');
