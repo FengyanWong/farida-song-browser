@@ -94,6 +94,37 @@ async def test_malformed_video_metadata_fails_only_its_source(db, settings, vide
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 
+@pytest.mark.parametrize("kind, response", [
+    ("uploader", []), ("uploader", {"mid": 210887872, "name": ["CLANNADOR"]}),
+    ("uploader", {"mid": 210887872, "name": 42}),
+    ("series", []), ("series", {"meta": None}),
+])
+async def test_malformed_source_verification_does_not_stop_next_uploader(db, settings, video, kind, response):
+    bad = db.source(2) if kind == "uploader" else db.add_source(
+        "系列", "https://space.bilibili.com/123/channel/seriesdetail?sid=456")
+    db.verified_source(bad["id"], {"uid": bad["uid"], "name": "原名称", "method": "profile_metadata"})
+
+    class Adapter(FakeAdapter):
+        resolve_source = BilibiliAdapter.resolve_source
+
+        async def signed(self, path, params):
+            if kind == "uploader" and params["mid"] == bad["uid"]:
+                return response
+            return {"mid": params["mid"], "name": "测试 UP 主"}
+
+        async def request(self, path, params):
+            return response
+
+    worker = Collector(db, settings, lambda _: Adapter(video))
+    job_id = worker.start([bad["id"], 1], "full")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(bad["id"], "schema")]
+    assert job["checkpoints"][str(bad["id"])]["state"] == "failed"
+    assert db.source(bad["id"])["resolved_name"] == "原名称"
+    assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
+
+
 async def test_invalid_uploader_list_entry_does_not_stop_other_sources(db, settings, video):
     class Adapter(FakeAdapter):
         list_entries = BilibiliAdapter.list_entries

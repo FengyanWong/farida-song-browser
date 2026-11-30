@@ -270,14 +270,19 @@ class BilibiliAdapter:
             return {"name": source["display_name"], "uid": None, "method": "configured_tag_search"}
         uid = str(source["uid"])
         data = await self.signed("/x/space/wbi/acc/info", {"mid": uid})
-        if str(data.get("mid")) != uid or not data.get("name"):
+        name = data.get("name") if isinstance(data, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise UpstreamError("schema", "Uploader profile name missing or invalid")
+        if str(data.get("mid")) != uid:
             raise UpstreamError("identity", "Profile UID does not match configured source")
         if source["source_type"] == "series":
             series = await self.request("/x/series/series", {"series_id": source["collection_id"]})
-            meta = series.get("meta", {})
+            meta = series.get("meta") if isinstance(series, dict) else None
+            if not isinstance(meta, dict):
+                raise UpstreamError("schema", "Series metadata missing or invalid")
             if str(meta.get("mid")) != uid or str(meta.get("series_id")) != str(source["collection_id"]):
                 raise UpstreamError("identity", "Series owner or ID mismatch")
-        return {"name": data["name"], "uid": uid, "method": "profile_metadata"}
+        return {"name": name, "uid": uid, "method": "profile_metadata"}
 
     async def get_songlist(self):
         if self.songlist is None:
