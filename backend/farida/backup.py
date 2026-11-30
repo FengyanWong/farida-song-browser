@@ -26,7 +26,10 @@ class BackupTooLarge(ValueError):
 
 def _rows(con, table):
     query = PLAYER_STATE_SQL if table == "playback_state" else f"SELECT * FROM {table}"
-    return (dict(row) for row in con.execute(query))
+    cursor = con.execute(query)
+    cursor.row_factory = None
+    columns = [column[0] for column in cursor.description]
+    return (dict(zip(columns, row)) for row in cursor)
 
 
 def _header():
