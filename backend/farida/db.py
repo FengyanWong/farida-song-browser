@@ -77,6 +77,13 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def updated_seen_ids(previous, bvid):
+    # Keep the existing sorted run while removing any duplicates in older checkpoints.
+    unique = dict.fromkeys(previous)
+    unique[bvid] = None
+    return sorted(unique)
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
  id INTEGER PRIMARY KEY, source_type TEXT NOT NULL,
@@ -549,7 +556,7 @@ class Database:
 
     @staticmethod
     def _write_video_checkpoint(con, source_id, bvid, job, cp, added_clips, added_included):
-        seen = sorted({*cp.get("seen", ()), bvid})
+        seen = updated_seen_ids(cp.get("seen", ()), bvid)
         next_cp = {**cp, "seen": seen, "processed": len(seen)}
         if "added_clips" in cp:
             next_cp["added_clips"] += added_clips

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 from .adapter import BilibiliAdapter, UpstreamError, video_has_uploader
-from .db import encode, now
+from .db import encode, now, updated_seen_ids
 
 
 class Cancelled(Exception):
@@ -308,7 +308,7 @@ class Collector:
                     cp["unavailable"].append({"bvid":bvid,**exc.as_dict()})
                     if existing:
                         self.db.execute("UPDATE videos SET availability_status='unavailable' WHERE bvid=?", (bvid,))
-                    cp["seen"] = sorted(seen | {bvid})
+                    cp["seen"] = updated_seen_ids(cp["seen"], bvid)
                     cp["processed"] = len(cp["seen"])
                     job["processed"] = sum(c.get("processed", 0) for c in job["checkpoints"].values())
                     self.db.save_job(job)
