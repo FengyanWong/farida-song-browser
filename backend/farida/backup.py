@@ -43,7 +43,8 @@ def export_backup(db):
 
 
 def _write_snapshot(con, stream, *, max_bytes=None):
-    encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    # Each row contains only SQLite scalars, including JSON columns stored as text.
+    encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, check_circular=False, separators=(",", ":"))
     size = 0
 
     def write(text):
