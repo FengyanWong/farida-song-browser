@@ -5,7 +5,7 @@ const maxPlaylistItems = 20000;
 const searchTextByItem = new WeakMap();
 
 function normalizeSearchText(value) {
-  return String(value??'').normalize('NFKC').toLocaleLowerCase('zh-CN')
+  return String(value??'').normalize('NFKC').toLowerCase()
     .replace(/fareeda|farida|法里達/g,'法里达');
 }
 
