@@ -90,8 +90,13 @@ document.addEventListener('farida-auth-change',event=>{
 });
 const searchLimitMessage = '搜索内容最多 2,048 个字符。请缩短分享文字或删除链接中的跟踪参数，并保留分 P 参数。';
 const searchInput = $('#search');
+function catalogSearchValue() {
+  const value = searchInput.value;
+  // Match the API's whitespace test for valid ordinary searches. Longer input still needs validation.
+  return value.length<=500 && /^[\p{White_Space}\u001c-\u001f]*$/u.test(value) ? '' : value;
+}
 // The input method can show a draft while the catalog still uses its last committed text.
-let catalogQuery = searchInput.value, composingSearch = false, searchTimer;
+let catalogQuery = catalogSearchValue(), composingSearch = false, searchTimer;
 function parameters() {
   const query = catalogQuery;
   // Browser lengths count UTF-16 code units; the API limits Unicode characters.
@@ -793,8 +798,9 @@ $('#filter-button').onclick=()=>{const panel=$('#extra-filters');panel.hidden=!p
 $('#reset-filters').onclick=()=>{catalogQuery=searchInput.value='';['#source-filter','#uploader-filter','#after','#before'].forEach(s=>$(s).value='');$('#sort').value='newest';$('#clip-filter').value=state.filter='included';saveRoute();renderJob();filtersChanged();};
 $('#clip-filter').onchange=()=>{state.filter=$('#clip-filter').value;saveRoute();renderJob();filtersChanged();};
 function scheduleSearch() {
-  if (searchInput.value===catalogQuery) return;
-  catalogQuery=searchInput.value;
+  const query=catalogSearchValue();
+  if (query===catalogQuery) return;
+  catalogQuery=query;
   guardCatalogResults(catalogScope(parameters()));
   clearTimeout(searchTimer);
   searchTimer = setTimeout(filtersChanged, 250);

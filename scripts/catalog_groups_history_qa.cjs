@@ -325,6 +325,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await until(async()=>await page.locator('#page-number').textContent()==='2 / 3');
     const selectedId=await page.locator('[data-select]').first().getAttribute('data-select');
     await checkRow(page,selectedId).check();
+    const readsBeforeBlank=queries.length;
+    await search.fill(' \u3000');
+    await delay(400);
+    assert.equal(await search.inputValue(),' \u3000');
+    assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
+    assert.equal(await checkRow(page,selectedId).isChecked(),true);
+    assert.equal(queries.length,readsBeforeBlank);
+    await search.fill('');
+    pass('Whitespace alone preserves the current catalog page and selected songs without issuing another search');
     await search.focus();
     const ime=await context.newCDPSession(page);
     const compose=text=>ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
