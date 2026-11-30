@@ -101,6 +101,22 @@ def test_groups_match_only_normalized_titles_or_explicit_groups(db, source, vide
     assert db.grouped_clips(status='excluded')['groups'][0]['clip_ids'] == [third]
 
 
+def test_unnamed_parts_show_the_video_and_part_number_without_merging_groups(db, source, video):
+    video["pages"][1].pop("part")
+    ids = []
+    for bvid in (video["bvid"], "BV0000000002"):
+        db.save_video(source, {**video, "bvid": bvid}, [])
+        ids.append(f"{bvid}:200")
+    label = f"{video['title']} · P2"
+    assert db.clip(ids[0])["display_song_title"] == label
+    assert db.clip(ids[0])["raw_part_title"] == ""
+    groups = db.grouped_clips(q=label)["groups"]
+    assert {group["key"]: group["title"] for group in groups} == {clip_id: label for clip_id in ids}
+    assert [item["display_song_title"] for item in db.saved_queue(ids, compact=True)] == [label, label]
+    db.annotate([ids[0]], {"display_song_title": "手动歌名"})
+    assert db.clip(ids[0])["display_song_title"] == "手动歌名"
+
+
 def test_group_and_history_api_validation(settings, video):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db

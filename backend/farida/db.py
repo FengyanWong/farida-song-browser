@@ -201,8 +201,11 @@ PLAYABLE = "p.active=1 AND v.verification_status='verified' AND v.availability_s
 PLAYBACK_URL = (f"CASE WHEN {PLAYABLE} THEN 'https://www.bilibili.com/video/' || p.video_bvid "
                 "|| '/?p=' || p.part_number END AS playback_url")
 
+# A missing caption still needs a visible label. Keep grouping based on actual song titles.
+DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
+
 # The catalog includes details and annotations; a queue needs only the player fields.
-QUEUE_COLUMNS = ("p.id,p.video_bvid,p.cid,p.part_number,a.display_song_title,v.uploader_name,"
+QUEUE_COLUMNS = (f"p.id,p.video_bvid,p.cid,p.part_number,{DISPLAY_TITLE} AS display_song_title,v.uploader_name,"
                  "p.duration_seconds,v.raw_title,p.raw_part_title," + PLAYBACK_URL)
 QUEUE_SELECT = "SELECT " + QUEUE_COLUMNS + CLIP_FROM
 
@@ -219,10 +222,10 @@ def songlist_credit(present):
 
 
 # Both catalog views display the original upload, membership credit, and bookmark.
-CATALOG_COLUMNS = """(SELECT COUNT(*) FROM parts siblings
+CATALOG_COLUMNS = f"""(SELECT COUNT(*) FROM parts siblings
  WHERE siblings.video_bvid=p.video_bvid AND siblings.active=1) AS part_count,
  v.uploader_uid,v.uploader_name,v.raw_title,v.thumbnail_url,v.published_at,
- a.display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
+ {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
  """ + CURATED_CREDIT + "," + PLAYBACK_URL
 BROWSE_COLUMNS = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUMNS
 DETAIL_COLUMNS = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
@@ -249,8 +252,8 @@ def clip_order(sort):
     columns = {
         "newest": "v.published_at DESC",
         "oldest": "v.published_at ASC",
-        "title": "fold(a.display_song_title) ASC",
-        "title_desc": "fold(a.display_song_title) DESC",
+        "title": f"fold({DISPLAY_TITLE}) ASC",
+        "title_desc": f"fold({DISPLAY_TITLE}) DESC",
         "uploader": "fold(v.uploader_name) ASC",
         "uploader_desc": "fold(v.uploader_name) DESC",
         # The first source that recorded the video determines discovery for
@@ -627,7 +630,7 @@ class Database:
         elif q and not q.isspace():
             folded = normalize_performer(q)
             folded = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            clauses.append("search_text(a.display_song_title || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
+            clauses.append(f"search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
             args.append("%" + folded + "%")
         if source_id:
             clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
@@ -681,7 +684,7 @@ class Database:
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
         where, args = self.filters(**filters)
         columns = DETAIL_COLUMNS if format == "json" else (
-            "a.display_song_title,v.raw_title,v.uploader_name,v.published_at,"
+            f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
             "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT
         )
         query = ordered_catalog_sql(columns, where, sort, grouped)
@@ -809,7 +812,7 @@ class Database:
             if summary:
                 current = None
                 if saved.current_id is not None:
-                    current = con.execute("SELECT p.id,a.display_song_title" + CLIP_FROM + f"""
+                    current = con.execute(f"SELECT p.id,{DISPLAY_TITLE} AS display_song_title" + CLIP_FROM + f"""
                         WHERE p.id=? AND {PLAYABLE} AND EXISTS(
                             SELECT 1 FROM playback_state s,json_each(s.value,'$.clip_ids') i
                             WHERE s.id=1 AND i.value=p.id)
