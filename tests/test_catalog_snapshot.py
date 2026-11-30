@@ -1,3 +1,4 @@
+import csv
 import json
 import sqlite3
 from pathlib import Path
@@ -58,6 +59,18 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     # The sanitized cache still works with the normal recent-update path.
     restored.reuse_video(restored.source(1), restored.one("SELECT * FROM videos WHERE bvid=?", (video["bvid"],)))
     assert restored.overview()["entries"] == 2
+
+
+def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db, source, video, tmp_path):
+    db.save_video(source, video, [])
+    video["pages"][1]["cid"] = 300
+    db.save_video(source, video, [])
+
+    write_public_catalog(db.path, tmp_path)
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        links = {row["cid"]: row["url"] for row in csv.DictReader(stream)}
+    video_url = f"https://www.bilibili.com/video/{video['bvid']}/"
+    assert links == {"100": video_url + "?p=1", "200": "", "300": video_url + "?p=2"}
 
 
 def test_seed_never_changes_an_existing_catalog(db, source, video, tmp_path):

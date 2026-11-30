@@ -117,7 +117,7 @@ def write_public_catalog(database_path, output_dir):
                 "song_title": annotation["display_song_title"], "original_title": video["raw_title"],
                 "uploader": video["uploader_name"], "uploaded_at": video["published_at"],
                 "bvid": bvid, "cid": part["cid"], "part": part["part_number"],
-                "url": f"https://www.bilibili.com/video/{bvid}/" + (f"?p={part['part_number']}" if part["active"] else ""),
+                "url": f"https://www.bilibili.com/video/{bvid}/?p={part['part_number']}" if part["active"] else "",
                 "status": annotation["inclusion_status"], "active": part["active"],
                 "availability": video["availability_status"],
                 "songlist_attribution": "CLANNADOR" if bvid in credited else "",
