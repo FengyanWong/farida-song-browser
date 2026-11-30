@@ -918,14 +918,19 @@ export class PlaylistPlayer {
     edit.saving=true;this.updateEditorActions();
     try {
       await this.api('/api/playlists/'+edit.id,{method:'DELETE',headers:this.revisionHeaders(edit)});
+      // A list read started before the deletion can still contain this option.
+      ++this.playlistListRequest;
+      $('#playlist-select option[value="'+edit.id+'"]')?.remove();
+      this.updatePlaylistButtons();
       if (this.currentEditor(edit)) {
         if (name!==$('#playlist-name').value || ids.length!==edit.items.length || ids.some((id,i)=>id!==edit.items[i].id)) {
           edit.conflict=true;edit.deleted=true;
           $('#playlist-error').textContent='原歌单已删除。删除期间的修改已保留，可另存为新歌单。';
         } else $('#playlist-dialog').close();
       }
-      await this.refreshAfterPlaylistChange(edit);
       toast('歌单已删除，片段仍然保留。');
+      try {await this.refreshAfterPlaylistChange(edit);}
+      catch {if (this.currentEditor(edit)) this.refreshListsOnClose={};}
     } catch(error) {this.showEditorError(edit,error);}
     finally {
       edit.saving=false;if(this.currentEditor(edit))this.updateEditorActions();

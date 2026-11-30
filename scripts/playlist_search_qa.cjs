@@ -294,6 +294,25 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(listMethods.filter(method=>method!=='GET'),['POST']);
     assert.ok(listMethods.filter(method=>method==='GET').length>=2);
     pass('A saved playlist survives a failed list refresh, keeps later edits open and reappears without another write');
+
+    const deletedId=await page.locator('#playlist-select').inputValue();
+    await page.locator('#playlist-edit').click();await editor.waitFor();
+    listMethods.length=0;page.on('request',trackList);
+    await page.route(listRead,route=>route.fulfill({status:503,json:{detail:'歌单列表暂时不可用'}}),{times:1});
+    await Promise.all([
+      page.waitForResponse(r=>listRead(new URL(r.url())) && r.status()===503),
+      respond('confirm',true),page.locator('#playlist-delete').click()
+    ]);
+    page.off('request',trackList);
+    await editor.waitFor({state:'hidden'});
+    await page.locator('#toast').filter({hasText:'歌单已删除'}).waitFor();
+    assert.deepEqual(listMethods,['DELETE','GET']);
+    assert.equal(await page.locator('#playlist-select option[value="'+deletedId+'"]').count(),0);
+    assert.equal(await page.locator('#playlist-select option[value="'+savedId+'"]').count(),1);
+    assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
+    assert.equal(await page.locator('#playlist-play').isDisabled(),true);
+    pass('Deleting a playlist clears the chooser and confirms success when the list refresh fails');
+
     const second=await context.newPage();
     second.on('pageerror',error=>errors.push(error.message));
     try {
