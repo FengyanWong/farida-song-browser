@@ -122,8 +122,22 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Queue search handles Chinese, uploader, original video/part titles, Unicode width/case and empty results while preserving real playback indexes');
     await page.locator('#player-queue-search').fill('月亮');await page.locator('#player-save').click();
     assert.equal(await page.locator('#playlist-items li').count(),6);
-    await page.locator('#playlist-name').fill('搜索回归歌单');
-    await page.locator('#playlist-save-button').click();await page.locator('#playlist-dialog').waitFor({state:'hidden'});
+    const editor=page.locator('#playlist-dialog'),nameInput=page.locator('#playlist-name');
+    const listMethods=[];
+    const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
+    page.on('request',trackList);
+    const unicodeName='曲'.repeat(78)+'𠮷🎵';
+    await nameInput.fill('');await page.keyboard.insertText(unicodeName);
+    assert.equal(await nameInput.inputValue(),unicodeName);
+    await page.keyboard.insertText('春');await page.locator('#playlist-save-button').click();
+    assert.equal(await editor.isVisible(),true);
+    assert.match(await page.locator('#playlist-error').innerText(),/80/);
+    assert.equal(await nameInput.inputValue(),unicodeName+'春');
+    assert.deepEqual(listMethods,[]);
+    await nameInput.press('End');await nameInput.press('Backspace');
+    await page.locator('#playlist-save-button').click();await editor.waitFor({state:'hidden'});
+    page.off('request',trackList);
+    assert.deepEqual(listMethods.filter(method=>method!=='GET'),['POST']);
     const savedId=await page.locator('#playlist-select').inputValue();
     let saved=await(await fetch(base+'/api/playlists/'+savedId)).json();
     assert.deepEqual(saved.items.map(item=>item.id),fixtures.map(item=>item.id));
@@ -132,7 +146,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       path.join(output,'数据','catalog.sqlite3'),fixtures[2].id],{encoding:'utf8',windowsHide:true});
     assert.equal(archived.status,0,archived.stderr);
     fixtureById.set(fixtures[0].id,{...fixtures[0],raw_part_title:'已更新的分P'});
-    await page.locator('#playlist-edit').click();
+    await page.locator('#playlist-edit').click();await editor.waitFor();
+    assert.equal(await nameInput.inputValue(),unicodeName);
+    pass('Playlist names accept 80 Unicode characters and reject 81 locally while keeping the draft; the corrected name saves and reopens intact');
     await page.locator('#playlist-search').fill('已更新的分P');
     assert.match(await page.locator('#playlist-item-count').textContent(),/^1 \/ 6 首/);
     assert.equal(await page.locator('#playlist-items [data-item="0"][data-move="1"]').count(),1);
@@ -203,7 +219,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await page.locator('#playlist-search').isVisible());
     await page.screenshot({path:path.join(output,'editor-mobile.png'),fullPage:false});
     assert.deepEqual(errors,[]);pass('Queue and editor search fit 390px mobile width without JavaScript errors');
-    const editor = page.locator('#playlist-dialog'), nameInput = page.locator('#playlist-name');
     const originalName = await nameInput.inputValue();
     const unloadGuarded = () => page.evaluate(() => {
       const event = new Event('beforeunload', {cancelable:true});
@@ -265,8 +280,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-new').click();
     await nameInput.fill('刷新失败前已保存');
     await page.locator('#toast').waitFor({state:'hidden'});
-    const listMethods=[];
-    const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
+    listMethods.length=0;
     page.on('request',trackList);
     const listRead=url=>url.pathname==='/api/playlists' && !url.search;
     let releaseRead;

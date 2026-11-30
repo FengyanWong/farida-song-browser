@@ -2,6 +2,7 @@ import { $, $$, escape as e, icon, toast, copyClipLinks } from './ui.js';
 import { bindPlaylistDrag } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
+const maxPlaylistNameLength = 80;
 const searchTextByItem = new WeakMap();
 
 function normalizeSearchText(value) {
@@ -85,7 +86,7 @@ export class PlaylistPlayer {
       }
     });
     $('#player-save').onclick=()=>{
-      const name=Array.from(this.name ?? '').slice(0,$('#playlist-name').maxLength).join('');
+      const name=Array.from(this.name ?? '').slice(0,maxPlaylistNameLength).join('');
       this.edit({name,items:this.queue});
     };
     $('#player-close').onclick=()=>this.stop(true);
@@ -894,7 +895,11 @@ export class PlaylistPlayer {
       $('#playlist-import-add').focus();
       return;
     }
-    if(!name){$('#playlist-error').textContent='请输入歌单名称。';$('#playlist-name').focus();return;}
+    // The API counts Unicode code points. A browser input's maxlength counts UTF-16 units.
+    if (!name || name.length > 2 * maxPlaylistNameLength || Array.from(name).length > maxPlaylistNameLength) {
+      $('#playlist-error').textContent=name?`歌单名称最多 ${maxPlaylistNameLength} 个字符。`:'请输入歌单名称。';
+      $('#playlist-name').focus();return;
+    }
     const ids=edit.items.map(item=>item.id), updating=!!edit.id && !asCopy;
     edit.saving=true;this.updateEditorActions();
     try {
