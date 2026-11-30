@@ -151,6 +151,8 @@ def validated_video(data: dict, bvid: str) -> dict:
             raise UpstreamError("schema", "Invalid video part identity")
         if part["cid"] in cids or part["page"] in numbers:
             raise UpstreamError("schema", "Duplicate video part identity")
+        if part.get("part") is not None and not isinstance(part["part"], str):
+            raise UpstreamError("schema", "Invalid video part caption")
         cids.add(part["cid"])
         numbers.add(part["page"])
     return data

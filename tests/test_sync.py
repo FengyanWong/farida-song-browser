@@ -65,7 +65,9 @@ async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, se
     await worker.task
 
 
-@pytest.mark.parametrize("malformed", [{"owner": "unknown"}, {"pages": [None]}])
+@pytest.mark.parametrize("malformed", [
+    {"owner": "unknown"}, {"pages": [None]}, {"pages": [{"cid": 100, "page": 1, "part": ["caption"]}]},
+])
 async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
     bad_bvid = "BV0000000001"
 
@@ -77,7 +79,7 @@ async def test_malformed_video_metadata_fails_only_its_source(db, settings, vide
 
         async def request(self, path, params):
             if params["bvid"] == bad_bvid:
-                return {**video, "bvid": bad_bvid, **malformed}
+                return {**video, "bvid": bad_bvid, "owner": {"mid": 210887872, "name": "CLANNADOR"}, **malformed}
             return video
 
     worker = Collector(db, settings, lambda _: Adapter(video))

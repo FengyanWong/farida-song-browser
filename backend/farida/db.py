@@ -517,6 +517,9 @@ class Database:
             """, (bvid,))}
             con.execute("UPDATE parts SET active=0 WHERE video_bvid=?", (bvid,))
             for part in data["pages"]:
+                # Public snapshots can represent an omitted caption as JSON null.
+                if part.get("part") is None:
+                    part = {**part, "part": ""}
                 clip_id = f"{bvid}:{part['cid']}"
                 con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),part.get("duration")))
                 curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)

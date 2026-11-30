@@ -31,6 +31,7 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
 
 
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
+    del video["pages"][1]["part"]
     curated_source = next(row for row in db.sources() if row["source_type"] == "songlist")
     missing = {"id": 2, "song_title": "未取得视频", "original_artist": "",
                "language": "中文", "style": "", "bvid": "BV0000000000"}
@@ -64,6 +65,7 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     assert restored.jobs() == []
     # The sanitized cache still works with the normal recent-update path.
     restored.reuse_video(restored.source(1), restored.one("SELECT * FROM videos WHERE bvid=?", (video["bvid"],)))
+    assert restored.clip(f"{video['bvid']}:200")["raw_part_title"] == ""
     assert restored.overview()["entries"] == 2
 
 
