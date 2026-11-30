@@ -164,6 +164,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const dialog=page.locator('#detail-dialog'),form=dialog.locator('#annotation-form');
     const expand=async()=>{await dialog.getByText('修改歌名、分组与备注',{exact:true}).click();};
     const note=form.locator('[name=notes]'),group=form.locator('[name=song_group]'),save=form.getByRole('button');
+    const unloadGuarded=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
     const mutations=[];
     page.on('request',req=>{if(req.method()==='PATCH' && req.url().endsWith('/annotation'))mutations.push(req.postDataJSON());});
     const firstReply=await holdDetailReply(clipA);
@@ -187,10 +188,21 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     dismissNextDialog=true;
     await page.keyboard.press('Escape');
     assert.equal(dismissNextDialog,false);assert.equal(await note.inputValue(),'另一个片段的草稿');
+    assert.equal(await unloadGuarded(),true);
+    dismissNextDialog=true;
+    await Promise.all([
+      page.waitForEvent('dialog',{predicate:d=>d.type()==='beforeunload'}),
+      page.evaluate(()=>{setTimeout(()=>location.reload(),0);})
+    ]);
+    assert.equal(await note.inputValue(),'另一个片段的草稿');
     await dialog.locator('.close-dialog').click();await openDetail(clipA);await expand();
     const previous=await note.inputValue();assert.notEqual(previous,'另一个片段的草稿');
-    await note.fill('撤销的编辑');await note.fill(previous);await save.click();
+    assert.equal(await unloadGuarded(),false);
+    await note.fill('撤销的编辑');await note.fill(previous);
+    assert.equal(await unloadGuarded(),false);
+    await save.click();assert.equal(await unloadGuarded(),false);
     assert.equal(await dialog.isVisible(),false);assert.equal(mutations.length,3);
+    pass('Cancelling a reload preserves unsaved clip notes; clean, reverted and closed details allow navigation');
     // Preserve the catalog fixture's grouping for the following independent checks.
     await api('/api/clips/'+encodeURIComponent(clipB)+'/annotation','PATCH',{song_group:originalGroup});
     pass('Only edited fields are saved; late detail and save replies preserve newer drafts, and reverting an edit sends no mutation');

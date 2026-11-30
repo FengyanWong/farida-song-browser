@@ -610,10 +610,19 @@ let detailRequest=0, detailEditor=null;
 function annotationChanges(editor) {
   return Object.fromEntries([...new FormData(editor.form)].filter(([field,value])=>editor.original[field]!==value));
 }
+function hasAnnotationChanges(editor) {
+  return Object.keys(annotationChanges(editor)).length>0;
+}
+function guardDetailUnload(event) {
+  if (detailDialog.open && (detailEditor.saving || hasAnnotationChanges(detailEditor))) {
+    event.preventDefault();
+    event.returnValue=true;
+  }
+}
 function allowDetailClose() {
   if (!detailEditor) return true;
   if (detailEditor.saving) return confirm('修改正在保存，仍要关闭片段详情吗？');
-  return !Object.keys(annotationChanges(detailEditor)).length || confirm('放弃未保存的片段修改？');
+  return !hasAnnotationChanges(detailEditor) || confirm('放弃未保存的片段修改？');
 }
 detailDialog.addEventListener('cancel',event=>{if(!allowDetailClose())event.preventDefault();});
 detailDialog.addEventListener('click',event=>{
@@ -621,7 +630,12 @@ detailDialog.addEventListener('click',event=>{
     event.preventDefault();event.stopPropagation();
   }
 });
-detailDialog.addEventListener('close',()=>{if(!detailDialog.open)detailEditor=null;});
+detailDialog.addEventListener('close',()=>{
+  if (!detailDialog.open) {
+    window.removeEventListener('beforeunload',guardDetailUnload);
+    detailEditor=null;
+  }
+});
 async function showDetail(id) {
   const request=++detailRequest;
   let clip;
@@ -634,6 +648,7 @@ async function showDetail(id) {
   const form=el.querySelector('#annotation-form');
   detailEditor={id,form,original:Object.fromEntries(new FormData(form)),saving:false};
   detailDialog.showModal();
+  window.addEventListener('beforeunload',guardDetailUnload);
 }
 async function saveAnnotation(editor, patch, message, {automaticTitle=false}={}) {
   if (!editor || editor!==detailEditor || !detailDialog.open || editor.saving) return;
@@ -678,7 +693,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
         editor.original.display_song_title=automaticValue;
         if (titleInput.value===submittedTitle) titleInput.value=automaticValue;
       }
-      const hasDraft=Object.keys(annotationChanges(editor)).length>0;
+      const hasDraft=hasAnnotationChanges(editor);
       if (automaticTitle || hasDraft) {
         // The user can keep typing during a save. Preserve edits newer than the submitted values.
         detailDialog.querySelector('.detail-title').textContent=clip.display_song_title;
