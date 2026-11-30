@@ -98,7 +98,14 @@ def write_public_catalog(database_path, output_dir):
     tables = snapshot["tables"]
     videos = {row["bvid"]: row for row in tables["videos"]}
     annotations = {row["clip_id"]: row for row in tables["annotations"]}
-    credited = {row["bvid"] for row in tables["curated_songs"] if row["bvid"]}
+    credited = set()
+    missing_titles = {}
+    for song in tables["curated_songs"]:
+        bvid = song["bvid"]
+        if bvid:
+            credited.add(bvid)
+            if bvid not in videos:
+                missing_titles.setdefault(bvid, set()).add(song["song_title"])
     fields = ["song_title", "original_title", "uploader", "uploaded_at", "bvid", "cid", "part",
               "url", "status", "active", "availability", "songlist_attribution", "songlist_url"]
     with (output_dir / "bilibili-clips.csv").open("w", encoding="utf-8-sig", newline="") as stream:
@@ -123,9 +130,8 @@ def write_public_catalog(database_path, output_dir):
                 "songlist_attribution": "CLANNADOR" if bvid in credited else "",
                 "songlist_url": SONGLIST_URL if bvid in credited else "",
             })
-        for bvid in sorted(credited - videos.keys()):
-            titles = sorted({song["song_title"] for song in tables["curated_songs"] if song["bvid"] == bvid})
-            write({"song_title": " / ".join(titles), "bvid": bvid,
+        for bvid in sorted(missing_titles):
+            write({"song_title": " / ".join(sorted(missing_titles[bvid])), "bvid": bvid,
                    "url": f"https://www.bilibili.com/video/{bvid}/", "status": "not_loaded",
                    "availability": "unknown", "songlist_attribution": "CLANNADOR", "songlist_url": SONGLIST_URL})
     (output_dir / "bilibili-links.txt").write_text(

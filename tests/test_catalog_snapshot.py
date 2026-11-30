@@ -32,10 +32,13 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
 
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
     curated_source = next(row for row in db.sources() if row["source_type"] == "songlist")
-    db.save_songlist(curated_source, [{"id": 1, "song_title": "月亮代表我的心", "original_artist": "邓丽君",
-                                     "language": "中文", "style": "流行", "bvid": video["bvid"]},
-                                    {"id": 2, "song_title": "未取得视频", "original_artist": "",
-                                     "language": "中文", "style": "", "bvid": "BV0000000000"}])
+    missing = {"id": 2, "song_title": "未取得视频", "original_artist": "",
+               "language": "中文", "style": "", "bvid": "BV0000000000"}
+    db.save_songlist(curated_source, [
+        {"id": 1, "song_title": "月亮代表我的心", "original_artist": "邓丽君",
+         "language": "中文", "style": "流行", "bvid": video["bvid"]},
+        missing, {**missing, "id": 3, "song_title": "别名"}, {**missing, "id": 4},
+    ])
     db.save_video(source, video, ["法里达", "直播切片", "翻唱"])
     db.save_video(curated_source, video, ["法里达", "直播切片", "翻唱"])
     output = tmp_path / "public"
@@ -43,6 +46,9 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     assert counts["active_clips"] == 2
     assert counts["unique_bilibili_videos"] == 2
     assert counts["linked_videos_without_metadata"] == 1
+    with (output / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        missing_rows = [row for row in csv.DictReader(stream) if row["status"] == "not_loaded"]
+    assert [(row["bvid"], row["song_title"]) for row in missing_rows] == [(missing["bvid"], "别名 / 未取得视频")]
     assert "?p=2" in (output / "bilibili-clips.csv").read_text(encoding="utf-8-sig")
     assert "BV0000000000" in (output / "bilibili-links.txt").read_text()
     target = tmp_path / "new-computer" / "catalog.sqlite3"
