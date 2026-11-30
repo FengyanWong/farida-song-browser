@@ -45,6 +45,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const task={id:'status-task',state:'paused',mode:'full',source_ids:[complete.id,paused.id,unstarted.id],started_at:stamp,finished_at:stamp,processed:32,cancel_requested:0,errors:[restricted],checkpoints:{[complete.id]:cp(complete,'completed'),[paused.id]:cp(paused,'failed'),[unstarted.id]:cp(unstarted,'pending')}};
     overview.jobs=[task,{...task,id:'older-stale',state:'failed',source_ids:[complete.id],errors:[],checkpoints:{[complete.id]:{state:'failed',unavailable:[{...unavailable,bvid:'BV0000000999'}]}}}];
     let holdNextOverview=false, heldOverview=null, failNextOverview=false;
+    let toggleWrites=0, firstToggle;
     async function holdPoll() {
       holdNextOverview=true;heldOverview=null;
       await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -69,6 +70,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       }
       if(url.pathname==='/api/sources/'+legacy.id && route.request().method()==='PATCH'){
         legacy.enabled=route.request().postDataJSON().enabled;
+        if(++toggleWrites===1){firstToggle=route;return;}
         return route.fulfill({json:legacy});
       }
       if(url.pathname==='/api/sync/status-task/resume'){
@@ -136,8 +138,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(await text(paused),/更新完成/);
     pass('Retry routes to the selected task; resumed active progress and terminal completion refresh the banner and source actions');
     const delayedFailure=await holdPoll();
-    await card(legacy).locator('[data-toggle-source]').click();
-    await until(async()=>(await card(legacy).locator('[data-toggle-source]').textContent())==='启用');
+    const toggle=card(legacy).locator('[data-toggle-source]');
+    await toggle.click();await until(()=>!!firstToggle);
+    assert.equal(await toggle.isDisabled(),true);
+    assert.equal(await card(complete).locator('[data-toggle-source]').isEnabled(),true);
+    await toggle.dispatchEvent('click');
+    holdNextOverview=true;heldOverview=null;
+    await deliver(firstToggle,{json:legacy});await until(()=>!!heldOverview);
+    assert.equal(await toggle.isDisabled(),true);
+    await toggle.dispatchEvent('click');
+    await deliver(heldOverview,{json:overview});
+    assert.equal(await toggle.isEnabled(),true);
+    assert.equal(toggleWrites,1);
+    assert.equal(await toggle.textContent(),'启用');
+    pass('Repeated clicks on one source send a single update through the following overview refresh');
     await deliver(delayedFailure,{status:503,json:{detail:'过期的请求失败'}});
     assert.match(await page.locator('#connection-label').textContent(),/本地运行/);
     assert.equal(await card(legacy).locator('[data-toggle-source]').textContent(),'启用');
