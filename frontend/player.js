@@ -477,10 +477,18 @@ export class PlaylistPlayer {
   start(items,name,id,resume=null) {
     if (!this.canPlay()) return;
     this.beginQueueRequest();
-    const seen=new Set();
-    const playable=items.filter(item=>item.playback_url&&!seen.has(item.id)&&seen.add(item.id));
+    const seen=new Set(), playable=[];
+    let startIndex=id?-1:0;
+    for(const item of items){
+      if(!item.playback_url)continue;
+      const clipId=item.id;
+      if(seen.has(clipId))continue;
+      if(startIndex<0 && clipId===id)startIndex=playable.length;
+      seen.add(clipId);
+      playable.push(item);
+    }
     if(!playable.length){toast('这个列表中还没有可播放的片段。');return;}
-    if(id&&!playable.some(item=>item.id===id)){toast('此片段当前不可播放。');return;}
+    if(startIndex<0){toast('此片段当前不可播放。');return;}
     this.remember();this.segments=[];
     this.queueSave={key:null,sequence:0,start:0};
     this.saved=null;
@@ -494,7 +502,7 @@ export class PlaylistPlayer {
     if(items.length>playable.length)messages.push(`已跳过 ${items.length-playable.length} 个不可用或重复片段。`);
     if(playable.length>maxPlaylistItems)messages.push('本次可播放全部歌曲。重新打开时将恢复上次位置及附近最多 20,000 首。');
     if(messages.length)toast(messages.join(''));
-    this.play(id?playable.findIndex(item=>item.id===id):0,resume);
+    this.play(startIndex,resume);
   }
   async play(index,resume=null,recovering=false) {
     if(!this.canPlay()||index<0||index>=this.queue.length)return;
