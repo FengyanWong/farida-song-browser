@@ -48,6 +48,7 @@ def public_snapshot(database_path):
 
     for video in tables["videos"]:
         original = json.loads(video["raw_metadata"])
+        statistics = json.loads(video["statistics"])
         # Reconstruct the small public response needed by cache reuse. Do not
         # publish arbitrary fields returned to an authenticated Bilibili client.
         video["raw_metadata"] = encode({
@@ -60,7 +61,7 @@ def public_snapshot(database_path):
                       for part in original["pages"]],
             "staff": [{"mid": member["mid"], "name": member.get("name", "")}
                       for member in (original.get("staff") or []) if isinstance(member, dict) and member.get("mid")],
-            "stat": {key: json.loads(video["statistics"]).get(key)
+            "stat": {key: statistics.get(key)
                      for key in ("view", "like", "coin", "favorite", "share", "reply", "danmaku")},
         })
         video["provenance"] = encode({
