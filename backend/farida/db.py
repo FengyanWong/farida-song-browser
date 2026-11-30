@@ -872,7 +872,9 @@ class Database:
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
         where, args = self.filters(**filters)
-        return self.all(ordered_catalog_sql(QUEUE_COLUMNS, where, sort, grouped), args)
+        sql = ordered_catalog_sql(QUEUE_COLUMNS, where, sort, grouped)
+        with self.connect() as con:
+            return list(dict_rows(con.execute(sql, args)))
 
     def playlist_copy_links(self, clip_ids):
         # A saved CID stays the same when a multipart video is reordered.
