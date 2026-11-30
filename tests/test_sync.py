@@ -67,6 +67,7 @@ async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, se
 
 @pytest.mark.parametrize("malformed", [
     {"owner": "unknown"}, {"pages": [None]}, {"pages": [{"cid": 100, "page": 1, "part": ["caption"]}]},
+    {"title": ["title"]}, {"owner": {"mid": 210887872, "name": ["uploader"]}}, {"desc": ["description"]},
 ])
 async def test_malformed_video_metadata_fails_only_its_source(db, settings, video, malformed):
     bad_bvid = "BV0000000001"
@@ -418,6 +419,20 @@ async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,
     worker.start([1],"incremental");await worker.task
     assert not adapter.video_calls
     assert db.clip(video["bvid"]+":100")["stats_fetched_at"]==stamp
+
+
+@pytest.mark.parametrize("optional_text", [{}, {"desc": None}])
+async def test_scan_accepts_an_absent_description(db, settings, video, source, optional_text):
+    del video["desc"]
+    video.update(optional_text)
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    for mode in ("full", "incremental"):
+        job = worker.start([source["id"]], mode)
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+    assert adapter.video_calls == [video["bvid"]]
+    assert db.clip(video["bvid"] + ":100")["description"] == ""
 
 
 @pytest.mark.parametrize("legacy_detail", [{}, {"pages": []}])

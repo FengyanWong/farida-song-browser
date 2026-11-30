@@ -137,11 +137,14 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Video identity missing or mismatched")
     owner = data.get("owner")
     pages = data.get("pages")
-    if (not isinstance(owner, dict) or not str(owner.get("mid", "")).isdigit() or not owner.get("name")
+    if (not isinstance(owner, dict) or not str(owner.get("mid", "")).isdigit()
+            or not isinstance(owner.get("name"), str) or not owner["name"]
             or not isinstance(pages, list) or not pages):
         raise UpstreamError("schema", "Video uploader or part metadata missing")
-    if not data.get("title") or not isinstance(data.get("pubdate"), int):
+    if not isinstance(data.get("title"), str) or not data["title"] or not isinstance(data.get("pubdate"), int):
         raise UpstreamError("schema", "Video title or upload time missing")
+    if data.get("desc") is not None and not isinstance(data["desc"], str):
+        raise UpstreamError("schema", "Invalid video description")
     if isinstance(data.get("videos"), int) and data["videos"] > 0 and data["videos"] != len(pages):
         raise UpstreamError("schema", "Video metadata contains an incomplete part list")
     cids, numbers = set(), set()
