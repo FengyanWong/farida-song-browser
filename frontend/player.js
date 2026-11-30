@@ -287,11 +287,12 @@ export class PlaylistPlayer {
   async recordHistory() {
     const logical=this.logicalPlay;
     if(this.persistenceSuspended||!logical?.playedAt||logical.recorded||logical.pending)return;
-    logical.pending=true;logical.recorded=true;
+    logical.pending=true;
     try {
       // Capture playback time at the first playing event, even if restore defers this write.
       const event={clip_id:logical.id,history_generation:logical.historyGeneration,played_at_ms:logical.playedAt};
       const result=await this.api('/api/listening-history',{method:'POST',body:JSON.stringify(event)});
+      logical.recorded=true;
       if (result.saved) document.dispatchEvent(new Event('farida-history-change'));
     } catch { /* A history write must not interrupt playback. */ }
     finally {logical.pending=false;}

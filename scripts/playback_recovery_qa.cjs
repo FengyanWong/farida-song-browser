@@ -64,7 +64,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     async function repeat(label){for(let i=0;i<3&&await page.locator('#player-repeat').textContent()!==label;i++)await page.locator('#player-repeat').click();assert.equal(await page.locator('#player-repeat').textContent(),label);}
     async function skip(value){if((await page.locator('#player-skip-unavailable').getAttribute('aria-pressed')==='true')!==value)await page.locator('#player-skip-unavailable').click();}
 
-    await start();await pause(1.1);await until(()=>history.length===1);
+    const isHistoryWrite=response=>new URL(response.url()).pathname==='/api/listening-history' && response.request().method()==='POST';
+    await page.route('**/api/listening-history',r=>r.fulfill({status:503,json:{detail:'暂时无法保存播放记录'}}),{times:1});
+    const firstWrite=page.waitForResponse(isHistoryWrite);
+    await start();const failedWrite=await firstWrite;assert.equal(failedWrite.status(),503);
+    await pause(1.1);
+    const nextWrite=page.waitForResponse(isHistoryWrite);
+    await page.locator('#player-toggle').click();
+    const retried=await nextWrite;assert.equal((await retried.json()).saved,true);
+    assert.deepEqual(retried.request().postDataJSON(),failedWrite.request().postDataJSON());
+    await pause(1.1);assert.equal(history.length,1);
+    pass('Resuming after a failed history write saves the original playback time');
     const before=requests.length;await error();await until(()=>requests.length===before+1);await ready();
     assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.05));await pause(1.3);
     assert.equal(requests.at(-1),all[0].id);assert.equal(history.length,1);
