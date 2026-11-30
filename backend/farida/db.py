@@ -90,6 +90,13 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def dict_rows(cursor):
+    """Stream rows from a query with distinct column names, reading the names once."""
+    cursor.row_factory = None
+    columns = [column[0] for column in cursor.description]
+    return (dict(zip(columns, row)) for row in cursor)
+
+
 def updated_seen_ids(previous, bvid):
     # Keep the existing sorted run while removing any duplicates in older checkpoints.
     unique = dict.fromkeys(previous)
@@ -681,7 +688,7 @@ class Database:
             # The cursor holds one read snapshot until the export is completely spooled.
             rows = con.execute(query, args)
             if format == "json":
-                yield (self.clip_row(dict(row)) for row in rows)
+                yield (self.clip_row(row) for row in dict_rows(rows))
             else:
                 yield ((*row[:-1], *songlist_credit(row[-1])) for row in rows)
 

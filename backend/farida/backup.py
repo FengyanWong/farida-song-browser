@@ -7,7 +7,7 @@ import tempfile
 from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
-from .db import Database, PLAYER_STATE_SQL, now
+from .db import Database, PLAYER_STATE_SQL, dict_rows, now
 from .player_state import PlayerState
 
 LEGACY_TABLES = ("sources", "videos", "parts", "memberships", "annotations", "curated_songs", "user_state", "playlists", "playlist_items", "playback_state")
@@ -27,10 +27,7 @@ class BackupTooLarge(ValueError):
 
 def _rows(con, table):
     query = PLAYER_STATE_SQL if table == "playback_state" else f"SELECT * FROM {table}"
-    cursor = con.execute(query)
-    cursor.row_factory = None
-    columns = [column[0] for column in cursor.description]
-    return (dict(zip(columns, row)) for row in cursor)
+    return dict_rows(con.execute(query))
 
 
 def _header():
