@@ -582,7 +582,13 @@ export class PlaylistPlayer {
       const result=await this.api('/api/playlists/'+$('#playlist-select').value);
       if(request!==this.queueRequest)return;
       this.start(result.items,result.name);
-    } catch(error) {toast(error.message);}
+    } catch(error) {
+      if(request!==this.queueRequest)return;
+      if(error.status===404){
+        toast('这个歌单已不存在。');
+        this.loadPlaylists().catch(error=>toast(error.message));
+      }else toast(error.message);
+    }
   }
   async editSelected(add=[]) {
     const id=$('#playlist-select').value, request=++this.editRequest;

@@ -161,8 +161,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#player-status').textContent(),'正在播放');
     await page.waitForFunction(()=>document.querySelector('#song-video').ended && document.querySelector('#player-status').textContent==='歌单已播放完');
     assert.equal(requests.length,finalSongRequests);
-    await page.locator('#player-close').click();
     pass('Next on the last song preserves paused or playing status until the media ends');
+
+    const deleted=await fetch(base+'/api/playlists/'+savedId,{method:'DELETE',headers:{'X-Farida-Token':token}});
+    assert.ok(deleted.ok);
+    await page.locator('#playlist-play').click();
+    await page.locator(`#playlist-select option[value="${savedId}"]`).waitFor({state:'detached',timeout:5000});
+    assert.equal(await page.locator('#playlist-play').isDisabled(),true);
+    assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
+    assert.equal(await page.locator('#player-queue-name').textContent(),saved.name);
+    assert.equal(requests.length,finalSongRequests);
+    await page.locator('#player-close').click();
+    pass('Playing a playlist deleted in another session refreshes the chooser and preserves the current queue');
 
     const filtered=(await(await fetch(base+'/api/play-queue?q='+encodeURIComponent('月亮'))).json()).items.filter(item=>item.playback_url);
     assert.ok(filtered.length>1);
