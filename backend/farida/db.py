@@ -64,12 +64,10 @@ def pasted_video_references(links):
         # The playlist textarea sends one item per line, including a separate share caption.
         if line.startswith("【") and line.endswith("】") and index < len(links):
             next_line = links[index].strip()
-            if next_line.lower().startswith(("https://", "http://")):
-                pair = video_reference(line + "\n" + next_line)
-                if pair is not None:
-                    index += 1
-                    yield pair
-                    continue
+            # A complete share can also end in 】 when its URL has a fragment.
+            if next_line.lower().startswith(("https://", "http://")) and not SHARE_TEXT.fullmatch(line):
+                index += 1
+                line += "\n" + next_line
         yield video_reference(line)
 
 

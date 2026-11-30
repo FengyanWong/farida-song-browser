@@ -248,6 +248,8 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     items = result.pop('items')
     assert [item['id'] for item in items] == [bvid + ':200', bvid + ':100']
     assert result == {'invalid': 8, 'duplicates': 2, 'missing': 0, 'unavailable': 0}
+    complete_share = f'【歌曲分享】 {url}?p=2#【现场】'
+    assert db.resolve_playlist_links([complete_share, url]) == db.resolve_playlist_links([url + '?p=2', url])
 
 
 def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, source, video):
@@ -263,6 +265,22 @@ def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, so
     assert [item['id'] for item in split['items']] == [bvid + ':200']
     escaped = db.resolve_playlist_links([caption, url + '?from=copy&amp;p=2', url + '?p=1&amp;p=2'])
     assert escaped == split
+
+
+@pytest.mark.parametrize('caption,shared_url', [
+    ('【歌曲分享】', 'https://b23.tv/example'),
+    ('【另一个链接 https://example.com/song】', '{video_url}?p=2'),
+], ids=['unsupported-short-link', 'ambiguous-caption'])
+def test_invalid_split_share_keeps_the_following_recording(db, source, video, caption, shared_url):
+    db.save_video(source, video, [])
+    bvid = video['bvid']
+    video_url = f'https://www.bilibili.com/video/{bvid}/'
+    shared = shared_url.format(video_url=video_url)
+    following = video_url + '?p=1'
+    combined = db.resolve_playlist_links([caption + '\n' + shared, following])
+    assert combined['invalid'] == 1
+    assert [item['id'] for item in combined['items']] == [bvid + ':100']
+    assert db.resolve_playlist_links([caption, shared, following]) == combined
 
 
 @pytest.mark.parametrize("old_index,columns", [
