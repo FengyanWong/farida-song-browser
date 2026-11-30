@@ -59,7 +59,7 @@ def public_snapshot(database_path):
             "duration": video["duration_seconds"],
             "owner": {"mid": int(video["uploader_uid"]), "name": video["uploader_name"]},
             "pages": [{key: part.get(key) for key in ("cid", "page", "part", "duration")}
-                      for part in original["pages"]],
+                      for part in (original.get("pages") or [])],
             "staff": [{"mid": member["mid"], "name": member.get("name", "")}
                       for member in (original.get("staff") or []) if isinstance(member, dict) and member.get("mid")],
             "stat": {key: statistics.get(key)

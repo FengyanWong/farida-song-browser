@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from farida.backup import export_backup, restore_backup
 from farida.catalog_snapshot import public_snapshot, seed_new_catalog, write_public_catalog
 from farida.db import Database
 from farida.resources import resource_root
@@ -67,6 +68,28 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     restored.reuse_video(restored.source(1), restored.one("SELECT * FROM videos WHERE bvid=?", (video["bvid"],)))
     assert restored.clip(f"{video['bvid']}:200")["raw_part_title"] == ""
     assert restored.overview()["entries"] == 2
+
+
+@pytest.mark.parametrize("legacy_detail", [{}, {"pages": None}])
+def test_public_export_preserves_parts_when_restored_video_has_no_cached_pages(db, source, video, tmp_path, legacy_detail):
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    backup["version"] = 1
+    del backup["tables"]["listening_history"]
+    backup["tables"]["videos"][0]["raw_metadata"] = json.dumps(legacy_detail)
+    restore_backup(db, backup)
+
+    write_public_catalog(db.path, tmp_path)
+    target = tmp_path / "seeded.sqlite3"
+    assert seed_new_catalog(target, tmp_path / "catalog.json")
+    seeded = Database(target)
+    bvid = video["bvid"]
+    cached = seeded.one("SELECT raw_metadata FROM videos WHERE bvid=?", (bvid,))
+    assert json.loads(cached["raw_metadata"])["pages"] == []
+    for part in video["pages"]:
+        clip = seeded.clip(f"{bvid}:{part['cid']}")
+        assert clip["raw_part_title"] == part["part"]
+        assert clip["part_number"] == part["page"]
 
 
 def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db, source, video, tmp_path):
