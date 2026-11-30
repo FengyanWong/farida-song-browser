@@ -81,6 +81,20 @@ def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db
     assert links == {"100": video_url + "?p=1", "200": "", "300": video_url + "?p=2"}
 
 
+@pytest.mark.parametrize("verification,availability", [("verified", "unavailable"), ("pending", "available")])
+def test_public_csv_omits_part_links_when_video_is_unplayable(db, source, video, tmp_path, verification, availability):
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    db.execute("UPDATE videos SET verification_status=?, availability_status=? WHERE bvid=?",
+               (verification, availability, bvid))
+    write_public_catalog(db.path, tmp_path)
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(row["cid"], row["availability"], row["url"]) for row in rows] == [
+        ("100", availability, ""), ("200", availability, "")]
+    assert (tmp_path / "bilibili-links.txt").read_text().splitlines() == [f"https://www.bilibili.com/video/{bvid}/"]
+
+
 def test_seed_never_changes_an_existing_catalog(db, source, video, tmp_path):
     db.save_video(source, video, ["法里达", "翻唱"])
     db.bookmark(f"{video['bvid']}:100", True)
