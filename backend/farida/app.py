@@ -573,11 +573,12 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         try:
             with db.export_rows(format, **filters) as rows:
                 if format == "json":
+                    encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
                     stream.write("[")
                     for index, entry in enumerate(rows):
                         if index:
                             stream.write(",")
-                        stream.write(json.dumps(entry, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+                        stream.write(encoder.encode(entry))
                     stream.write("]")
                     return DownloadResponse(stream, "application/json", "farida-clips.json")
                 stream.write("\ufeff")
