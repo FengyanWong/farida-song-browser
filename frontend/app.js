@@ -1100,8 +1100,13 @@ async function loadListeningHistory() {
   const request=++historyRequest;$('#listening-history-error').textContent='';
   try {
     const result=await api('/api/listening-history');if(request!==historyRequest)return;
+    const list=$('#listening-history-list'), focusedId=document.activeElement?.dataset.historyPlay;
     listeningHistory=result.items;
-    $('#listening-history-list').innerHTML=listeningHistory.map((clip,index)=>`<li><button class="history-play" data-history-play="${index}" ${clip.playback_url?'':'disabled'}><span><b>${e(clip.display_song_title)}</b><small>${e(clip.uploader_name)} · ${dateTime(clip.last_played_at)}</small></span>${clip.playback_url?icon('play'):'<small>当前不可用</small>'}</button></li>`).join('');
+    list.innerHTML=listeningHistory.map(clip=>`<li><button class="history-play" data-history-play="${e(clip.id)}" ${clip.playback_url?'':'disabled'}><span><b>${e(clip.display_song_title)}</b><small>${e(clip.uploader_name)} · ${dateTime(clip.last_played_at)}</small></span>${clip.playback_url?icon('play'):'<small>当前不可用</small>'}</button></li>`).join('');
+    if (focusedId) {
+      const song=list.querySelector(`[data-history-play="${CSS.escape(focusedId)}"]:enabled`);
+      (song || $('#listening-history-refresh')).focus({preventScroll:true});
+    }
     $('#listening-history-empty').hidden=!!listeningHistory.length;
     $('#listening-history-clear').disabled=!listeningHistory.length;
     $('#listening-history-count').textContent=`最近 ${listeningHistory.length} 首 · 仅保存在此电脑`;
@@ -1118,8 +1123,7 @@ historyChannel?.addEventListener('message',event=>{if(event.data==='reset' && hi
 $('#listening-history-refresh').onclick=loadListeningHistory;
 $('#listening-history-list').onclick=event=>{
   const button=event.target.closest('[data-history-play]');if(!button||button.disabled)return;
-  const clip=listeningHistory[Number(button.dataset.historyPlay)];
-  $('#listening-history-dialog').close();playlistPlayer.start(listeningHistory,'最近播放',clip.id);
+  historyDialog.close();playlistPlayer.start(listeningHistory,'最近播放',button.dataset.historyPlay);
 };
 $('#listening-history-clear').onclick=async()=>{
   if(!confirm('清空最近播放记录？歌曲、歌单和收藏会保留。'))return;

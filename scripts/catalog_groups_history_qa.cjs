@@ -665,6 +665,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     let history=await api('/api/listening-history');assert.deepEqual(history.items.map(item=>item.id),[...historyIds].reverse());
     assert.equal(await page.locator('.history-play:disabled').count(),1);
     assert.match(await page.locator('.history-play:disabled').textContent(),/当前不可用/);
+    const focusedClip=history.items[0].id;
+    await page.locator('.history-play').first().focus();
+    await api(historyPath,'POST',{clip_id:historyIds[0]});
+    await page.evaluate(()=>document.dispatchEvent(new Event('farida-history-change')));
+    await page.locator('#listening-history-list li:last-child .history-play:disabled').waitFor();
+    history=await api(historyPath);
+    assert.deepEqual(history.items.map(item=>item.id),[historyIds[0],focusedClip,historyIds[1]]);
+    assert.equal(await page.locator('.history-play').nth(1).evaluate(button=>button===document.activeElement),true);
+    pass('Refreshing reordered listening history keeps keyboard focus on the same recording');
     await page.screenshot({path:path.join(output,'history-desktop.png'),fullPage:false});
     await page.locator('#listening-history-dialog .close-dialog').first().click();
     assert.equal(recoveryChecks,0);
