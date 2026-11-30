@@ -21,7 +21,8 @@ def parse_songlist(payload):
         raise ValueError('歌单格式有变化，已保留本机资料。')
     rows, seen = [], set()
     for song in songs:
-        if not isinstance(song, dict) or type(song.get('id')) is not int or song['id'] <= 0 or song['id'] in seen:
+        if (not isinstance(song, dict) or type(song.get('id')) is not int
+                or not 0 < song['id'] < 2**63 or song['id'] in seen):
             raise ValueError('歌单曲目编号异常，已保留本机资料。')
         seen.add(song['id'])
         name = song.get('name')

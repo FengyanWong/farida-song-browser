@@ -220,7 +220,7 @@ async def test_all_sources_update_public_index_before_bilibili_pauses(db, settin
     assert db.overview()['submissions'] == 0
 
 
-@pytest.mark.parametrize('index_error', [False, True])
+@pytest.mark.parametrize('index_error', [None, 'http', 'oversized_id'])
 async def test_index_fetched_once_and_video_requests_follow_selected_order(db, settings, video, index_error):
     curated = next(source for source in db.sources() if source['source_type'] == 'songlist')
     db.save_songlist(curated, parse_songlist(payload(video, name='原歌单')))
@@ -228,9 +228,11 @@ async def test_index_fetched_once_and_video_requests_follow_selected_order(db, s
     def handler(request):
         if str(request.url) == ENDPOINT:
             calls.append('index')
-            if index_error:
+            if index_error == 'http':
                 return httpx.Response(503)
-            return httpx.Response(200, json=payload(video))
+            index = payload(video)
+            index['data']['songs'][1]['id'] = 2**63 if index_error == 'oversized_id' else 2**63 - 1
+            return httpx.Response(200, json=index)
         path = request.url.path
         if path == '/x/web-interface/nav':
             data = {'wbi_img': {'img_url':'https://test.invalid/'+'a'*32+'.png', 'sub_url':'https://test.invalid/'+'b'*32+'.png'}}
@@ -264,7 +266,7 @@ async def test_index_fetched_once_and_video_requests_follow_selected_order(db, s
         assert job['state'] == 'completed' and db.source(curated['id'])['submissions'] == 1
     assert calls == expected_calls + ['profile:394803911','uploads:394803911']
     if index_error:
-        index_error = False
+        index_error = None
         calls.clear()
         worker.resume(job_id)
         await worker.task
