@@ -606,7 +606,7 @@ class Database:
             if part is not None:
                 clauses.append("p.part_number=?")
                 args.append(part)
-        elif q:
+        elif q and not q.isspace():
             folded = normalize_performer(q)
             folded = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             clauses.append("search_text(a.display_song_title || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
