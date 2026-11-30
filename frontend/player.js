@@ -9,6 +9,17 @@ function normalizeSearchText(value) {
     .replace(/fareeda|farida|法里達/g,'法里达');
 }
 
+function showsSearchResults(list, rows, indexKey) {
+  let row = list.firstElementChild;
+  if (!rows.length) return row?.classList.contains('playlist-search-empty');
+  if (list.childElementCount !== rows.length) return false;
+  for (const {index} of rows) {
+    if (row.firstElementChild?.dataset[indexKey] !== String(index)) return false;
+    row = row.nextElementSibling;
+  }
+  return true;
+}
+
 export class PlaylistPlayer {
   constructor(api, parameters, selectedClips, canPlay) {
     this.canPlay=canPlay;
@@ -116,8 +127,8 @@ export class PlaylistPlayer {
         items.splice(to,0,items.splice(from,1)[0]);this.renderEditing();
       }
     });
-    this.bindSearch('player-queue-search','player-queue-clear',()=>this.renderQueue());
-    this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing());
+    this.bindSearch('player-queue-search','player-queue-clear',()=>this.renderQueue(true));
+    this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing(true));
     this.video.addEventListener('ended',()=>{
       if(!this.video.ended||!this.segments.length)return;
       if(this.segment+1<this.segments.length){this.segment++;this.resumePoint={segment:this.segment,position:0};this.loadSegment(this.generation);}
@@ -219,12 +230,13 @@ export class PlaylistPlayer {
     this.setQueueTabStop(null);
     $('#player-queue').replaceChildren();
   }
-  renderQueue() {
+  renderQueue(searchOnly=false) {
     if (this.compact) return;
     const input=$('#player-queue-search'),query=input.value,rows=this.matchingItems(this.queue,query);
     input.dataset.appliedQuery=query;
     $('#player-queue-count').textContent=query.trim()?`${rows.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
+    if (searchOnly && showsSearchResults(list, rows, 'queueIndex')) return;
     list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
     this.setQueueTabStop(list.querySelector('[aria-current]') || list.querySelector('button'));
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
@@ -774,7 +786,7 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) button.disabled=!edit.items.length;
     }
   }
-  renderEditing() {
+  renderEditing(searchOnly=false) {
     this.playlistDrag?.cancel();
     $('#playlist-copy-links').disabled = !!this.editing.copying || !this.editing.items.length;
     $('#playlist-copy-status').textContent = '';
@@ -783,7 +795,9 @@ export class PlaylistPlayer {
     const input=$('#playlist-search'),query=input.value,items=this.editing.items,rows=this.matchingItems(items,query);
     input.dataset.appliedQuery=query;
     $('#playlist-item-count').textContent=query.trim()?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
-    $('#playlist-items').innerHTML=rows.length?rows.map(({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
+    const list = $('#playlist-items');
+    if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
+    list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
   }
   editItem(event) {
     const button=event.target.closest('button[data-move], button[data-remove]');

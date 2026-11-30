@@ -72,9 +72,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         input.dispatchEvent(new CompositionEvent('compositionend',{data:'法里达',bubbles:true}));
         const committed=list.firstElementChild;
         input.dispatchEvent(new InputEvent('input',{bubbles:true}));
-        return [unchanged,enter.defaultPrevented,list.children.length,list.firstElementChild===committed];
+        const afterCommit=list.firstElementChild===committed;
+        input.value='Farida';
+        input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        return [unchanged,enter.defaultPrevented,list.children.length,afterCommit,list.firstElementChild===committed];
       },listSelector);
-      assert.deepEqual(actual,[true,false,2,true]);
+      assert.deepEqual(actual,[true,false,2,true,true]);
     }
     await checkComposition('#player-queue-search','#player-queue');
     for(const query of ['Ｆａｒｅｅｄａ','Farida','法里達']){
