@@ -89,12 +89,16 @@ document.addEventListener('farida-auth-change',event=>{
   if(state.view==='sources')renderSources();
 });
 const searchLimitMessage = '搜索内容最多 2,048 个字符。请缩短分享文字或删除链接中的跟踪参数，并保留分 P 参数。';
+const searchInput = $('#search');
+// The input method can show a draft while the catalog still uses its last committed text.
+let catalogQuery = searchInput.value, composingSearch = false, searchTimer;
 function parameters() {
-  const query = $('#search').value;
+  const query = catalogQuery;
   // Browser lengths count UTF-16 code units; the API limits Unicode characters.
   if (query.length > 2048 && (query.length > 4096 || [...query].length > 2048)) return null;
   const result=new URLSearchParams({status:state.filter==='bookmarked'?'all':state.filter,sort:$('#sort').value,page:state.page,page_size:state.pageSize});
-  const inputs={q:'#search',source_id:'#source-filter',uploader:'#uploader-filter'};
+  if (query) result.set('q',query);
+  const inputs={source_id:'#source-filter',uploader:'#uploader-filter'};
   for(const [key,selector] of Object.entries(inputs)) if($(selector).value) result.set(key,$(selector).value);
   for(const key of ['after','before']){
     const value=$('#'+key).value;
@@ -382,7 +386,7 @@ function renderClips() {
   }).join(''):result.items.map(clipRow).join('');
   const empty=$('#empty-state');empty.hidden=result.total>0;
   if(!result.total) {
-    const o=state.overview || {}, filtered=$('#search').value||$('#source-filter').value||$('#after').value||$('#before').value||$('#uploader-filter').value;
+    const o=state.overview || {}, filtered=catalogQuery||$('#source-filter').value||$('#after').value||$('#before').value||$('#uploader-filter').value;
     const heading=filtered?'没有找到匹配的片段':state.filter==='bookmarked'?'把喜欢的片段留在这里':state.filter==='needs_review'?'目前没有待确认的片段':o.entries?'暂时没有符合此状态的片段':'等待歌声汇聚';
     const description=filtered?'试试其他关键词，或调整筛选条件。':state.filter==='bookmarked'?'点击片段旁的星标，就能加入收藏。':state.filter==='needs_review'?'新发现的模糊内容会在这里等待你确认。':o.entries?'在筛选菜单中选择「全部候选」或「待确认」完善收录。':'启动并验证登录后，会自动检查所有已启用来源。<br>采集到的片段会逐条出现在这里。';
     $('h2',empty).textContent=heading;$('p',empty).innerHTML=description;
@@ -783,24 +787,23 @@ try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}
 $('#group-songs').checked=state.grouped;
 $('#group-songs').onchange=()=>{state.grouped=$('#group-songs').checked;try{localStorage.setItem('farida-grouped',String(state.grouped));}catch{}filtersChanged();};
 $('#filter-button').onclick=()=>{const panel=$('#extra-filters');panel.hidden=!panel.hidden;$('#filter-button').setAttribute('aria-expanded',String(!panel.hidden));};
-$('#reset-filters').onclick=()=>{['#search','#source-filter','#uploader-filter','#after','#before'].forEach(s=>$(s).value='');$('#sort').value='newest';$('#clip-filter').value=state.filter='included';saveRoute();renderJob();filtersChanged();};
+$('#reset-filters').onclick=()=>{catalogQuery=searchInput.value='';['#source-filter','#uploader-filter','#after','#before'].forEach(s=>$(s).value='');$('#sort').value='newest';$('#clip-filter').value=state.filter='included';saveRoute();renderJob();filtersChanged();};
 $('#clip-filter').onchange=()=>{state.filter=$('#clip-filter').value;saveRoute();renderJob();filtersChanged();};
-const searchInput = $('#search');
-let searchTimer, composingSearch = false;
 function scheduleSearch() {
+  if (searchInput.value===catalogQuery) return;
+  catalogQuery=searchInput.value;
+  guardCatalogResults(catalogScope(parameters()));
   clearTimeout(searchTimer);
   searchTimer = setTimeout(filtersChanged, 250);
 }
 searchInput.addEventListener('compositionstart', () => {
   composingSearch = true;
-  clearTimeout(searchTimer);
 });
 searchInput.addEventListener('compositionend', () => {
   composingSearch = false;
   scheduleSearch();
 });
 searchInput.addEventListener('input', event => {
-  guardCatalogResults(catalogScope(parameters()));
   if (!composingSearch && !event.isComposing) scheduleSearch();
 });
 ['#source-filter','#uploader-filter','#after','#before','#sort'].forEach(s=>$(s).onchange=filtersChanged);
@@ -910,10 +913,8 @@ async function poll() {
     const [overview]=await Promise.allSettled([loadOverview(),accountLogin.refresh()]);
     if (overview.status==='rejected') throw overview.reason;
     if (document.hidden || state.stopping) return;
-    if (!composingSearch) {
-      if ((previousOverview !== state.overview || refreshOnReturn) && state.view === 'catalog') await loadClips();
-      refreshOnReturn = false;
-    }
+    if ((previousOverview !== state.overview || refreshOnReturn) && state.view === 'catalog') await loadClips();
+    refreshOnReturn = false;
   } catch {
     if (state.stopping) return;
     $('#connection-label').textContent='本地服务未连接';$('.status-dot').style.background='var(--danger)';
