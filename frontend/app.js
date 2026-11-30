@@ -464,11 +464,11 @@ function collectionStatus(source) {
   const additions=counted?`新增 ${status.added_clips} 个片段 · 其中 ${status.added_included||0} 个已收录${status.skipped?` · 跳过 ${status.skipped} 个不可访问视频`:''}`:status.last_attempt_at?'旧任务未记录新增数':'';
   return `<div class="source-dates collection-result"><span class="badge ${status.state==='completed'?'ok':['failed','paused','interrupted'].includes(status.state)?'warn':''}">${e(names[status.state]||'未完成')}</span><br><span>上次成功更新：${dateTime(status.last_success_at)}</span>${status.last_attempt_at?`<br><span>最近尝试：${dateTime(status.last_attempt_at)}</span>`:''}${detail?`<br>${e(detail)}`:''}${additions?`<br><span title="仅计算这次任务新增到本机的片段；重复视频与恢复重放不会重复计数。">${e(additions)}</span>`:''}${scope?`<br><small>${e(scope)}</small>`:''}</div>`;
 }
-function skippedVideos(job) {
+function skippedVideos(job,key,openKeys) {
   const items=[...new Map(Object.values(job?.checkpoints || {}).flatMap(cp=>cp.unavailable || []).map(item=>[item.bvid,item])).values()];
   if(!items.length)return '';
   const reasons={'62012':'仅 UP 主自己可见','-404':'视频不存在或已移除','62002':'视频当前不可见','62004':'视频审核中'};
-  return `<details class="unavailable-videos"><summary>已跳过 ${items.length} 个不可访问视频</summary><ul>${items.map(item=>`<li><code>${e(item.bvid)}</code> · ${e(reasons[String(item.upstream_code)] || '暂时无法访问')}</li>`).join('')}</ul><p>已保留来源记录，不影响其他视频的采集。</p></details>`;
+  return `<details class="unavailable-videos"${openKeys.has(key)?' open':''}><summary data-skipped-key="${e(key)}">已跳过 ${items.length} 个不可访问视频</summary><ul>${items.map(item=>`<li><code>${e(item.bvid)}</code> · ${e(reasons[String(item.upstream_code)] || '暂时无法访问')}</li>`).join('')}</ul><p>已保留来源记录，不影响其他视频的采集。</p></details>`;
 }
 const pendingSourceToggles=new Set();
 async function toggleSource(button) {
@@ -507,16 +507,21 @@ function focusedSourceControl() {
 function renderSources() {
   if(!state.overview)return;
   const active=state.overview.jobs.some(j=>['running','queued'].includes(j.state))||!accountLogin.canCollect();
-  const list=$('#source-list'), focus=focusedSourceControl();
+  const list=$('#source-list'), history=$('#job-history'), focus=focusedSourceControl();
+  const openKeys=new Set($$('#sources-view details[open] > summary[data-skipped-key]').map(summary=>summary.dataset.skippedKey));
+  const historyFocus=document.activeElement?.closest('#job-history summary[data-skipped-key]')?.dataset.skippedKey;
   list.innerHTML=state.overview.sources.map(source=>{
     const verified=source.verification_status==='verified',search=source.source_type==='search',curated=source.source_type==='songlist';
-    const skipped=skippedVideos({checkpoints:{[source.id]:{unavailable:source.collection_status?.unavailable||[]}}});
+    const skipped=skippedVideos({checkpoints:{[source.id]:{unavailable:source.collection_status?.unavailable||[]}}},
+      `source:${source.id}:${source.collection_status?.job_id}`,openKeys);
     const subtitle=curated?'CLANNADOR 整理':search?'法里达 + 直播切片':`UID ${e(source.uid)}`;
     const dates=curated?`${source.listed_songs || 0} 首歌 · ${source.linked_songs || 0} 个 BV 链接<br>歌单读取：${dateTime(source.collection_status?.index_fetched_at || source.list_fetched_at)}<br>每次更新重读歌单，补齐新增视频。<br><a href="https://fareeda.songlist.cc/" target="_blank" rel="noopener noreferrer">查看原歌单 ↗</a><button type="button" class="text-button missing-links-open" data-missing-links="${e(source.id)}" aria-haspopup="dialog" aria-controls="missing-links-dialog">查看待补全链接</button>`:search?`上次标签发现：${dateTime(source.last_discovery_at)}<br>仅保留实际标签同时匹配的歌唱内容；其他候选待确认。`:`完整扫描：${source.last_complete_scan_at?dateTime(source.last_complete_scan_at):'尚未完成'}<br>最近更新：${dateTime(source.last_refresh_at)}`;
     return `<article data-source-id="${source.id}" class="source-card ${source.enabled?'':'disabled'}"><div class="source-card-top"><span class="source-avatar">${search?icon('search'):e(source.display_name[0])}</span><div><h3>${e(source.display_name)}</h3><small>${subtitle}${source.resolved_name && source.resolved_name!==source.display_name?` · 当前名称 ${e(source.resolved_name)}`:''}</small></div>${!search&&!curated?`<button class="icon-button" data-edit-source="${source.id}" title="编辑来源" aria-label="编辑 ${e(source.display_name)}" ${active?'disabled':''}>${icon('settings')}</button>`:''}</div><div class="source-meta"><span class="badge">${sourceTypes[source.source_type]}</span><span class="badge ${verified?'ok':'warn'}">${curated?(verified?'歌单已读取':'等待读取'):search?'有限搜索发现':verified?'身份已核对':'身份待核对'}</span>${!source.enabled?'<span class="badge muted">已停用</span>':''}</div><div class="source-stats"><span>${source.submissions} 个原视频</span><span>${source.entries} 个片段</span></div><div class="source-dates">${dates}</div>${collectionStatus(source)}${skipped}${source.collection_status?.error?`<div class="source-error">${e(errorText(source.collection_status.error))}</div>`:''}<div class="source-actions">${source.collection_status?.can_resume?`<button class="button small" data-resume="${e(source.collection_status.job_id)}" ${active||!source.enabled?'disabled':''}>继续任务</button>`:''}<button class="button small" data-scan-source="${source.id}" ${active||!source.enabled?'disabled':''}>${curated?'更新歌单':search?'发现片段':'采集更新'}</button>${!search&&!curated?`<button class="button small" data-full-source="${source.id}" ${active||!source.enabled?'disabled':''}>完整扫描</button>`:''}<button class="text-button" data-toggle-source="${source.id}" ${active?'disabled':''} ${pendingSourceToggles.has(source.id)?'aria-disabled="true"':''}>${source.enabled?'停用':'启用'}</button></div></article>`;
   }).join('');
   if (focus && document.activeElement===document.body) list.querySelector(focus)?.focus({preventScroll:true});
-  $('#job-history').innerHTML=state.overview.jobs.length?state.overview.jobs.map(job=>`<div class="history-item"><span class="badge ${job.state==='completed'?'ok':job.state==='running'?'':'warn'}">${labels[job.state] || e(job.state)}</span><span>${job.mode==='full'?'完整采集':'最近更新'} · ${job.processed} 个视频 · ${jobAdditions(job)}</span><span class="history-time">${dateTime(job.started_at)}</span>${['failed','paused','interrupted','cancelled'].includes(job.state)?`<button class="button small" data-resume="${e(job.id)}" ${active?'disabled':''}>继续任务</button>`:''}${job.errors.length?`<div class="history-error">${e(errorText(job.errors[0]))}</div>`:''}${skippedVideos(job)}</div>`).join(''):'<div class="history-empty">还没有采集记录</div>';
+  history.innerHTML=state.overview.jobs.length?state.overview.jobs.map(job=>`<div class="history-item"><span class="badge ${job.state==='completed'?'ok':job.state==='running'?'':'warn'}">${labels[job.state] || e(job.state)}</span><span>${job.mode==='full'?'完整采集':'最近更新'} · ${job.processed} 个视频 · ${jobAdditions(job)}</span><span class="history-time">${dateTime(job.started_at)}</span>${['failed','paused','interrupted','cancelled'].includes(job.state)?`<button class="button small" data-resume="${e(job.id)}" ${active?'disabled':''}>继续任务</button>`:''}${job.errors.length?`<div class="history-error">${e(errorText(job.errors[0]))}</div>`:''}${skippedVideos(job,`job:${job.id}`,openKeys)}</div>`).join(''):'<div class="history-empty">还没有采集记录</div>';
+  if (historyFocus && document.activeElement===document.body)
+    history.querySelector(`[data-skipped-key="${CSS.escape(historyFocus)}"]`)?.focus({preventScroll:true});
 }
 let missingLinksView;
 const missingLinksDialog=$('#missing-links-dialog');

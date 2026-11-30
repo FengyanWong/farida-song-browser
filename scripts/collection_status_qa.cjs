@@ -115,10 +115,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(legacyText,/旧任务未记录新增数/);assert.doesNotMatch(legacyText,/新增 0 个片段/);
     assert.match(await text(search),/标签搜索仅检查限定页数，不代表全部视频/);
     pass('Unstarted sources are distinct from legacy unknown counts, and tag discovery explains its bounded coverage');
+    const sourceSkipped=card(paused).locator('.unavailable-videos');
+    const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
+    const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
+    await sourceSkipped.locator('summary').click();await oldJobSkipped.locator('summary').click();
     const previousOverview=structuredClone(overview), pendingPoll=await holdPoll();
     await card(paused).locator('[data-resume]').click();await until(()=>resumeRequests.length===1);
     await until(async()=>(await page.locator('#job-banner').textContent()).includes('第 3 页'));
     await deliver(pendingPoll,{json:previousOverview});
+    assert.equal(await sourceSkipped.evaluate(el=>el.open),true);
+    assert.equal(await oldJobSkipped.evaluate(el=>el.open),true);
+    assert.equal(await currentJobSkipped.evaluate(el=>el.open),false);
+    await oldJobSkipped.locator('summary').click();
     assert.match(await page.locator('#job-banner').textContent(),/第 3 页/,'An older poll must not undo the newly resumed job');
     assert.match(await page.locator('#job-banner').textContent(),new RegExp(paused.display_name));
     assert.match(await page.locator('#job-banner').textContent(),/已检查 35 个视频/);
@@ -136,6 +144,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await card(paused).locator('[data-resume]').count(),0);
     assert.equal(await card(paused).locator('[data-scan-source]').isEnabled(),true);
     assert.match(await text(paused),/更新完成/);
+    assert.equal(await oldJobSkipped.evaluate(el=>el.open),false);
+    assert.equal(await oldJobSkipped.locator('summary').evaluate(el=>el===document.activeElement),true);
+    pass('Skipped-video lists retain their individual open or closed state and keyboard focus across collection updates');
     pass('Retry routes to the selected task; resumed active progress and terminal completion refresh the banner and source actions');
     const delayedFailure=await holdPoll();
     const toggle=card(legacy).locator('[data-toggle-source]');
