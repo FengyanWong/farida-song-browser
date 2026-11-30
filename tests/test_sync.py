@@ -414,11 +414,17 @@ def test_restart_marks_jobs_interrupted(db,settings):
 
 async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,video,source):
     db.save_video(source,video,["法里达","翻唱"])
-    stamp=db.clip(video["bvid"]+":100")["stats_fetched_at"]
+    db.execute("UPDATE videos SET stats_fetched_at=? WHERE bvid=?", ("2020-01-02T00:00:00+00:00", video["bvid"]))
+    clip_id = video["bvid"] + ":100"
+    before = db.clip(clip_id)
     adapter=FakeAdapter(video);worker=Collector(db,settings,lambda _:adapter)
-    worker.start([1],"incremental");await worker.task
+    job = worker.start([1], "incremental")
+    await worker.task
+    assert db.job(job["id"])["state"] == "completed"
     assert not adapter.video_calls
-    assert db.clip(video["bvid"]+":100")["stats_fetched_at"]==stamp
+    after = db.clip(clip_id)
+    for field in ("tags", "fetched_at", "stats_fetched_at", "provenance"):
+        assert after[field] == before[field]
 
 
 @pytest.mark.parametrize("optional_text", [{}, {"desc": None}])

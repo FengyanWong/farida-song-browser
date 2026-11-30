@@ -266,7 +266,10 @@ class Collector:
                 self.check_cancel(job)
                 if bvid in seen:
                     continue
-                existing = self.db.one("SELECT * FROM videos WHERE bvid=?", (bvid,))
+                existing = self.db.one(
+                    "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance "
+                    "FROM videos WHERE bvid=?", (bvid,),
+                )
                 try:
                     fresh = existing and existing["availability_status"] == "available" and (datetime.now(timezone.utc) - datetime.fromisoformat(existing["fetched_at"])).total_seconds() < self.settings.stale_hours * 3600
                     if kind == 'songlist' and existing and existing['availability_status'] == 'available':
