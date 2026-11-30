@@ -757,9 +757,11 @@ class Database:
         row["sources"] = [dict(source) for source in con.execute(
             "SELECT s.id,s.display_name,s.source_type,s.canonical_url FROM sources s "
             "JOIN memberships m ON m.source_id=s.id WHERE m.video_bvid=?", (row["video_bvid"],))]
-        row["songlist_credits"] = [dict(credit) for credit in con.execute(
-            "SELECT cs.song_title,cs.original_artist,cs.language,cs.style,cs.fetched_at,s.canonical_url "
-            "FROM curated_songs cs JOIN sources s ON s.id=cs.source_id WHERE cs.bvid=?", (row["video_bvid"],))]
+        row["songlist_credits"] = []
+        if row["has_curated_credit"]:
+            row["songlist_credits"] = [dict(credit) for credit in con.execute(
+                "SELECT cs.song_title,cs.original_artist,cs.language,cs.style,cs.fetched_at,s.canonical_url "
+                "FROM curated_songs cs JOIN sources s ON s.id=cs.source_id WHERE cs.bvid=?", (row["video_bvid"],))]
         return self.clip_row(row)
 
     def clip(self, clip_id):
