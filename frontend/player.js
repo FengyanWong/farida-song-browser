@@ -125,6 +125,7 @@ export class PlaylistPlayer {
     });
     this.video.addEventListener('playing',()=>{
       if(!this.segments.length||this.loading||this.handlingFailure===this.generation)return;
+      if(this.unavailable.delete(this.index))this.modeButtons();
       if (this.logicalPlay) this.logicalPlay.playedAt ??= Date.now();
       this.status('正在播放');$('#player-resume').hidden=true;$('#player-toggle').textContent='暂停';this.recordHistory();
     });
@@ -240,7 +241,7 @@ export class PlaylistPlayer {
   retry(automatic=false) {
     if(!this.canPlay()||!this.queue[this.index])return;
     const position=this.position();
-    if(!automatic){this.recoveryAttempts=0;this.unavailable.delete(this.index);}
+    if(!automatic)this.recoveryAttempts=0;
     return this.play(this.index,position,true);
   }
   async handleFailure(error,generation) {

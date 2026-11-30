@@ -97,7 +97,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     lookup=id=>id===all[0].id?{category:'unavailable'}:null;const skipRequests=requests.length,skipHistory=history.length;
     await start();await ready();await pause();
     assert.deepEqual(requests.slice(skipRequests),[all[0].id,all[1].id]);assert.equal(history.length,skipHistory+1);assert.equal(history.at(-1),all[1].id);
-    pass('Explicit unavailable clips are skipped when enabled, including with single-song repeat');await repeat('列表循环');await stop();
+    pass('Explicit unavailable clips are skipped when enabled, including with single-song repeat');
+
+    lookup=()=>null;
+    const recoveredRequests=requests.length;
+    await page.locator('[data-queue-index="0"]').click();await ready();
+    await until(()=>requests.length>=recoveredRequests+2);
+    assert.deepEqual(requests.slice(recoveredRequests),[all[0].id,all[0].id]);
+    pass('Single-song repeat replays a previously unavailable song after it plays successfully');
+    await repeat('列表循环');await stop();
 
     lookup=id=>id===all[1].id?{category:'unavailable'}:null;
     for(const shuffled of [false,true]){
