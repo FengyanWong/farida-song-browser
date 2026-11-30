@@ -4,7 +4,7 @@ import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -71,6 +71,15 @@ def pasted_video_references(links):
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+MICROSECOND = timedelta(microseconds=1)
+
+
+def history_microseconds(value):
+    # Restored timestamps can carry different UTC offsets. Keep their full precision.
+    return (datetime.fromisoformat(value) - UTC_EPOCH) // MICROSECOND
 
 
 def encode(value):
@@ -281,6 +290,7 @@ class Database:
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
         con.create_function("search_text", 1, normalize_performer, deterministic=True)
+        con.create_function("history_microseconds", 1, history_microseconds, deterministic=True)
         try:
             with con:
                 yield con
@@ -705,9 +715,9 @@ class Database:
                 "page": page, "page_size": page_size}
 
     def listening_history(self):
-        return self.all("SELECT h.last_played_at," + QUEUE_COLUMNS + CLIP_FROM +
-                        " JOIN listening_history h ON h.clip_id=p.id "
-                        "ORDER BY h.last_played_at DESC,p.id LIMIT 100")
+        return self.all("SELECT h.last_played_at," + QUEUE_COLUMNS +
+                        " FROM listening_history h CROSS JOIN parts p ON p.id=h.clip_id" + CLIP_JOINS +
+                        " ORDER BY history_microseconds(h.last_played_at) DESC,p.id LIMIT 100")
 
     def record_listening(self, clip_id, played_at_ms=None):
         played_at = datetime.now(timezone.utc)
@@ -727,7 +737,7 @@ class Database:
                         'ON CONFLICT(clip_id) DO UPDATE SET last_played_at=excluded.last_played_at',
                         (clip_id, played_at.isoformat(timespec='microseconds')))
             con.execute('DELETE FROM listening_history WHERE clip_id NOT IN '
-                        '(SELECT clip_id FROM listening_history ORDER BY last_played_at DESC,clip_id LIMIT 100)')
+                        '(SELECT clip_id FROM listening_history ORDER BY history_microseconds(last_played_at) DESC,clip_id LIMIT 100)')
         return {'saved': True}
 
     def _read_clip(self, con, clip_id):

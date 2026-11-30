@@ -74,6 +74,24 @@ def test_backup_history_roundtrip_and_recovery(db, source, video):
     assert recovery['tables']['listening_history'][0]['last_played_at'] == changed_time
 
 
+def test_restored_history_uses_absolute_times_for_display_and_retention(db, source, video):
+    video['pages'] = [{**video['pages'][0], 'cid': i, 'page': i} for i in range(1, 102)]
+    db.save_video(source, video, [])
+    ids = [f"{video['bvid']}:{page['cid']}" for page in video['pages']]
+    snapshot = export_backup(db)
+    # The two oldest plays are a microsecond apart despite their different local clock times.
+    times = ['2024-03-01T14:00:00.123401+03:00', '2024-03-01T06:00:00.123402-05:00']
+    snapshot['tables']['listening_history'] = [
+        {'clip_id': clip_id, 'last_played_at': stamp}
+        for clip_id, stamp in zip(ids, times + ['2024-03-01T12:00:00+00:00'] * 98)
+    ]
+    restore_backup(db, snapshot)
+    oldest = db.listening_history()[-2:]
+    assert [(row['id'], row['last_played_at']) for row in oldest] == [(ids[1], times[1]), (ids[0], times[0])]
+    db.record_listening(ids[-1])
+    assert {row['id'] for row in db.listening_history()} == set(ids[1:])
+
+
 def test_legacy_backup_clears_current_history_and_preserves_recovery(db, source, video):
     db.save_video(source, video, [])
     clip = video['bvid'] + ':100'
