@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from copy import deepcopy
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -124,6 +125,32 @@ def test_group_and_history_api_validation(settings, video):
         assert state['skip_unavailable'] is False
         assert client.put('/api/player-state', json={'skip_unavailable': True}).status_code == 200
         assert client.get('/api/player-state').json()['skip_unavailable'] is True
+
+
+def test_history_orders_delayed_events_by_playback_time(settings, video):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        db.save_video(db.source(1), video, [])
+        first = video['bvid'] + ':100'
+        second = video['bvid'] + ':200'
+        client.headers['X-Farida-Token'] = client.get('/api/session').json()['token']
+        history = '/api/listening-history'
+
+        def record(clip, millis):
+            return client.post(history, json={'clip_id': clip, 'played_at_ms': millis}).json()['saved']
+
+        assert record(second, 1700000000600)
+        assert record(first, 1700000000300)
+        assert not record(second, 1700000000000)  # An earlier play of the same song arrives last.
+        items = client.get(history).json()['items']
+        assert [(item['id'], item['last_played_at']) for item in items] == [
+            (second, '2023-11-14T22:13:20.600000+00:00'),
+            (first, '2023-11-14T22:13:20.300000+00:00'),
+        ]
+        assert record(first, 2**53 - 1)
+        latest = client.get(history).json()['items'][0]
+        assert latest['id'] == first
+        assert datetime.fromisoformat(latest['last_played_at']) <= datetime.now(timezone.utc)
 
 
 def test_history_deduplicates_caps_survives_restart_and_keeps_unavailable(db, source, video):

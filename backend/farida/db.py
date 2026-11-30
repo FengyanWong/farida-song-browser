@@ -709,17 +709,23 @@ class Database:
                         " JOIN listening_history h ON h.clip_id=p.id "
                         "ORDER BY h.last_played_at DESC,p.id LIMIT 100")
 
-    def record_listening(self, clip_id):
-        timestamp = datetime.now(timezone.utc).isoformat(timespec='microseconds')
+    def record_listening(self, clip_id, played_at_ms=None):
+        played_at = datetime.now(timezone.utc)
+        if played_at_ms is not None and played_at_ms / 1000 < played_at.timestamp():
+            played_at = datetime.fromtimestamp(played_at_ms / 1000, timezone.utc)
         with self.connect() as con:
             con.execute('BEGIN IMMEDIATE')
-            row = con.execute("SELECT " + PLAYBACK_URL + CLIP_FROM + " WHERE p.id=?", (clip_id,)).fetchone()
+            row = con.execute("SELECT h.last_played_at," + PLAYBACK_URL + CLIP_FROM +
+                              " LEFT JOIN listening_history h ON h.clip_id=p.id WHERE p.id=?", (clip_id,)).fetchone()
             if row is None:
                 raise KeyError(clip_id)
             if not row['playback_url']:
                 raise ValueError('此片段当前不可播放。')
+            if row['last_played_at'] and played_at < datetime.fromisoformat(row['last_played_at']):
+                return {'saved': False}
             con.execute('INSERT INTO listening_history(clip_id,last_played_at) VALUES(?,?) '
-                        'ON CONFLICT(clip_id) DO UPDATE SET last_played_at=excluded.last_played_at', (clip_id,timestamp))
+                        'ON CONFLICT(clip_id) DO UPDATE SET last_played_at=excluded.last_played_at',
+                        (clip_id, played_at.isoformat(timespec='microseconds')))
             con.execute('DELETE FROM listening_history WHERE clip_id NOT IN '
                         '(SELECT clip_id FROM listening_history ORDER BY last_played_at DESC,clip_id LIMIT 100)')
         return {'saved': True}

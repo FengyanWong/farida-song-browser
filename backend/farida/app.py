@@ -398,7 +398,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
                     return {'saved': False}
             elif body.played_at_ms is not None and body.played_at_ms <= history_cleared_ms:
                 return {'saved': False}
-            return db.record_listening(body.clip_id)
+            return db.record_listening(body.clip_id, body.played_at_ms)
 
     @app.delete('/api/listening-history')
     def clear_listening_history():
