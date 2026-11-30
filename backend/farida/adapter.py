@@ -88,27 +88,36 @@ def parse_source(value: str) -> dict:
         raise ValueError("仅接受 HTTPS 哔哩哔哩个人空间、合集、列表或收藏夹链接")
     parts = parsed.path.strip("/").split("/")
     query = parse_qs(parsed.query)
+
+    def source_parameter(name, default=""):
+        values = query.get(name, [default])
+        if len(set(values)) > 1:
+            raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
+        return values[0]
+
     uid = numeric_id(parts[0]) if parsed.hostname == "space.bilibili.com" and parts else None
     kind, collection = "uploader", None
     if uid:
         if len(parts) >= 3 and parts[1] == "lists":
-            types = query.get("type", ["series" if "sid" in query else "season"])
-            kind, collection = types[0], numeric_id(parts[2])
+            kind = source_parameter("type", "series" if "sid" in query else "season")
+            collection = numeric_id(parts[2])
             if kind not in {"season", "series"}:
                 raise ValueError("不支持此列表类型")
-            if "fid" in query or len(set(types)) > 1 or any(sid != collection for sid in query.get("sid", ())):
+            if "fid" in query or any(sid != collection for sid in query.get("sid", ())):
                 raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
         elif query.get("fid"):
-            kind, collection = "favorites", numeric_id(query["fid"][0])
+            if "sid" in query:
+                raise ValueError("链接中同时包含收藏夹和列表 ID，请重新复制链接")
+            kind, collection = "favorites", numeric_id(source_parameter("fid"))
         elif query.get("sid"):
             kind = "season" if "collectiondetail" in parsed.path else "series"
-            collection = numeric_id(query["sid"][0])
+            collection = numeric_id(source_parameter("sid"))
         elif len(parts) > 1 and parts[1] not in {"video", "upload", ""}:
             raise ValueError("请使用带有合集或收藏夹 ID 的完整链接")
     elif len(parts) == 3 and parts[:2] == ["medialist", "play"]:
         uid = numeric_id(parts[2])
-        kind = {"space_series": "series", "space_collection": "season"}.get(query.get("business", [""])[0])
-        collection = numeric_id(query.get("business_id", [""])[0])
+        kind = {"space_series": "series", "space_collection": "season"}.get(source_parameter("business"))
+        collection = numeric_id(source_parameter("business_id"))
         if not kind:
             raise ValueError("不支持此播放列表类型")
     else:

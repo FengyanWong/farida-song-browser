@@ -73,7 +73,15 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         consistent = client.patch(path, json={"url": url + "&sid=678&spm_id_from=333"})
         assert consistent.status_code == 200 and consistent.json() == old
         alias = "https://www.bilibili.com/medialist/play/394803911?business=space_collection&business_id=678"
-        result = client.patch(path, json={"url": alias, "singing_collection": False})
+        space = "https://space.bilibili.com/394803911"
+        for ambiguous in (space + "/favlist?fid=700&fid=701",
+                          space + "/channel/seriesdetail?sid=700&sid=701",
+                          space + "/channel/seriesdetail?sid=700&fid=701",
+                          alias + "&business=space_series", alias + "&business_id=701"):
+            assert client.post("/api/sources", json={"url": ambiguous}).status_code == 400
+            assert client.patch(path, json={"url": ambiguous}).status_code == 400
+            assert db.source(old["id"]) == old
+        result = client.patch(path, json={"url": alias + "&business_id=678&spm_id_from=333", "singing_collection": False})
         assert result.status_code == 200 and result.json() == {**old, "singing_collection": 0}
 
         # A conflicting new identity must roll back both the new settings and the removed memberships.
