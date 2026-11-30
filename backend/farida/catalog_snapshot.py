@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 from datetime import datetime
+from operator import itemgetter
 from pathlib import Path
 
 from .db import Database, encode, now
@@ -161,10 +162,11 @@ def seed_new_catalog(database_path, snapshot_path):
             con.execute("DELETE FROM sources")
             for table, columns in PUBLIC_COLUMNS.items():
                 rows = snapshot["tables"][table]
-                if any(set(row) != set(columns) for row in rows):
+                expected_fields = set(columns)
+                if any(not isinstance(row, dict) or row.keys() != expected_fields for row in rows):
                     raise ValueError(f"Unexpected bundled {table} fields")
                 con.executemany(f"INSERT INTO {table}({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
-                                [tuple(row[key] for key in columns) for row in rows])
+                                map(itemgetter(*columns), rows))
             if con.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Bundled catalog has broken references")
         with db.connect() as con:

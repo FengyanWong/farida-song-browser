@@ -87,14 +87,18 @@ def test_seed_never_changes_an_existing_catalog(db, source, video, tmp_path):
     assert db.overview()["entries"] == 2
 
 
-def test_failed_seed_does_not_leave_a_partial_catalog(db, source, video, tmp_path):
+@pytest.mark.parametrize("field,error,message", [
+    ("video_bvid", sqlite3.IntegrityError, "FOREIGN KEY"),
+    ("unexpected_field", ValueError, "Unexpected bundled parts fields"),
+])
+def test_failed_seed_does_not_leave_a_partial_catalog(db, source, video, tmp_path, field, error, message):
     db.save_video(source, video, ["法里达", "翻唱"])
     snapshot = public_snapshot(db.path)
-    snapshot["tables"]["parts"][0]["video_bvid"] = "BVbadreference"
+    snapshot["tables"]["parts"][0][field] = "BVbadreference"
     source_path = tmp_path / "bad.json"
     source_path.write_text(json.dumps(snapshot), encoding="utf-8")
     target = tmp_path / "fresh" / "catalog.sqlite3"
-    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+    with pytest.raises(error, match=message):
         seed_new_catalog(target, source_path)
     assert not target.exists()
     assert not list(target.parent.glob("seed-*"))
