@@ -1011,6 +1011,8 @@ class Database:
             return clip
 
     def annotate(self, ids, patch, *, expected_statuses=None):
+        if "display_song_title" in patch and not patch["display_song_title"].strip():
+            raise ValueError("歌名不能只包含空白字符。")
         conflicts = []
         with self.connect() as con:
             # Reset and edit must read the same manual fields they are about to update.

@@ -132,6 +132,26 @@ def test_csv_formula_safety_and_raw_data_preserved(settings,video):
         assert client.get('/api/clips/'+identity).json()['display_song_title']=='=1+1'
 
 
+def test_whitespace_only_rename_preserves_saved_song_and_notes(settings, video):
+    app, _ = client_app(settings)
+    with TestClient(app) as client:
+        authorize(client)
+        db = app.state.db
+        db.save_video(db.source(1), video, [])
+        url = f"/api/clips/{video['bvid']}:100"
+        before = client.get(url).json()
+        draft = {"display_song_title": "　 ", "notes": "待保存的备注"}
+        rejected = client.patch(url + "/annotation", json=draft)
+        assert rejected.status_code == 400
+        assert client.get(url).json() == before
+
+        draft["display_song_title"] = "　新 歌名 "
+        saved = client.patch(url + "/annotation", json=draft)
+        assert saved.status_code == 200
+        assert saved.json()["display_song_title"] == draft["display_song_title"]
+        assert saved.json()["notes"] == draft["notes"]
+
+
 def test_guarded_bulk_skips_changed_and_missing_clips_without_losing_other_updates(settings, video):
     app, _ = client_app(settings)
     with TestClient(app) as client:
