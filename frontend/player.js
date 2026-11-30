@@ -99,7 +99,10 @@ export class PlaylistPlayer {
     };
     queueList.onclick=event=>{
       const button=event.target.closest('[data-queue-index]');
-      if(button)this.play(Number(button.dataset.queueIndex));
+      if(!button||!this.canPlay())return;
+      const target=Number(button.dataset.queueIndex);
+      if(this.shuffle&&this.index>=0&&target!==this.index)this.history.push(this.index);
+      this.play(target);
     };
     $('#playlist-items').onclick=event=>this.editItem(event);
     this.playlistDrag=bindPlaylistDrag($('#playlist-items'),{

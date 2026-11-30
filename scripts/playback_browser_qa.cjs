@@ -200,6 +200,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-repeat').click();await page.locator('#player-repeat').click();
     pass('List repeat wraps from the last song to the first after a real ended event');
     await page.locator('#player-shuffle').click();
+    const beforePick=requests.at(-1);
+    await startClick('[data-queue-index="1"]');
+    assert.equal(requests.at(-1),all[1].id);
+    await startClick('[data-queue-index="1"]');
+    assert.equal(await page.locator('#player-prev').isEnabled(),true);
+    await startClick('#player-prev');
+    assert.equal(requests.at(-1),beforePick);
+    assert.equal(await page.locator('#player-prev').isDisabled(),true);
+    pass('In shuffle mode Previous returns from a manual queue pick, even after replaying that pick');
     const shuffled=[requests.at(-1)];
     for(let i=0;i<3;i++){
       await startClick('#player-next');
