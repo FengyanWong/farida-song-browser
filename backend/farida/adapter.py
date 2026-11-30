@@ -87,7 +87,7 @@ def parse_source(value: str) -> dict:
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port or parsed.hostname not in {"space.bilibili.com", "www.bilibili.com"}:
         raise ValueError("仅接受 HTTPS 哔哩哔哩个人空间、合集、列表或收藏夹链接")
     parts = parsed.path.strip("/").split("/")
-    query = parse_qs(parsed.query)
+    query = parse_qs(parsed.query, keep_blank_values=True)
 
     def source_parameter(name, default=""):
         values = query.get(name, [default])

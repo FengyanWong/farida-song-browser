@@ -70,11 +70,13 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         for extra in ("&sid=679", "&sid=678&sid=679", "&fid=678", "&type=series"):
             assert client.patch(path, json={"url": url + extra}).status_code == 400
             assert db.source(old["id"]) == old
-        consistent = client.patch(path, json={"url": url + "&sid=678&spm_id_from=333"})
+        consistent = client.patch(path, json={"url": url + "&sid=678&spm_id_from=333&from="})
         assert consistent.status_code == 200 and consistent.json() == old
         alias = "https://www.bilibili.com/medialist/play/394803911?business=space_collection&business_id=678"
         space = "https://space.bilibili.com/394803911"
-        for ambiguous in (space + "/favlist?fid=700&fid=701",
+        for ambiguous in ("https://space.bilibili.com/123?sid=", "https://space.bilibili.com/123?fid=",
+                          space + "/lists/678?type=", space + "/favlist?fid=700&fid=",
+                          space + "/favlist?fid=700&fid=701",
                           space + "/channel/seriesdetail?sid=700&sid=701",
                           space + "/channel/seriesdetail?sid=700&fid=701",
                           alias + "&business=space_series", alias + "&business_id=701"):
