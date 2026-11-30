@@ -261,6 +261,8 @@ def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, so
     assert split == db.resolve_playlist_links([caption + '\n' + invalid, following])
     assert split['invalid'] == 1
     assert [item['id'] for item in split['items']] == [bvid + ':200']
+    escaped = db.resolve_playlist_links([caption, url + '?from=copy&amp;p=2', url + '?p=1&amp;p=2'])
+    assert escaped == split
 
 
 def test_existing_catalog_indexes_pasted_links_by_video_and_part(db):

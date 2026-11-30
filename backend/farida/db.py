@@ -22,6 +22,7 @@ VIDEO_LINK = re.compile(
 
 SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
+HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
 
 
 def video_reference(query):
@@ -39,6 +40,9 @@ def video_reference(query):
         title, query = wrapped.groups()
         if not title.strip() or LINK_IN_TITLE.search(title) or query.count("://") != 1:
             return None
+    # A link copied from HTML can spell its parameter separator as &amp; or &#38;.
+    if "&" in query:
+        query = HTML_AMPERSAND.sub("&", query)
     match = VIDEO_LINK.fullmatch(query)
     if not match:
         return None
