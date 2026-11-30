@@ -1,9 +1,9 @@
 import re
 import unicodedata
 
-VERSION = "rules-4"
+VERSION = "rules-5"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
-QUOTED_SONG = re.compile(r"《([^》]{1,120})》")
+QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 
 
 def normalize(value: str) -> str:

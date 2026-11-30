@@ -69,6 +69,20 @@ def test_reset_uses_same_exact_part_and_ambiguous_credit_rules_as_collection(db,
         assert db.clip(video["bvid"] + ":200")["display_song_title"] == "保留另一分 P"
 
 
+@pytest.mark.parametrize("title,expected,status", [
+    ("法里达直播《　》", "法里达直播《　》", "needs_review"),
+    ("法里达《 》《 田间 》", "田间", "included"),
+])
+def test_blank_song_quotes_are_skipped_on_collect_and_title_reset(db, source, video, title, expected, status):
+    video.update(title=title, desc="", pages=[{**video["pages"][0], "part": ""}])
+    db.save_video(source, video, [])
+    clip_id = video["bvid"] + ":100"
+    clip = db.clip(clip_id)
+    assert (clip["display_song_title"], clip["inclusion_status"]) == (expected, status)
+    db.annotate([clip_id], {"display_song_title": "手动歌名"})
+    assert db.reset_song_title(clip_id)["display_song_title"] == expected
+
+
 def test_removed_cid_uses_its_own_last_caption_and_preserves_override_when_missing(db, source, video):
     video["pages"][1]["part"] = "  已归档曲名  "
     db.save_video(source, video, [])
