@@ -843,8 +843,8 @@ class Database:
                 "missing": len(targets) - len(found), "unavailable": len(found) - len(items)}
 
     def playlists(self):
-        return self.all('SELECT l.*,COUNT(i.clip_id) AS count FROM playlists l LEFT JOIN playlist_items i '
-                        'ON i.playlist_id=l.id GROUP BY l.id ORDER BY l.updated_at DESC,l.id DESC')
+        return self.all('SELECT l.*,(SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id) AS count '
+                        'FROM playlists l ORDER BY l.updated_at DESC,l.id DESC')
 
     @staticmethod
     def _read_playlist(con, playlist_id):
