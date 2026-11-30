@@ -261,6 +261,39 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal((await(await fetch(base+'/api/playlists/'+savedId)).json()).name,'第二版');
     assert.equal(await unloadGuarded(),false);
     pass('Edits made while saving remain open for a second save; both submissions retain the same playlist ID');
+
+    await page.locator('#playlist-new').click();
+    await nameInput.fill('刷新失败前已保存');
+    await page.locator('#toast').waitFor({state:'hidden'});
+    const listMethods=[];
+    const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
+    page.on('request',trackList);
+    const listRead=url=>url.pathname==='/api/playlists' && !url.search;
+    let releaseRead;
+    const heldRead=new Promise(resolve=>{releaseRead=resolve;});
+    await page.route(listRead,async route=>{
+      await heldRead;await route.fulfill({status:503,json:{detail:'歌单列表暂时不可用'}});
+    },{times:1});
+    const refreshing=page.waitForRequest(req=>req.method()==='GET' && listRead(new URL(req.url())));
+    try {
+      await page.locator('#playlist-save-button').click();await refreshing;
+      await nameInput.fill('刷新期间的新草稿');
+    } finally {releaseRead();}
+    await until(async()=>await page.locator('#playlist-save-button').isEnabled());
+    assert.equal(await editor.isVisible(),true);
+    assert.equal(await nameInput.inputValue(),'刷新期间的新草稿');
+    const feedback=await page.locator('#playlist-error:visible,#toast:visible').allTextContents();
+    assert.match(feedback.join(' '),/已保存|保存成功/);
+    const stored=(await(await fetch(base+'/api/playlists')).json()).items;
+    assert.equal(stored.filter(row=>row.name==='刷新失败前已保存').length,1);
+    assert.equal(stored.some(row=>row.name==='刷新期间的新草稿'),false);
+    await Promise.all([respond('confirm',true),close.first().click()]);
+    await page.locator('#playlist-select option').filter({hasText:'刷新失败前已保存'}).waitFor({state:'attached'});
+    assert.equal(await page.locator('#playlist-select').inputValue(),String(stored.find(row=>row.name==='刷新失败前已保存').id));
+    page.off('request',trackList);
+    assert.deepEqual(listMethods.filter(method=>method!=='GET'),['POST']);
+    assert.ok(listMethods.filter(method=>method==='GET').length>=2);
+    pass('A saved playlist survives a failed list refresh, keeps later edits open and reappears without another write');
     const second=await context.newPage();
     second.on('pageerror',error=>errors.push(error.message));
     try {

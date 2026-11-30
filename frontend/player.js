@@ -81,7 +81,7 @@ export class PlaylistPlayer {
         $('#playlist-items').replaceChildren();
         $('#playlist-copy-text').value='';
         $('#playlist-import-text').value='';
-        if (this.refreshListsOnClose) this.loadPlaylists().catch(error=>toast(error.message));
+        if (this.refreshListsOnClose) this.loadPlaylists(this.refreshListsOnClose.selectId).catch(error=>toast(error.message));
       }
     });
     $('#player-save').onclick=()=>{
@@ -616,11 +616,11 @@ export class PlaylistPlayer {
     } else remembered.hidden=true;
   }
   async loadPlaylists(id, editor) {
-    this.refreshListsOnClose=false;
+    this.refreshListsOnClose=null;
     const select=$('#playlist-select'), initial=select.value, request=++this.playlistListRequest;
     const result=await this.api('/api/playlists');
     if (request!==this.playlistListRequest) return;
-    const previous=id!=null && (!editor || this.currentEditor(editor)) && initial===select.value ? id : select.value;
+    const previous=id!=null && (editor ? this.currentEditor(editor) : !$('#playlist-dialog').open) && initial===select.value ? id : select.value;
     select.innerHTML='<option value="">我的歌单</option>'+result.items.map(list=>`<option value="${list.id}">${e(list.name)} (${list.count})</option>`).join('');
     if([...$('#playlist-select').options].some(option=>option.value===String(previous)))$('#playlist-select').value=String(previous);
     this.updatePlaylistButtons();
@@ -656,7 +656,7 @@ export class PlaylistPlayer {
     }
   }
   async refreshAfterPlaylistChange(edit) {
-    if (this.editing!==edit && $('#playlist-dialog').open) this.refreshListsOnClose=true;
+    if (this.editing!==edit && $('#playlist-dialog').open) this.refreshListsOnClose={};
     else await this.loadPlaylists();
   }
   currentEditor(edit) {return edit===this.editing && $('#playlist-dialog').open;}
@@ -863,7 +863,7 @@ export class PlaylistPlayer {
     } catch(error) {
       if (!this.currentEditor(edit)) return;
       if (error.status===404) {
-        edit.deleted=true;this.refreshListsOnClose=true;
+        edit.deleted=true;this.refreshListsOnClose={};
         $('#playlist-error').textContent='原歌单已被删除。本页修改已保留，可另存为新歌单。';
       } else this.showEditorError(edit,error);
     } finally {
@@ -890,7 +890,19 @@ export class PlaylistPlayer {
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
       edit.id=result.id;edit.revision=result.revision;edit.savedName=name;edit.savedIds=ids;edit.conflict=false;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
-      await this.loadPlaylists(result.id,edit);
+      try {
+        await this.loadPlaylists(result.id,edit);
+      } catch {
+        if (!this.currentEditor(edit)) {
+          await this.refreshAfterPlaylistChange(edit);
+          return;
+        }
+        this.refreshListsOnClose={selectId:result.id};
+        if (this.hasPlaylistChanges()) {
+          $('#playlist-error').textContent='歌单已保存，之后的修改尚未保存。歌单列表暂时无法刷新，关闭编辑器后会重试。';
+          return;
+        }
+      }
       if (!this.currentEditor(edit)) return;
       if (!this.hasPlaylistChanges()) $('#playlist-dialog').close();
       toast(this.hasPlaylistChanges()?'已保存。之后的修改请再次保存。':asCopy?'已另存为新歌单。':'歌单已保存在此电脑。');
