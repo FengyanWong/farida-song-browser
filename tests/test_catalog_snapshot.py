@@ -49,9 +49,13 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     assert counts["unique_bilibili_videos"] == 2
     assert counts["linked_videos_without_metadata"] == 1
     with (output / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
-        missing_rows = [row for row in csv.DictReader(stream) if row["status"] == "not_loaded"]
+        rows = list(csv.DictReader(stream))
+    missing_rows = [row for row in rows if row["status"] == "not_loaded"]
     assert [(row["bvid"], row["song_title"]) for row in missing_rows] == [(missing["bvid"], "别名 / 未取得视频")]
-    assert "?p=2" in (output / "bilibili-clips.csv").read_text(encoding="utf-8-sig")
+    second_part = next(row for row in rows if row["cid"] == "200")
+    clip = db.clip(f"{video['bvid']}:200")
+    assert second_part["song_title"] == clip["display_song_title"] == f"{video['title']} · P2"
+    assert second_part["url"] == clip["playback_url"]
     assert "BV0000000000" in (output / "bilibili-links.txt").read_text()
     target = tmp_path / "new-computer" / "catalog.sqlite3"
     assert seed_new_catalog(target, output / "catalog.json")

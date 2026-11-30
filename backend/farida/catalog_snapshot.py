@@ -125,7 +125,8 @@ def write_public_catalog(database_path, output_dir):
             playable = (part["active"] == 1 and video["verification_status"] == "verified"
                         and video["availability_status"] == "available")
             write({
-                "song_title": annotation["display_song_title"], "original_title": video["raw_title"],
+                "song_title": annotation["display_song_title"] or f"{video['raw_title']} · P{part['part_number']}",
+                "original_title": video["raw_title"],
                 "uploader": video["uploader_name"], "uploaded_at": video["published_at"],
                 "bvid": bvid, "cid": part["cid"], "part": part["part_number"],
                 "url": f"https://www.bilibili.com/video/{bvid}/?p={part['part_number']}" if playable else "",
