@@ -788,6 +788,12 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
           await view.locator('#before').fill(day);
           await filtered;
         }
+        const [localDay,midnight]=boundaries[0];
+        await view.clock.setFixedTime(new Date(midnight));
+        await view.locator('#account-toggle').click();
+        const downloading=view.waitForEvent('download');
+        await view.locator('#backup-download').click();
+        assert.equal((await downloading).suggestedFilename(),`farida-backup-${localDay}.json`);
       }finally{await local.close();}
     }
     await checkLocalDays('Asia/Shanghai',[
@@ -797,7 +803,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       ['2026-03-29','2026-03-29T00:00:00.000Z','2026-03-29T22:59:59.000Z'],
       ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-25T23:59:59.000Z']
     ]);
-    pass('Upload dates follow the displayed local calendar in Shanghai and on both the 23-hour and 25-hour London days');
+    pass('Upload date filters and backup filenames follow the local calendar in Shanghai and London');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe,blockedExternalRequests:blocked.length},null,2));
   }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}

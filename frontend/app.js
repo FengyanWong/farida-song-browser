@@ -985,7 +985,10 @@ $('#backup-download').onclick=async()=>{
     await playlistPlayer.remember();
     const file=await api('/api/backup',{asBlob:true});
     const url=URL.createObjectURL(file);
-    const link=document.createElement('a');link.href=url;link.download='farida-backup-'+new Date().toISOString().slice(0,10)+'.json';link.click();
+    const today=new Date();
+    const month=String(today.getMonth()+1).padStart(2,'0'), day=String(today.getDate()).padStart(2,'0');
+    const link=document.createElement('a');link.href=url;
+    link.download=`farida-backup-${today.getFullYear()}-${month}-${day}.json`;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast(file.size>backupImportLimit?'已导出完整备份。此文件超过应用可恢复的 64 MiB 上限。':'备份已下载，不含登录凭据。');
   }catch(error){toast(error.message);}
