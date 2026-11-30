@@ -170,10 +170,9 @@ CLIP_FROM = " FROM parts p" + CLIP_JOINS
 
 SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.source_id=s.id) AS submissions,
             (SELECT COUNT(*) FROM memberships m JOIN parts p ON p.video_bvid=m.video_bvid WHERE m.source_id=s.id AND p.active=1) AS entries,
-            (SELECT COUNT(*) FROM curated_songs cs WHERE cs.source_id=s.id) AS listed_songs,
-            (SELECT COUNT(DISTINCT bvid) FROM curated_songs cs WHERE cs.source_id=s.id) AS linked_songs,
-            (SELECT MAX(fetched_at) FROM curated_songs cs WHERE cs.source_id=s.id) AS list_fetched_at
-            FROM sources s"""
+            COUNT(cs.id) AS listed_songs, COUNT(DISTINCT cs.bvid) AS linked_songs,
+            MAX(cs.fetched_at) AS list_fetched_at
+            FROM sources s LEFT JOIN curated_songs cs ON cs.source_id=s.id"""
 
 OVERVIEW_JOB_LIMIT = 10
 
@@ -323,7 +322,7 @@ class Database:
 
     def sources(self, include_status=False, *, recent_jobs=None):
         with self.connect() as con:
-            rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " ORDER BY s.id")]
+            rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")]
         if include_status:
             if recent_jobs is None:
                 recent_jobs = self.jobs(OVERVIEW_JOB_LIMIT)
@@ -392,8 +391,9 @@ class Database:
         return row
 
     def _read_source(self, con, source_id, *, include_counts=True):
-        select = SOURCE_SELECT if include_counts else "SELECT s.* FROM sources s"
-        row = con.execute(select + " WHERE s.id=?", (source_id,)).fetchone()
+        query = (SOURCE_SELECT + " WHERE s.id=? GROUP BY s.id" if include_counts
+                 else "SELECT * FROM sources WHERE id=?")
+        row = con.execute(query, (source_id,)).fetchone()
         return self._source_row(row) if row is not None else None
 
     def source(self, source_id, *, include_counts=True):
