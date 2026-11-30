@@ -253,11 +253,13 @@ async function loadClips() {
         if (state.selected.has(clip.id)) selectClip(clip, index, true);
       });
     }
+    const focusBeforeRender=document.activeElement;
     renderClips();
     guardCatalogResults(scope);
     if (focus) restoreCatalogFocus(focus);
     if (catalogLoadError && $('#notice').textContent===catalogLoadError) notice('');
     catalogLoadError=null;
+    return focusBeforeRender;
   } catch(error) {
     if (request!==state.request || scope!==catalogScope(parameters())) return;
     // Relative navigation starts from the page that is still on screen after a failed request.
@@ -825,8 +827,10 @@ async function goToPage(page) {
   if(!Number.isInteger(page) || page===state.page || page<1 || page>Number($('#page-target').max))return;
   const control=document.activeElement;
   state.page=page;
-  await loadClips();
-  if(state.view==='catalog' && state.page===page && state.clips?.page===page && document.activeElement===control) {
+  const focusBeforeRender=await loadClips();
+  // Rendering the first or last page can disable the focused button and move focus to the body.
+  const stillPaging=document.activeElement===control || (control?.disabled && document.activeElement===document.body);
+  if(state.view==='catalog' && state.page===page && state.clips?.page===page && focusBeforeRender===control && stillPaging) {
     const first=$('#clip-rows input[type=checkbox]');
     if(first) {
       first.focus({preventScroll:true});
