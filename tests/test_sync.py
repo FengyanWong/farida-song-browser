@@ -427,6 +427,24 @@ def test_restart_marks_jobs_interrupted(db,settings):
     assert fresh.job("restart")["state"]=="interrupted"
 
 
+async def test_cancel_before_advancing_page_with_previously_seen_videos(db, settings, video):
+    first, second = video["bvid"], "BV0000000002"
+    adapter = FakeAdapter(video, {1: Page([first], True, 2), 2: Page([second, first], False, 2)})
+    worker = Collector(db, settings, lambda _: adapter)
+    # Request cancellation when the new video commits, just before the overlapping entry.
+    db.execute("""CREATE TRIGGER cancel_after_second AFTER UPDATE OF processed ON sync_jobs
+        WHEN OLD.processed=1 AND NEW.processed=2 BEGIN
+        UPDATE sync_jobs SET cancel_requested=1 WHERE id=NEW.id; END""")
+    job_id = worker.start([1], "full")["id"]
+    await worker.task
+    saved = db.job(job_id)
+    assert saved["state"] == "cancelled" and saved["checkpoints"]["1"]["page"] == 2
+    worker.resume(job_id)
+    await worker.task
+    assert db.job(job_id)["state"] == "completed"
+    assert adapter.video_calls == [first, second]
+
+
 async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,video,source):
     db.save_video(source,video,["法里达","翻唱"])
     db.execute("UPDATE videos SET stats_fetched_at=? WHERE bvid=?", ("2020-01-02T00:00:00+00:00", video["bvid"]))

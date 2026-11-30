@@ -263,9 +263,9 @@ class Collector:
             enumerated.update(resource_ids)
             self.db.save_job(job)
             for bvid in page.bvids:
-                self.check_cancel(job)
                 if bvid in seen:
                     continue
+                self.check_cancel(job)
                 existing = self.db.one(
                     "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance "
                     "FROM videos WHERE bvid=?", (bvid,),
@@ -317,6 +317,8 @@ class Collector:
                     self.db.save_job(job)
                 seen.add(bvid)
                 await asyncio.sleep(0)
+            # A resumed page may end with videos we skipped.
+            self.check_cancel(job)
             cp["page"] = page_number + 1
             self.db.save_job(job)
             if not page.has_more:
