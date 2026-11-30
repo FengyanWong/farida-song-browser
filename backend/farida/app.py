@@ -586,8 +586,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
                 writer.writerow(("display_song_title", "raw_title", "uploader_name", "published_at", "video_bvid",
                                  "cid", "part_number", "playback_url", "inclusion_status", "songlist_attribution",
                                  "songlist_url"))
-                for row in rows:
-                    writer.writerow(csv_cell(value) for value in row)
+                writer.writerows(map(csv_cell, row) for row in rows)
             return DownloadResponse(stream, "text/csv; charset=utf-8", "farida-clips.csv")
         except BaseException:
             stream.close()
