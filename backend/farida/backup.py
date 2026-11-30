@@ -5,6 +5,7 @@ import re
 import stat
 import tempfile
 from datetime import datetime
+from operator import itemgetter
 from pathlib import Path
 from .db import Database, PLAYER_STATE_SQL, now
 from .player_state import PlayerState
@@ -162,7 +163,7 @@ def _replace_tables(con, data):
         placeholders = ",".join("?" for _ in columns)
         con.executemany(
             f"INSERT INTO {table}({','.join(columns)}) VALUES({placeholders})",
-            (tuple(row[column] for column in columns) for row in rows),
+            map(itemgetter(*columns), rows),
         )
     if con.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("备份包含无效的歌曲或歌单引用。")
