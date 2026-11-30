@@ -57,7 +57,7 @@ def retry_after(header, received):
             delay = (deadline - received).total_seconds()
         except (ValueError, TypeError, OverflowError):
             return None, None
-    return max(0, delay), deadline.isoformat(timespec="seconds")
+    return max(0, delay), deadline.isoformat()
 
 
 @dataclass

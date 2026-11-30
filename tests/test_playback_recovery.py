@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -89,6 +90,36 @@ async def test_media_status_distinguishes_missing_lease_from_account_change(sett
     with pytest.raises(HTTPException) as caught:
         await playback.stream('test')
     assert caught.value.headers['X-Farida-Error'] == 'authentication'
+
+
+@pytest.mark.parametrize('first_request', ['lookup', 'media'])
+@pytest.mark.parametrize('header,delay', [('120', 120), ('5', 60)])
+async def test_playback_respects_retry_after_across_lookup_and_stream(settings, monkeypatch, first_request, header, delay):
+    requests = []
+    def limited(request):
+        requests.append(request.url.host)
+        return httpx.Response(429, headers={'Retry-After': header})
+
+    now = 1000
+    monkeypatch.setattr('farida.playback.time', SimpleNamespace(monotonic=lambda: now))
+    playback = player(settings, monkeypatch, httpx.MockTransport(limited))
+    playback.leases['test'] = {'url': MEDIA, 'identity': b'local-test', 'expires': now+7200, 'generation': 0}
+    with pytest.raises(HTTPException) as first:
+        if first_request == 'lookup':
+            await playback.prepare(CLIP)
+        else:
+            await playback.stream('test')
+    assert first.value.status_code == 429 and len(requests) == 1
+    now += delay - 1
+    with pytest.raises(HTTPException) as lookup:
+        await playback.prepare(CLIP)
+    with pytest.raises(HTTPException) as stream:
+        await playback.stream('test')
+    assert lookup.value.status_code == stream.value.status_code == 429 and len(requests) == 1
+    now += 1
+    with pytest.raises(HTTPException):
+        await playback.stream('test')
+    assert len(requests) == 2
 
 
 def test_expired_media_refreshes_but_signed_out_media_pauses(settings, monkeypatch):

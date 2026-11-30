@@ -5,6 +5,7 @@ import re
 import secrets
 import time
 from collections import OrderedDict
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import httpx
@@ -12,7 +13,7 @@ from fastapi import HTTPException
 from fastapi.responses import Response, StreamingResponse
 from starlette.background import BackgroundTask
 
-from .adapter import BilibiliAdapter, UpstreamError
+from .adapter import BilibiliAdapter, UpstreamError, retry_after
 from .auth import USER_AGENT
 from .session import SessionStore
 
@@ -53,6 +54,11 @@ class Playback:
         self.generation += 1
         self.leases.clear()
 
+    def _restrict_requests(self, retry_at):
+        delay = (datetime.fromisoformat(retry_at) - datetime.now(timezone.utc)).total_seconds() if retry_at else 0
+        deadline = time.monotonic() + max(60, delay)
+        self.blocked_until = max(self.blocked_until, deadline)
+
     async def prepare(self, clip):
         if not clip['playback_url']:
             raise playback_error(409, '此视频或分 P 当前不可用，可以选择下一首或打开原视频。', 'unavailable')
@@ -71,7 +77,7 @@ class Playback:
                 })
             except UpstreamError as error:
                 if error.category in {'restricted', 'retry_later'}:
-                    self.blocked_until = time.monotonic() + 60
+                    self._restrict_requests(error.retry_at)
                     raise playback_error(429, '哔哩哔哩暂时限制了播放请求，已暂停队列，请稍后重试。', 'restricted') from None
                 if error.category == 'authentication':
                     raise playback_error(401, '哔哩哔哩登录已失效，请重新登录后播放。', 'authentication') from None
@@ -146,7 +152,8 @@ class Playback:
             category = 'restricted' if upstream.status_code == 429 else 'network'
             message = '哔哩哔哩暂时限制了播放请求，已暂停队列，请稍后重试。' if category == 'restricted' else '视频连接暂时失效，请重试或打开原视频。'
             if category == 'restricted':
-                self.blocked_until = time.monotonic() + 60
+                _, retry_at = retry_after(upstream.headers.get('Retry-After'), datetime.now(timezone.utc))
+                self._restrict_requests(retry_at)
             lease['failure'] = {'category': category, 'message': message}
             raise playback_error(429 if category == 'restricted' else 502, message, category)
         response_headers = {'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes'}

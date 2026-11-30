@@ -92,6 +92,7 @@ def test_retry_after_handles_seconds_dates_missing_and_unrepresentable_deadlines
     received = datetime(2026, 9, 6, 10, 0, tzinfo=timezone.utc)
     expected = (90, '2026-09-06T10:01:30+00:00')
     assert retry_after('90', received) == expected
+    assert retry_after('90', received.replace(microsecond=500000)) == (90, '2026-09-06T10:01:30.500000+00:00')
     assert retry_after('Sun, 06 Sep 2026 10:01:30 GMT', received) == expected
     assert retry_after('Sun, 06 Sep 2026 09:00:00 GMT', received)[0] == 0
     for invalid in (None, '', '-2', 'broken', 'nan'):
