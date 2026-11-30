@@ -110,6 +110,26 @@ async def test_coauthor_scan_resumes_and_reuses_verified_details(db, settings, v
     assert len(adapter.video_calls) == calls
 
 
+async def test_full_scan_reuses_only_videos_seen_by_another_source(db, settings, source, video):
+    video["staff"] = [{"mid": 210887872, "name": "CLANNADOR"}]
+    shared = video["bvid"]
+    second_only = "BV0000000001"
+    db.save_video(source, {**video, "bvid": second_only}, [])
+    db.execute("UPDATE videos SET fetched_at='2099-01-01T00:00:00+00:00' WHERE bvid=?", (second_only,))
+
+    class Adapter(FakeAdapter):
+        async def list_entries(self, source, page):
+            bvids = [shared] if source["id"] == 1 else [shared, second_only]
+            return Page(bvids, False, len(bvids))
+
+    adapter = Adapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    job_id = worker.start([1, 2], "full")["id"]
+    await worker.task
+    assert db.job(job_id)["state"] == "completed"
+    assert adapter.video_calls == [shared, second_only]
+
+
 async def test_cached_unrelated_video_reports_membership_mismatch(db, settings, source, video):
     db.save_video(source, video, ['法里达'])
     worker = Collector(db, settings, lambda _: FakeAdapter(video))

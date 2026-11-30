@@ -231,6 +231,7 @@ class Collector:
         # Bounded updates can resume with one overlapping page. Mutable full lists restart at the head.
         page_number = max(1, cp["page"] - 1)
         seen = set(cp["seen"])
+        other_sources_seen = None
         enumerated = set()
         kind = source["source_type"]
         check_total = kind == "songlist" or (job["mode"] == "full" and kind in {"uploader", "season", "series"})
@@ -272,7 +273,17 @@ class Collector:
                         # A refreshed public index can reuse verified BV/CID metadata;
                         # only its new links need Bilibili calls during an update.
                         fresh = True
-                    use_cached = (job["mode"] == "incremental" and fresh) or (existing and existing["availability_status"] == "available" and existing["fetched_at"] >= job["started_at"] and any(bvid in checkpoint.get("seen", []) for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])))
+                    use_cached = job["mode"] == "incremental" and fresh
+                    if (not use_cached and existing and existing["availability_status"] == "available"
+                            and existing["fetched_at"] >= job["started_at"]):
+                        if other_sources_seen is None:
+                            # Other checkpoints stay fixed while this source is being scanned.
+                            other_sources_seen = {
+                                seen_id
+                                for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])
+                                for seen_id in checkpoint.get("seen", ())
+                            }
+                        use_cached = bvid in other_sources_seen
                     data = json.loads(existing["raw_metadata"]) if use_cached else None
                     # Older imports can have a recent timestamp but no saved part list.
                     if not isinstance(data, dict) or not data.get("pages"):
