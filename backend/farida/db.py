@@ -987,13 +987,13 @@ class Database:
                     continue
                 if not previous:
                     raise KeyError(clip_id)
-                fields = set(json.loads(previous["manual_fields"]))
                 values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
-                fields.update(values)
-                if "inclusion_status" in values:
-                    values["classification_reason"] = "用户手动确认"
-                values["manual_fields"] = encode(sorted(fields))
-                con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
+                if values:
+                    fields = set(json.loads(previous["manual_fields"])).union(values)
+                    if "inclusion_status" in values:
+                        values["classification_reason"] = "用户手动确认"
+                    values["manual_fields"] = encode(sorted(fields))
+                    con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
                 if "notes" in patch:
                     con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
         return conflicts
