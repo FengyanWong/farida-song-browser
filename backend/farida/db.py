@@ -202,7 +202,9 @@ DETAIL_COLUMNS = """p.*,v.description,v.tags,v.availability_status,v.verificatio
  v.stats_fetched_at,v.stats_scope,v.fetched_at,v.provenance,
  a.classification_reason,a.classification_version,a.manual_fields,COALESCE(u.notes,'') AS notes,""" + CATALOG_COLUMNS
 CLIP_SELECT = "SELECT " + DETAIL_COLUMNS + CLIP_FROM
-GROUP_KEY = "COALESCE(NULLIF(fold(a.song_group),''), NULLIF(fold(a.display_song_title),''), p.id)"
+GROUP_KEY = """COALESCE(
+    CASE WHEN a.song_group != '' THEN NULLIF(fold(a.song_group),'') END,
+    NULLIF(fold(a.display_song_title),''), p.id)"""
 
 
 def upload_boundary(value, *, end):
