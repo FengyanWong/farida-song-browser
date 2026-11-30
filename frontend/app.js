@@ -666,6 +666,11 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
         detailDialog.close();toast(message);
       }
     }
+    if ('notes' in patch && Object.keys(patch).length===1) {
+      // Notes only appear in details. A concurrent edit can still change the visible row.
+      const row=state.clips?.items.find(item=>item.id===clip.id);
+      if (row && Object.keys(row).every(field=>row[field]===clip[field])) return;
+    }
   } catch(error) {
     if (detailDialog.open && editor===detailEditor) {feedback.textContent=error.message;feedback.hidden=false;}
     return;
