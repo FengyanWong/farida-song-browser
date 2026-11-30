@@ -91,6 +91,16 @@ def duration_seconds(value):
     return value if type(value) is int and 0 <= value < 2**63 else None
 
 
+def video_aid(value):
+    """Keep the optional numeric video ID exact, including older decimal strings."""
+    if isinstance(value, str):
+        digits = value.strip().removeprefix("+").lstrip("0")
+        if not re.fullmatch(r"[0-9]{1,19}", digits):
+            return None
+        value = int(digits)
+    return value if type(value) is int and 0 < value < 2**63 else None
+
+
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -534,7 +544,7 @@ class Database:
             thumbnail = "https://" + thumbnail[7:]
         provenance = {"details": "https://api.bilibili.com/x/web-interface/view", "tags": "https://api.bilibili.com/x/tag/archive/tags", "retrieved_at": stamp}
         published_at = UTC_EPOCH + timedelta(seconds=data["pubdate"])
-        fields = dict(bvid=bvid, aid=data.get("aid"), uploader_uid=str(data["owner"]["mid"]), uploader_name=data["owner"]["name"],raw_title=data["title"], description=data.get("desc") or "", tags=encode(tags), thumbnail_url=thumbnail,
+        fields = dict(bvid=bvid, aid=video_aid(data.get("aid")), uploader_uid=str(data["owner"]["mid"]), uploader_name=data["owner"]["name"],raw_title=data["title"], description=data.get("desc") or "", tags=encode(tags), thumbnail_url=thumbnail,
                       published_at=published_at.isoformat(timespec="seconds"), duration_seconds=duration_seconds(data.get("duration")), verification_status="verified",availability_status="available", statistics=encode(stats), stats_fetched_at=stamp, stats_scope="submission", fetched_at=stamp, provenance=encode(provenance),raw_metadata=encode(data))
         if cached:
             for field in ("fetched_at", "stats_fetched_at", "provenance"):

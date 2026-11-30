@@ -190,6 +190,18 @@ def test_latin_spaces_punctuation_and_sort_entire_set(db,source,video):
     assert db.clips(after="2023-11-17")["total"]==1
 
 
+@pytest.mark.parametrize("aid,expected", [
+    ({"id": 123}, None), (2**63, None), (str(2**63), None),
+    (True, None), (123, 123), ("000123", 123), (str(2**63 - 1), 2**63 - 1),
+])
+def test_optional_numeric_video_id_preserves_bv_playback(db, source, video, aid, expected):
+    video["aid"] = aid
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    assert db.one("SELECT aid FROM videos WHERE bvid=?", (bvid,)) == {"aid": expected}
+    assert db.clip(bvid + ":100")["playback_url"] == f"https://www.bilibili.com/video/{bvid}/?p=1"
+
+
 def test_missing_stats_and_scope(db,source,video):
     db.save_video(source,video,[])
     row=db.clip(video["bvid"]+":100")
