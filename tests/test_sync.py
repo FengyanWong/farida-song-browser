@@ -725,6 +725,36 @@ async def test_favorites_cursor_uses_all_resources_but_only_collects_videos(db, 
         assert db.source(source["id"])["last_refresh_at"] is None
 
 
+@pytest.mark.parametrize("total, expected_state", [(0, "completed"), (3, "completed"), (4, "failed")])
+async def test_full_favorites_counts_distinct_resources_before_marking_complete(db, settings, video, total, expected_state):
+    source = db.add_source("收藏夹", "https://space.bilibili.com/123/favlist?fid=456")
+    previous = "2020-01-01T00:00:00+00:00"
+    db.execute("UPDATE sources SET last_complete_scan_at=? WHERE id=?", (previous, source["id"]))
+    article = {"type": 12, "id": 11}
+    pages = [[article, {"type": 2, "bvid": video["bvid"]}], [article, {"type": 24, "id": 11}]] if total else [[]]
+
+    class Adapter(FakeAdapter):
+        list_entries = BilibiliAdapter.list_entries
+
+        async def request(self, path, params):
+            page = params["pn"]
+            return {"info": {"upper": {"mid": 123}, "id": 456, "media_count": total},
+                    "medias": pages[page - 1], "has_more": page < len(pages)}
+
+    adapter = Adapter(video)
+    collector = Collector(db, settings, lambda _: adapter)
+    job_id = collector.start([source["id"]], "full")["id"]
+    await collector.task
+    job = db.job(job_id)
+    assert job["state"] == expected_state
+    assert adapter.video_calls == ([video["bvid"]] if total else [])
+    completion = db.source(source["id"])["last_complete_scan_at"]
+    if expected_state == "failed":
+        assert job["errors"][0]["category"] == "pagination" and completion == previous
+    else:
+        assert completion and completion != previous
+
+
 async def test_incremental_refresh_repairs_legacy_uploader_evidence_and_preserves_manual_changes(db, settings, video):
     source = db.source(1)
     db.verified_source(1, {"uid": source["uid"], "name": source["display_name"], "method": "fixture"})

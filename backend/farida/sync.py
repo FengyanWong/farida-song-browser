@@ -234,7 +234,7 @@ class Collector:
         other_sources_seen = None
         enumerated = set()
         kind = source["source_type"]
-        check_total = kind == "songlist" or (job["mode"] == "full" and kind in {"uploader", "season", "series"})
+        check_total = kind == "songlist" or (job["mode"] == "full" and kind in {"uploader", "season", "series", "favorites"})
         first_total = None
         limit = self.settings.discovery_pages if kind == "search" else 10000 if kind == 'songlist' else self.settings.incremental_pages if job["mode"] == "incremental" else 10000
         while page_number <= limit:
@@ -324,7 +324,7 @@ class Collector:
             if not page.has_more:
                 # Older saved BVs may have disappeared. Only this pass can establish current coverage.
                 if check_total and first_total is not None and len(enumerated) != first_total:
-                    raise UpstreamError("pagination", "本次列表中的不同视频数与来源公布的总数不一致。")
+                    raise UpstreamError("pagination", "本次列表中的不同条目数与来源公布的总数不一致。")
                 cp["enumeration_finished"] = True
                 break
             page_number += 1
