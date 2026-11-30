@@ -971,7 +971,13 @@ $('#source-form').onsubmit=async event=>{
   try {await loadOverview();}
   catch(error){notice('来源已保存，列表暂时未能刷新。'+error.message,true);}
 };
-document.addEventListener('keydown',event=>{if(event.key==='/' && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName) && !document.querySelector('dialog[open]')){event.preventDefault();if(state.view==='sources')setView('catalog',true);$('#search').focus();}});
+document.addEventListener('keydown',event=>{
+  if(event.key!=='/' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)return;
+  if(document.activeElement?.matches('input:not([type="checkbox"]), textarea, select') || document.querySelector('dialog[open]'))return;
+  event.preventDefault();
+  if(state.view==='sources')setView('catalog',true);
+  searchInput.focus();
+});
 window.addEventListener('hashchange',readRoute);
 async function poll() {
   if (state.stopping || document.hidden || polling) return;

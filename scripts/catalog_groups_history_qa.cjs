@@ -337,10 +337,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       if(target.pathname==='/api/clips')queries.push(target.searchParams.get('q'));
     });
     const search=page.locator('#search');
-    await page.locator('#next-page').click();
+    await page.locator('#next-page').press('Enter');
     await until(async()=>await page.locator('#page-number').textContent()==='2 / 3');
     const selectedId=await page.locator('[data-select]').first().getAttribute('data-select');
-    await checkRow(page,selectedId).check();
+    const selectedSong=checkRow(page,selectedId);
+    await page.keyboard.press('Space');await page.keyboard.press('Control+/');
+    assert.equal(await selectedSong.evaluate(el=>el===document.activeElement),true);
+    await page.keyboard.press('/');
+    assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await selectedSong.isChecked(),true);
+    pass('Slash focuses search from a selected song after keyboard paging and preserves the selection');
     const readsBeforeBlank=queries.length;
     await search.fill(' \u3000');
     await delay(400);
@@ -369,6 +376,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('#bulk-bar').isVisible(),false);
     assert.equal(queries.filter(q=>q==='同一首歌').length,1);
     pass('Canceling Chinese input keeps the page and selection. Confirming a new query clears the selection and searches once.');
+    await search.press('End');await page.keyboard.press('/');
+    assert.equal(await search.inputValue(),'同一首歌/');
     const wanted=fixture.ids[0],bvid=wanted.split(':')[0];
     const longLink='【分享歌曲】 https://m.bilibili.com/video/'+bvid+'/?tracking='+'x'.repeat(600)+'&p=2';
     await search.focus();await search.press('Control+a');await page.keyboard.insertText(longLink);
