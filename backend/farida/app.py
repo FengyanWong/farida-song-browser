@@ -448,7 +448,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
                 return Response(status_code=499)
             if login.status()['state'] != 'connected':
                 raise HTTPException(401, '请先验证哔哩哔哩登录后播放。', headers={'X-Farida-Error': 'authentication'})
-            clip = db.clip(clip_id)
+            clip = db.playback_target(clip_id)
             if not clip:
                 raise KeyError(clip_id)
             result = await playback.prepare(clip)
@@ -498,7 +498,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post("/api/clips/{clip_id}/open")
     async def open_clip(clip_id: str):
-        entry = db.clip(clip_id)
+        entry = db.playback_target(clip_id)
         if not entry:
             raise KeyError(clip_id)
         if not entry["playback_url"]:

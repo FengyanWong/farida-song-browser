@@ -740,6 +740,9 @@ class Database:
             con.execute("BEGIN")
             return self._read_clip(con, clip_id)
 
+    def playback_target(self, clip_id):
+        return self.one("SELECT p.video_bvid,p.cid," + PLAYBACK_URL + CLIP_FROM + " WHERE p.id=?", (clip_id,))
+
     def resume_state(self, *, summary):
         # Removing clip_ids before applying the small checkpoint avoids sending the whole
         # array through Python just to show the current song and preferences at startup.
