@@ -412,7 +412,7 @@ function renderClips() {
   $('#page-target').max=String(pages);
   if(pages===1)closePageJump();
   $('#prev-page').disabled=state.page===1;$('#next-page').disabled=state.page*state.pageSize>=result.total;
-  updateSelection();
+  updateSelection({syncClipCheckboxes:false});
 }
 function errorText(error) {
   if(!error)return '';
@@ -583,7 +583,7 @@ function selectedClips() {
   return [...state.selected.values()].sort((a,b)=>a.page-b.page || a.index-b.index).map(row=>row.clip);
 }
 function clearSelection() {state.selected.clear();updateSelection();}
-function updateSelection() {
+function updateSelection({syncClipCheckboxes=true}={}) {
   $('#bulk-bar').hidden=!state.selected.size;
   const items=state.clips?.items || [],selected=items.filter(i=>state.selected.has(i.id)).length;
   $('#selected-count').textContent = `已选择 ${state.selected.size} 项` + (selected < state.selected.size ? `（本页 ${selected} 项）` : '');
@@ -593,7 +593,10 @@ function updateSelection() {
     const ids=state.clips.groups[Number(input.dataset.selectGroup)].clip_ids,count=ids.filter(id=>state.selected.has(id)).length;
     input.checked=ids.length>0&&count===ids.length;input.indeterminate=count>0&&count<ids.length;
   });
-  $$('[data-select]').forEach(el=>el.checked=state.selected.has(el.dataset.select));
+  // Row rendering and single-checkbox clicks already set the affected checkboxes.
+  if (syncClipCheckboxes) {
+    $$('[data-select]').forEach(el=>el.checked=state.selected.has(el.dataset.select));
+  }
 }
 function filtersChanged() {clearTimeout(searchTimer);closePageJump();state.page=1;state.expandedGroups.clear();clearSelection();loadClips();}
 function updateSingingCollectionControl() {
@@ -821,14 +824,14 @@ document.addEventListener('submit',async event=>{
 document.addEventListener('change',event=>{
   const input=event.target;
   if (!input.matches('[data-select-group],[data-select],#select-page')) return;
-  const group=input.dataset.selectGroup;
+  const group=input.dataset.selectGroup,clipId=input.dataset.select;
   const ids=group===undefined ? null : new Set(state.clips.groups[Number(group)].clip_ids);
   state.clips?.items.forEach((clip,index)=>{
-    if (input.id==='select-page' || clip.id===input.dataset.select || ids?.has(clip.id)) {
+    if (input.id==='select-page' || clip.id===clipId || ids?.has(clip.id)) {
       selectClip(clip,index,input.checked);
     }
   });
-  updateSelection();
+  updateSelection({syncClipCheckboxes:clipId===undefined});
 });
 $('#clear-selection').onclick=clearSelection;
 try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}
