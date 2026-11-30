@@ -70,8 +70,11 @@ def test_count_checkpoint_and_video_commit_together(db, source, video):
         'added_clips':2, 'added_included':2, 'seen':[video['bvid']], 'processed':1}
     assert recovered['processed'] == job['processed'] == 4
     assert db.source(source['id'])['entries'] == 2
-    # Replaying an already committed item cannot advance counts twice.
+    # Refreshing a saved part with a missing annotation repairs it without counting a new clip.
+    clip_id = video['bvid'] + ':100'
+    db.execute("DELETE FROM annotations WHERE clip_id=?", (clip_id,))
     db.save_video(source, video, ['法里达','翻唱'], collection_job=(recovered,recovered['checkpoints']['1']))
+    assert db.clip(clip_id)['inclusion_status'] == 'included'
     assert db.job('atomic')['checkpoints'] == recovered['checkpoints'] == job['checkpoints']
     assert db.job('atomic')['processed'] == 4
 

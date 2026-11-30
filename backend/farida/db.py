@@ -495,7 +495,6 @@ class Database:
                 fields[field] = cached[field]
         with self.connect() as con:
             added_clips = added_included = 0
-            existing_ids = {row[0] for row in con.execute("SELECT id FROM parts WHERE video_bvid=?", (bvid,))}
             curated_titles = {row[0] for row in con.execute('SELECT song_title FROM curated_songs WHERE bvid=?', (bvid,))}
             multipart = len(data["pages"]) > 1
             con.execute("INSERT INTO videos(" + ",".join(fields) + ") VALUES(" + ",".join("?" for _ in fields) + ") ON CONFLICT(bvid) DO UPDATE SET " + ",".join(f"{k}=excluded.{k}" for k in fields if k != "bvid"), list(fields.values()))
@@ -512,17 +511,21 @@ class Database:
                 if is_singing_collection(classification_source):
                     break
             # Old CIDs stay stored so annotations/bookmarks can survive a later reappearance.
+            existing_parts = {row["id"]: row for row in con.execute("""
+                SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason
+                FROM parts p LEFT JOIN annotations a ON a.clip_id=p.id WHERE p.video_bvid=?
+            """, (bvid,))}
             con.execute("UPDATE parts SET active=0 WHERE video_bvid=?", (bvid,))
             for part in data["pages"]:
                 clip_id = f"{bvid}:{part['cid']}"
                 con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),part.get("duration")))
                 curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)
                 title,status,reason,version = classify(data,part,tags,classification_source,curated_song=curated)
-                if clip_id not in existing_ids:
+                previous = existing_parts.get(clip_id)
+                if previous is None:
                     added_clips += 1
                     added_included += int(status == "included")
-                previous = con.execute("SELECT * FROM annotations WHERE clip_id=?", (clip_id,)).fetchone()
-                if previous:
+                if previous is not None and previous["manual_fields"] is not None:
                     manual = json.loads(previous["manual_fields"])
                     if "display_song_title" in manual:
                         title = previous["display_song_title"]
