@@ -3,7 +3,7 @@ import json
 import re
 import secrets
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -866,8 +866,9 @@ class Database:
         # lists larger than SQLite's variable limit. Read duplicates just once.
         sql = select + f" WHERE {PLAYABLE} AND p.id IN (SELECT value FROM json_each(?))"
         params = (encode(clip_ids),)
-        rows = self.all(sql, params) if connection is None else [dict(row) for row in connection.execute(sql, params)]
-        by_id = {row['id']: row if compact else self.clip_row(row) for row in rows}
+        with self.connect() if connection is None else nullcontext(connection) as con:
+            rows = dict_rows(con.execute(sql, params))
+            by_id = {row['id']: row if compact else self.clip_row(row) for row in rows}
         return [by_id[clip_id] for clip_id in clip_ids if clip_id in by_id]
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
