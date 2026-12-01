@@ -110,6 +110,50 @@ def test_local_upload_day_matches_catalog_groups_queue_and_exports(settings, vid
         assert client.get("/api/clips", params={"after":"2026-03-03", "before":day["before"]}).status_code == 400
 
 
+def test_existing_catalog_normalizes_offset_upload_without_losing_fraction(db, source, video):
+    db.save_video(source, video, [])
+    db.execute("UPDATE videos SET published_at=?", ("2026-03-02T00:15:00.000000123+08:00",))
+    db.initialize()
+    assert db.clip(video["bvid"] + ":100")["published_at"] == "2026-03-01T16:15:00.000000123+00:00"
+
+
+def test_restored_upload_offsets_sort_and_filter_by_instant(settings, video):
+    from farida.backup import export_backup, restore_backup
+
+    app, _ = client_app(settings)
+    with TestClient(app) as client:
+        db = app.state.db
+        # Chronological order. The third upload is one microsecond before UTC midnight.
+        timestamps = {
+            "BV0000000001": "2026-03-01T15:59:59+00:00",
+            "BV0000000002": "2026-03-02T00:15:00+08:00",
+            "BV0000000003": "2026-03-01T18:59:59.999999-05:00",
+            "BV0000000004": "2026-03-02T00:00:00+00:00",
+        }
+        source = db.source(1)
+        for bvid in timestamps:
+            db.save_video(source, {**video, "bvid": bvid, "pages": video["pages"][:1]}, [])
+        backup = export_backup(db)
+        for row in backup["tables"]["videos"]:
+            row["published_at"] = timestamps[row["bvid"]]
+        restore_backup(db, backup)
+
+        ids = [f"{bvid}:100" for bvid in timestamps]
+        utc_day = {"after": "2026-03-01", "before": "2026-03-01"}
+        local_day = {"after": "2026-03-02T00:00:00+08:00", "before": "2026-03-02T23:59:59.999999+08:00"}
+        for path, options, expected in (
+            ("/api/clips", {"sort": "newest"}, ids[::-1]),
+            ("/api/clips", {"sort": "oldest", "grouped": True}, ids),
+            ("/api/play-queue", {"sort": "oldest", **utc_day}, ids[:3]),
+            ("/api/export", {"format": "json", "sort": "oldest", **local_day}, ids[1:]),
+        ):
+            reply = client.get(path, params=options)
+            assert reply.status_code == 200, reply.text
+            data = reply.json()
+            rows = data if isinstance(data, list) else data["items"]
+            assert [row["id"] for row in rows] == expected
+
+
 def test_source_settings_and_unknown_fields(settings):
     app,_=client_app(settings)
     with TestClient(app) as client:

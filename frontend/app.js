@@ -112,9 +112,10 @@ function parameters() {
     if(key==='before'){
       // A local day can have 23 or 25 hours when clocks change.
       boundary.setHours(24,0,0,0);
-      boundary.setTime(boundary.getTime()-1000);
+      boundary.setTime(boundary.getTime()-1);
     }
-    result.set(key,Number.isFinite(boundary.getTime())?boundary.toISOString():value);
+    const iso=Number.isFinite(boundary.getTime())?boundary.toISOString():value;
+    result.set(key,key==='before'?iso.replace(/\.999Z$/,'.999999Z'):iso);
   }
   if(state.filter==='bookmarked')result.set('bookmarked','true');
   if(state.grouped)result.set('grouped','true');

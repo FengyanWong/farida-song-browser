@@ -77,6 +77,7 @@ def now():
 
 UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 MICROSECOND = timedelta(microseconds=1)
+UPLOAD_TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:[.,]([0-9]+))?(Z|[+-]\d{2}:\d{2})")
 
 
 def history_microseconds(value):
@@ -258,7 +259,29 @@ def upload_boundary(value, *, end):
         except OverflowError as exc:
             raise ValueError("上传日期超出支持范围") from exc
     if value is not None:
-        return str(value) + ("T23:59:59+00:00" if end else "T00:00:00+00:00")
+        return str(value) + ("T23:59:59.999999+00:00" if end else "T00:00:00+00:00")
+
+
+def normalize_upload_dates(con):
+    # Compare and sort the stored UTC strings using the ordinary published_at index.
+    # Freshly collected videos already use whole seconds in this format.
+    dates = con.execute("SELECT DISTINCT published_at FROM videos "
+                        "WHERE published_at NOT GLOB '????-??-??T??:??:??+00:00'").fetchall()
+    for (value,) in dates:
+        stamp = UPLOAD_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+        if not stamp:
+            continue
+        clock, fraction, offset = stamp.groups()
+        try:
+            parsed = datetime.fromisoformat(clock + ("+00:00" if offset == "Z" else offset))
+            utc = parsed.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
+        except (ValueError, OverflowError):
+            continue
+        # Keep any sub-microsecond digits from backups while matching datetime's usual six places.
+        digits = (fraction or "").rstrip("0")
+        normalized = utc + ("." + digits.ljust(6, "0") if digits else "") + "+00:00"
+        if normalized != value:
+            con.execute("UPDATE videos SET published_at=? WHERE published_at=?", (normalized, value))
 
 
 def clip_order(sort):
@@ -350,6 +373,7 @@ class Database:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(SCHEMA)
             con.execute("BEGIN IMMEDIATE")
+            normalize_upload_dates(con)
             con.execute("UPDATE sync_jobs SET state='interrupted',finished_at=?,heartbeat=? WHERE state IN ('queued','running')", (now(),now()))
             if version:
                 return

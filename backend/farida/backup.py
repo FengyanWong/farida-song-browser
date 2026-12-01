@@ -7,7 +7,7 @@ import tempfile
 from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
-from .db import Database, PLAYER_STATE_SQL, dict_rows, now
+from .db import Database, PLAYER_STATE_SQL, dict_rows, normalize_upload_dates, now
 from .player_state import PlayerState
 
 LEGACY_TABLES = ("sources", "videos", "parts", "memberships", "annotations", "curated_songs", "user_state", "playlists", "playlist_items", "playback_state")
@@ -162,6 +162,7 @@ def _replace_tables(con, data):
             f"INSERT INTO {table}({','.join(columns)}) VALUES({placeholders})",
             map(itemgetter(*columns), rows),
         )
+    normalize_upload_dates(con)
     if con.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("备份包含无效的歌曲或歌单引用。")
 

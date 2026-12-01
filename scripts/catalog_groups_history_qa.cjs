@@ -803,10 +803,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await range.getByLabel('起始上传日期').fill('2020-01-01');
     const filteredDates = page.waitForRequest(request=>{
       const url=new URL(request.url());
-      return url.pathname==='/api/clips' && url.searchParams.get('after')==='2020-01-01T00:00:00.000Z' &&
-        url.searchParams.get('before')==='2030-01-01T23:59:59.000Z';
+      return url.pathname==='/api/clips' && url.searchParams.get('after')==='2020-01-01T00:00:00.000Z' && url.searchParams.has('before');
     });
-    await range.getByLabel('结束上传日期').fill('2030-01-01');await filteredDates;
+    await range.getByLabel('结束上传日期').fill('2030-01-01');
+    assert.equal(new URL((await filteredDates).url()).searchParams.get('before'),'2030-01-01T23:59:59.999999Z');
     pass('Both upload dates and picker edges fit 320–390px widths; keyboard navigation and combined range requests work');
     let exportRequests=0, catalogReads=0;
     const countExports=request=>{
@@ -865,13 +865,13 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }finally{await local.close();}
     }
     await checkLocalDays('Asia/Shanghai',[
-      ['2026-03-02','2026-03-01T16:00:00.000Z','2026-03-02T15:59:59.000Z']
+      ['2026-03-02','2026-03-01T16:00:00.000Z','2026-03-02T15:59:59.999999Z']
     ]);
     await checkLocalDays('Europe/London',[
-      ['2026-03-29','2026-03-29T00:00:00.000Z','2026-03-29T22:59:59.000Z'],
-      ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-25T23:59:59.000Z']
+      ['2026-03-29','2026-03-29T00:00:00.000Z','2026-03-29T22:59:59.999999Z'],
+      ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-25T23:59:59.999999Z']
     ]);
-    pass('Upload date filters and backup filenames follow the local calendar in Shanghai and London');
+    pass('Upload date filters include the final microsecond of local days across both London clock changes; backup filenames follow local dates');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe,blockedExternalRequests:blocked.length},null,2));
   }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}
