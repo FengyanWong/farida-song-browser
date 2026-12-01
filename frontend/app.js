@@ -639,7 +639,8 @@ function updateSingingCollectionControl() {
   const checkbox=$('#singing-collection');
   let collection=false;
   try {
-    const url=new URL($('#source-url').value.trim()),params=url.searchParams;
+    const pasted=$('#source-url').value.trim().replace(/&(?:amp|AMP|#0*38|#[xX]0*26);/g,'&');
+    const url=new URL(pasted),params=url.searchParams;
     if(url.protocol==='https:' && url.hostname==='space.bilibili.com') {
       collection=!!(params.get('fid') || params.get('sid') || /^\/\d+\/lists\/\d+(?:\/|$)/.test(url.pathname));
     } else if(url.protocol==='https:' && url.hostname==='www.bilibili.com') {

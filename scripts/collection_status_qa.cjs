@@ -373,6 +373,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const scan=(await scanning).postDataJSON();assert.equal(scan.mode,'full');
     assert.deepEqual(scan.source_ids.map(String),[wideIds[1]]);assert.deepEqual(errors,[]);
     pass('Adjacent restored 64-bit source IDs filter the correct songs, rename independently and request a scan of the selected source');
+    for(const [url,type,id] of [
+      ['https://space.bilibili.com/12345/favlist?from=web&#38;fid=82751','favorites','82751'],
+      ['https://www.bilibili.com/medialist/play/12345?business=space_series&amp;business_id=82752','series','82752'],
+    ]){
+      await page.locator('#add-source').click();await sourceDialog.locator('#source-url').fill(url);
+      const singing=sourceDialog.locator('#singing-collection');
+      assert.ok(await singing.isEnabled());await singing.check();
+      const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/sources' && r.request().method()==='POST');
+      await saveSource.click();const response=await created;
+      assert.equal(response.status(),201);assert.equal(response.request().postDataJSON().url,url);
+      const source=await response.json();
+      assert.deepEqual([source.source_type,source.collection_id,source.singing_collection],[type,id,1]);
+      await sourceDialog.waitFor({state:'hidden'});
+    }
+    pass('Pasted HTML links can be marked as singing collections and save the correct series or favorites folder');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe},null,2));
   }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}

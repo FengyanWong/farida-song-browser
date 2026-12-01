@@ -21,6 +21,7 @@ from .session import SessionStore
 from .songlist import URL as SONGLIST_URL, ENDPOINT as SONGLIST_ENDPOINT, parse_songlist
 
 BVID = re.compile(r"^BV[0-9A-Za-z]{10}$")
+HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
 MIXIN_ORDER = (46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13)
 
 
@@ -75,6 +76,11 @@ def numeric_id(value) -> str:
     return text
 
 
+def decode_link_ampersands(value: str) -> str:
+    # Clipboard links copied from HTML can escape query separators as &amp; or &#38;.
+    return HTML_AMPERSAND.sub("&", value) if "&" in value else value
+
+
 def parse_source(value: str) -> dict:
     value = value.strip()
     if value in {SONGLIST_URL, SONGLIST_URL.rstrip('/')}:
@@ -83,7 +89,7 @@ def parse_source(value: str) -> dict:
     if labelled_uid:
         uid = numeric_id(unicodedata.normalize("NFKC", labelled_uid[1]))
         return {"source_type": "uploader", "uid": uid, "collection_id": None, "canonical_url": f"https://space.bilibili.com/{uid}"}
-    parsed = urlsplit(value)
+    parsed = urlsplit(decode_link_ampersands(value))
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port or parsed.hostname not in {"space.bilibili.com", "www.bilibili.com"}:
         raise ValueError("仅接受 HTTPS 哔哩哔哩个人空间、合集、列表或收藏夹链接")
     parts = parsed.path.strip("/").split("/")

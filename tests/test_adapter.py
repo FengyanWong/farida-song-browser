@@ -14,6 +14,19 @@ def test_list_link_with_only_a_matching_sid_keeps_its_series_identity():
     assert parse_source(base + "?sid=2") == parse_source(base + "?type=series")
 
 
+@pytest.mark.parametrize("separator", ["&amp;", "&#38;", "&#x26;"])
+def test_source_links_from_html_preserve_identity_and_conflict_checks(separator):
+    series = parse_source("https://space.bilibili.com/1/lists/2?type=series")
+    # The encoded ampersand belongs to the tracking value.
+    copied = "https://space.bilibili.com/1/lists/2?from=share%26type%3Dseason" + separator + "type=series"
+    assert parse_source(copied) == series
+    alias = "https://www.bilibili.com/medialist/play/1?business=space_series" + separator + "business_id=2"
+    assert parse_source(alias) == series
+    for conflict in ("type=season", "sid=3"):
+        with pytest.raises(ValueError):
+            parse_source(copied + separator + conflict)
+
+
 @pytest.mark.parametrize("uid", ["UID: 394803911", "uid　394803911", "ＵＩＤ：３９４８０３９１１", "３９４８０３９１１"])
 def test_labelled_uid_has_the_same_canonical_source(uid):
     assert parse_source(uid) == parse_source("394803911")

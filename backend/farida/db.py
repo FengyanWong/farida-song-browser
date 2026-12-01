@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from .adapter import BVID, parse_source, validated_video, video_has_uploader
+from .adapter import BVID, decode_link_ampersands, parse_source, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, is_singing_collection, matching_curated_song,
                          mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
@@ -22,7 +22,6 @@ VIDEO_LINK = re.compile(
 
 SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
-HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
 
 
 def video_reference(query):
@@ -40,10 +39,7 @@ def video_reference(query):
         title, query = wrapped.groups()
         if not title.strip() or LINK_IN_TITLE.search(title) or query.count("://") != 1:
             return None
-    # A link copied from HTML can spell its parameter separator as &amp; or &#38;.
-    if "&" in query:
-        query = HTML_AMPERSAND.sub("&", query)
-    match = VIDEO_LINK.fullmatch(query)
+    match = VIDEO_LINK.fullmatch(decode_link_ampersands(query))
     if not match:
         return None
     bvid, query_string = match.groups()
