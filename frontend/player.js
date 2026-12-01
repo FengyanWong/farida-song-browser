@@ -117,6 +117,7 @@ export class PlaylistPlayer {
       const button=event.target.closest('[data-queue-index]');
       if(!button||!this.canPlay())return;
       const target=Number(button.dataset.queueIndex);
+      this.beginQueueRequest();
       this.playWithHistory(target);
     };
     $('#playlist-items').onclick=event=>this.editItem(event);
@@ -272,7 +273,10 @@ export class PlaylistPlayer {
   retry(automatic=false) {
     if(!this.canPlay()||!this.queue[this.index])return;
     const position=this.position();
-    if(!automatic)this.recoveryAttempts=0;
+    if(!automatic){
+      this.beginQueueRequest();
+      this.recoveryAttempts=0;
+    }
     return this.play(this.index,position,true);
   }
   async handleFailure(error,generation) {
@@ -442,6 +446,8 @@ export class PlaylistPlayer {
       }
       this.remember();return;
     }
+    // A manual track choice supersedes a pending playlist load. An ended event does not.
+    if(!ended)this.beginQueueRequest();
     this.playWithHistory(target);
   }
   playWithHistory(target) {
@@ -460,6 +466,7 @@ export class PlaylistPlayer {
     if (!this.canPlay()) return;
     const position=this.previousPosition();
     if(position<0)return;
+    this.beginQueueRequest();
     const target=this.shuffle?this.history[position]:position;
     if(this.shuffle){
       this.history.length=position;

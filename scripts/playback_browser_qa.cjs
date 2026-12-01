@@ -156,6 +156,32 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.notEqual(await page.locator('#toast').textContent(),'旧队列读取失败');
     pass('Play All reports current lookup failures and ignores a late error after a saved playlist starts');
     assert.equal(await page.locator('#player-position').textContent(),'1 / 2');
+
+    async function playAllDuring(action){
+      let releaseResults;
+      const hold=new Promise(resolve=>{releaseResults=resolve;});
+      await page.route(queueLookup,async route=>{await hold;await route.fulfill({json:{items:all.slice(0,3)}});},{times:1});
+      await Promise.all([page.waitForRequest(r=>queueLookup(new URL(r.url()))),page.locator('#play-all').click()]);
+      const delivered=page.waitForResponse(r=>queueLookup(new URL(r.url())));
+      try {await action();} finally {releaseResults();await (await delivered).finished();}
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    const video=page.locator('#song-video');
+    await video.evaluate(v=>{v.loop=true;});
+    for(const [control,index] of [['[data-queue-index="1"]',1],['#player-prev',0],['#player-next',1]]){
+      const before=requests.length;
+      await playAllDuring(()=>startClick(control));
+      assert.deepEqual(requests.slice(before),[saved.items[index].id]);
+      assert.equal(await page.locator('#player-position').textContent(),(index+1)+' / 2');
+    }
+    await startClick('#player-prev');
+    await playAllDuring(async()=>{
+      await video.evaluate(v=>{v.loop=false;});
+      await until(()=>requests.at(-1)===saved.items[1].id);
+    });
+    await until(()=>requests.at(-1)===all[0].id);
+    assert.equal(await page.locator('#player-position').textContent(),'1 / 3');
+    pass('Manual queue picks, Previous and Next override an older Play All request; a natural track ending lets the requested queue start');
     await page.locator('#player-close').click();
     await page.locator('#playlist-edit').click();await page.locator('#playlist-items [data-remove]').last().click();
     await page.locator('#playlist-name').fill('晚安 · 一首');await page.locator('#playlist-save-button').click();
