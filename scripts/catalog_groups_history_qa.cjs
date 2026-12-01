@@ -5,10 +5,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const net=require('node:net');
 const {spawn,spawnSync}=require('node:child_process');
+const {once}=require('node:events');
 const {chromium}=require(process.argv[2]||process.env.FARIDA_PLAYWRIGHT_PATH||'playwright');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check,timeout=20000){const end=Date.now()+timeout;while(Date.now()<end){if(await check())return;await delay(100);}throw Error('Catalog groups/history check timed out');}
-const python=path.resolve('.venv/Scripts/python.exe');
+const windows=process.platform==='win32';
+const python=path.resolve(windows?'.venv/Scripts/python.exe':'.venv/bin/python');
+const selectAll=process.platform==='darwin'?'Meta+a':'Control+a';
 const seed=`
 import json,sys
 from pathlib import Path
@@ -40,24 +43,27 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
   const root=path.resolve('.local/catalog-groups-history-qa');fs.mkdirSync(root,{recursive:true});
   const output=fs.mkdtempSync(path.join(root,'run-')),dataDir=path.join(output,'数据');
   const seeded=spawnSync(python,['-X','utf8','-c',seed,dataDir],{cwd:path.resolve('.'),encoding:'utf8',windowsHide:true});
+  if(seeded.error)throw seeded.error;
   assert.equal(seeded.status,0,seeded.stderr);const fixture=JSON.parse(seeded.stdout);
   const listener=net.createServer();await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));
   const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
   const base=`http://127.0.0.1:${port}`,exe=process.argv[3];
   const args=[...(exe?[]:['-X','utf8',path.resolve('run.py')]),'--no-browser','--no-startup-scan','--port',String(port),'--data-dir',dataDir];
-  const service=spawn(path.resolve(exe||'.venv/Scripts/python.exe'),args,{cwd:path.resolve('.'),stdio:'ignore',windowsHide:true});
-  const browser=await chromium.launch({channel:'msedge',headless:true});
-  const context=await browser.newContext({locale:'zh-CN',timezoneId:'UTC',viewport:{width:1440,height:1000}});
-  const page=await context.newPage(),checks=[],errors=[],plays=[],dialogs=[],blocked=[];
-  const pass=message=>{checks.push(message);console.log('Passed: '+message);};
-  page.on('pageerror',error=>errors.push(error.message));
-  let dismissNextDialog=false;
-  page.on('dialog',async dialog=>{
-    dialogs.push(dialog.message());
-    if (dismissNextDialog) {dismissNextDialog=false;await dialog.dismiss();}
-    else await dialog.accept();
-  });
+  const browser=await chromium.launch({channel:windows?'msedge':undefined,headless:true});
+  let service;
   try{
+    const context=await browser.newContext({locale:'zh-CN',timezoneId:'UTC',viewport:{width:1440,height:1000}});
+    const page=await context.newPage(),checks=[],errors=[],plays=[],dialogs=[],blocked=[];
+    const pass=message=>{checks.push(message);console.log('Passed: '+message);};
+    page.on('pageerror',error=>errors.push(error.message));
+    let dismissNextDialog=false;
+    page.on('dialog',async dialog=>{
+      dialogs.push(dialog.message());
+      if (dismissNextDialog) {dismissNextDialog=false;await dialog.dismiss();}
+      else await dialog.accept();
+    });
+    service=spawn(exe?path.resolve(exe):python,args,{cwd:path.resolve('.'),stdio:'ignore',windowsHide:true});
+    await once(service,'spawn');
     await page.goto('about:blank');
     const encoded=await page.evaluate(async()=>{
       const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90;
@@ -423,13 +429,13 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await search.inputValue(),'同一首歌/');
     const wanted=fixture.ids[0],bvid=wanted.split(':')[0];
     const longLink='【分享歌曲】 https://m.bilibili.com/video/'+bvid+'/?tracking='+'x'.repeat(600)+'&p=2';
-    await search.focus();await search.press('Control+a');await page.keyboard.insertText(longLink);
+    await search.focus();await search.press(selectAll);await page.keyboard.insertText(longLink);
     await until(()=>queries.includes(longLink));
     // This fixture has only P1, so losing the P2 suffix would show the wrong recording.
     await until(async()=>await page.locator('#clip-rows [data-play]').count()===0);
     assert.equal(await search.inputValue(),longLink);
     const overlong=longLink.replace('tracking=', 'tracking='+'x'.repeat(2048));
-    await search.press('Control+a');await page.keyboard.insertText(overlong);
+    await search.press(selectAll);await page.keyboard.insertText(overlong);
     await until(async()=>(await page.locator('#notice').textContent()).includes('2,048'));
     assert.equal(await search.inputValue(),overlong);
     assert.equal(queries.includes(overlong),false);
@@ -917,7 +923,13 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       ['9999-12-31','9999-12-31T00:00:00.000Z','9999-12-31',false]
     ]);
     pass('Upload date filters end at the following local midnight across clock changes and support the final calendar date; backup filenames follow local dates');
-    await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
+    await page.close();await until(()=>service.exitCode!==null || service.signalCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe,blockedExternalRequests:blocked.length},null,2));
-  }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}
+  }finally{
+    if(service?.pid && service.exitCode===null && service.signalCode===null){
+      if(windows)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});
+      else service.kill('SIGTERM');
+    }
+    await browser.close();
+  }
 })().catch(error=>{console.error(error);process.exitCode=1;});
