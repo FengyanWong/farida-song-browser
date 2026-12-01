@@ -1,9 +1,18 @@
 import re
 import unicodedata
 
-VERSION = "rules-5"
+VERSION = "rules-6"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
+# English labels can touch Chinese text, as in "现场cover版".
+SINGING_SIGNAL = re.compile(
+    r"歌切|翻唱|直播翻唱|清唱|弹唱|演唱|合唱|歌回|唱歌|纯享|歌曲|音乐合集|歌单"
+    r"|(?<![a-z])(?:cover(?:s|ed|ing)?|acoustic(?:s|ally)?"
+    r"|(?:acoustic|guitar|piano|vocal|song)covers?)(?![a-z])"
+)
+NON_SINGING_SIGNAL = re.compile(
+    r"杂谈|聊天|打游戏|游戏实况|整活|鬼畜|反应|闲聊|(?<![a-z])(?:reactions?|memes?)(?![a-z])"
+)
 
 
 def normalize(value: str) -> str:
@@ -46,11 +55,10 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
     local = normalize(part_title if multipart else title)
     collection = is_singing_collection(source)
     title_out, quoted = song_title_and_quote(title, part_title, multipart, curated_song)
-    music_pattern = r"歌切|翻唱|直播翻唱|清唱|弹唱|演唱|合唱|歌回|唱歌|纯享|cover|acoustic|歌曲|音乐合集|歌单"
     singing_signal = quoted or collection or bool(
-        re.search(music_pattern, normalize(title + " " + part_title + " " + " ".join(tags)))
+        SINGING_SIGNAL.search(normalize(title + " " + part_title + " " + " ".join(tags)))
     )
-    negative = bool(re.search(r"杂谈|聊天|打游戏|游戏实况|整活|鬼畜|反应|reaction|meme|闲聊", local))
+    negative = bool(NON_SINGING_SIGNAL.search(local))
     if source["source_type"] == "search":
         required = {normalize(t) for t in source.get("required_tags", [])}
         if not required.issubset({normalize(t) for t in tags}):

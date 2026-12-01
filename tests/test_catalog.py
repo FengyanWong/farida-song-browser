@@ -299,6 +299,23 @@ def test_classifier_ambiguity_and_search_tags(video,source):
     assert classify(video,video["pages"][0],["法里达","直播切片"],discovery)[1]=="included"
 
 
+@pytest.mark.parametrize(("title", "tags", "status"), [
+    ("法里达翻唱《Memento》", [], "included"),
+    ("Farida: Discovery diary", [], "needs_review"),
+    ("法里达", ["现场ＣＯＶＥＲ版"], "included"),
+    ("Covered by Farida", [], "included"),
+    ("Farida acoustic session", [], "included"),
+    ("Farida", ["#AcousticCover"], "included"),
+    ("Farida", ["#guitarcovers"], "included"),
+    ("法里达ＭＥＭＥ剪辑", [], "excluded"),
+    ("Farida reactions", [], "excluded"),
+])
+def test_english_classification_signals_in_titles_and_tags(source, video, title, tags, status):
+    part = {**video["pages"][0], "part": ""}
+    single = {**video, "title": title, "desc": "", "pages": [part]}
+    assert classify(single, part, tags, source)[1] == status
+
+
 def test_title_override_does_not_freeze_classifier(db,source,video):
     db.save_video(source,video,[])
     db.annotate([video["bvid"]+":100"],{"display_song_title":"Personal"})
