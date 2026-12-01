@@ -137,6 +137,49 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await historyResumes.last().evaluate(button=>button===document.activeElement),true,
       'A pending refresh should preserve the newly focused job');
     pass('A history refresh keeps Resume focus on the selected job as rows move, including focus changed during the request');
+    const sourceDialog=page.locator('#source-dialog'), sourceName=sourceDialog.locator('#source-name');
+    async function escapeEditor() {
+      await page.keyboard.press('Escape');await sourceDialog.waitFor({state:'hidden'});
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    }
+    function closeThenFocus(edit, reopen) {
+      return edit.evaluate((button,reopen)=>{
+        const dialog=document.querySelector('#source-dialog');
+        const closed=new Promise(done=>dialog.addEventListener('close',()=>done(),{once:true}));
+        dialog.querySelector('.close-dialog').click();
+        button.focus();
+        if(reopen)button.click();
+        return closed;
+      },reopen);
+    }
+    const pausedEdit=card(paused).locator('[data-edit-source]'), completeEdit=card(complete).locator('[data-edit-source]');
+    await pausedEdit.click();await sourceName.fill('未保存的名称');
+    complete.submissions++;
+    await deliver(await holdPoll(),{json:overview});
+    assert.equal(await sourceName.inputValue(),'未保存的名称');
+    assert.equal(await sourceName.evaluate(input=>input===document.activeElement),true);
+    await escapeEditor();
+    assert.equal(await pausedEdit.evaluate(button=>button===document.activeElement),true,
+      'Closing after a refresh should return focus to the edited source');
+    await pausedEdit.click();
+    await closeThenFocus(completeEdit,true);
+    assert.equal(await sourceName.inputValue(),complete.display_name);
+    assert.equal(await sourceDialog.evaluate(dialog=>dialog.contains(document.activeElement)),true);
+    complete.submissions++;
+    await deliver(await holdPoll(),{json:overview});
+    await escapeEditor();
+    assert.equal(await completeEdit.evaluate(button=>button===document.activeElement),true);
+    await pausedEdit.click();
+    await deliver(await holdPoll(),{json:{...overview,sources:overview.sources.filter(source=>source!==paused)}});
+    await escapeEditor();
+    assert.equal(await page.locator('#add-source').evaluate(button=>button===document.activeElement),true,
+      'A removed source should return focus to Add Source');
+    await completeEdit.click();
+    await deliver(await holdPoll(),{json:overview});
+    await closeThenFocus(pausedEdit,false);
+    assert.equal(await pausedEdit.evaluate(button=>button===document.activeElement),true,
+      'Closing should preserve focus moved to another card');
+    pass('Closing the editor after a source refresh returns focus to the edited card, including after immediately opening a different source');
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
@@ -303,6 +346,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#source-name').fill('改名后的来源乙');await page.locator('#source-form button[type=submit]').click();
     const changedCard=page.locator('.source-card').filter({has:page.getByRole('heading',{name:'改名后的来源乙',exact:true})});
     await changedCard.waitFor();await page.getByRole('heading',{name:names[0],exact:true}).waitFor();
+    assert.equal(await changedCard.locator('[data-edit-source]').evaluate(button=>button===document.activeElement),true,
+      'Saving a renamed source should retain focus on its Edit button after the overview refresh');
     const scanning=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/sync' && r.method()==='POST');
     await changedCard.locator('[data-full-source]').click();
     const scan=(await scanning).postDataJSON();assert.equal(scan.mode,'full');

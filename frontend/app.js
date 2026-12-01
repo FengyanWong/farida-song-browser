@@ -661,6 +661,14 @@ function setSourceSaving(saving) {
   if(saving)$('#singing-collection').disabled=true;
   else updateSingingCollectionControl();
 }
+$('#source-dialog').addEventListener('close',event=>{
+  const dialog=event.currentTarget, active=document.activeElement;
+  if (dialog.open || state.view!=='sources' || (active!==document.body && !dialog.contains(active))) return;
+  // A collection update can replace the button that opened the editor.
+  const id=state.editSource?.source?.id;
+  const edit=id==null ? null : $(`[data-edit-source="${CSS.escape(id)}"]:enabled`);
+  (edit || $('#add-source')).focus({preventScroll:true});
+});
 function showSource(source) {
   state.editSource={source,saving:false,singingCollection:!!source?.singing_collection};
   $('#source-name').value=source?.display_name || '';
