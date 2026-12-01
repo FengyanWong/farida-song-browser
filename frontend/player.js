@@ -729,7 +729,7 @@ export class PlaylistPlayer {
   hasPlaylistChanges() {
     const edit = this.editing;
     if (!edit) return false;
-    return $('#playlist-name').value.trim() !== edit.savedName ||
+    return $('#playlist-name').value.trim() !== edit.savedInputName ||
       edit.items.length !== edit.savedIds.length ||
       edit.items.some((item, index) => item.id !== edit.savedIds[index]);
   }
@@ -743,7 +743,11 @@ export class PlaylistPlayer {
   setDraft(list, add=[]) {
     const original=list?.items ?? [], id=list?.id_text ?? list?.id ?? null;
     const items=id===null && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
-    this.editing = {id, revision:list?.revision, savedName:list?.name ?? '',
+    const savedName=list?.name ?? '', nameInput=$('#playlist-name');
+    nameInput.value=savedName;
+    // A single-line input can display a stored name differently, or even as an empty string.
+    nameInput.required=id===null || !!nameInput.value;
+    this.editing = {id, revision:list?.revision, savedName, savedInputName:nameInput.value.trim(),
                     savedIds:items.map(item=>item.id), items:[...items]};
     const overflow=original.length-items.length+this.addItems(add).overflow;
     $('#playlist-import').open=false;
@@ -751,7 +755,6 @@ export class PlaylistPlayer {
     $('#playlist-import-status').textContent='';
     this.updateEditorActions();
     this.playlistSearch.reset();
-    $('#playlist-name').value=this.editing.savedName;
     $('#playlist-error').textContent=overflow?`歌单最多 20,000 首，另有 ${overflow} 首未加入。`:'';
     $('#playlist-dialog-title').textContent=id===null?'新建歌单':'编辑歌单';
     this.renderEditing();
@@ -922,7 +925,7 @@ export class PlaylistPlayer {
     }
   }
   async save(asCopy=false) {
-    const edit=this.editing,name=$('#playlist-name').value.trim();
+    const edit=this.editing,inputName=$('#playlist-name').value.trim();
     if (!edit || edit.saving || edit.resolving || asCopy!==!!edit.conflict) return;
     if (!edit.linksChecked && $('#playlist-import-text').value.trim()) {
       $('#playlist-import').open=true;
@@ -930,21 +933,27 @@ export class PlaylistPlayer {
       $('#playlist-import-add').focus();
       return;
     }
-    // The API counts Unicode code points. A browser input's maxlength counts UTF-16 units.
-    if (!name || name.length > 2 * maxPlaylistNameLength || Array.from(name).length > maxPlaylistNameLength) {
-      $('#playlist-error').textContent=name?`歌单名称最多 ${maxPlaylistNameLength} 个字符。`:'请输入歌单名称。';
-      $('#playlist-name').focus();return;
+    const updating=edit.id!=null && !asCopy, renamed=inputName!==edit.savedInputName;
+    const data={};
+    if (!updating || renamed) {
+      const name=renamed?inputName:edit.savedName.trim();
+      // The API counts Unicode code points. A browser input's maxlength counts UTF-16 units.
+      if (!name || name.length > 2 * maxPlaylistNameLength || Array.from(name).length > maxPlaylistNameLength) {
+        $('#playlist-error').textContent=name?`歌单名称最多 ${maxPlaylistNameLength} 个字符。`:'请输入歌单名称。';
+        $('#playlist-name').focus();return;
+      }
+      data.name=name;
     }
-    const ids=edit.items.map(item=>item.id), updating=edit.id!=null && !asCopy;
+    const ids=edit.items.map(item=>item.id);
     const saveHadFocus=document.activeElement===$(asCopy?'#playlist-save-copy':'#playlist-save-button');
     edit.saving=true;this.updateEditorActions();
     try {
-      const data={name};
       if (!updating || ids.length!==edit.savedIds.length || ids.some((id,index)=>id!==edit.savedIds[index])) data.clip_ids=ids;
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
-      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedName=name;edit.savedIds=ids;edit.conflict=false;
+      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;edit.conflict=false;
+      edit.savedName=data.name ?? edit.savedName;edit.savedInputName=inputName;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
       try {
         await this.loadPlaylists(edit.id,edit);
