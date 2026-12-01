@@ -554,7 +554,18 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('[data-view=catalog]').click();await sameFilter.started;
     await page.locator('[data-select]').first().check();await sameFilter.finish();
     assert.equal(await page.locator('[data-select]').first().isChecked(),true);
-    await page.locator('#clear-selection').click();
+    async function clearAndReselectPage(count){
+      await page.locator('#clear-selection').press('Enter');
+      const selectPage=page.locator('#select-page');
+      assert.equal(await selectPage.evaluate(input=>input===document.activeElement),true);
+      assert.equal(await page.locator('#bulk-bar').isHidden(),true);
+      await page.keyboard.press('Space');
+      assert.equal(await selectPage.isChecked(),true);
+      assert.equal(await page.locator('#selected-count').textContent(),'已选择 '+count+' 项');
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('#bulk-bar').isHidden(),true);
+    }
+    await clearAndReselectPage(40);
     pass('Pending filters reject clicks on obsolete rows; refreshing the same filter preserves the ability to select songs');
 
     // Pick in reverse page order. Playback and the saved playlist follow catalog order.
@@ -616,7 +627,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('[data-select-group="0"]').evaluate(input=>input.indeterminate),true);
     assert.match(await page.locator('#selected-count').textContent(),/49/);
     await page.locator('[data-group="0"]').click();assert.equal(await page.locator('#clip-rows [data-select]').count(),0);
-    await page.locator('#clear-selection').click();
+    await clearAndReselectPage(first.items.length);
+    pass('Clearing a flat or grouped catalog selection with Enter returns focus to Select page so Space can select every recording');
     await page.evaluate(()=>document.querySelector('#song-video').addEventListener('playing',event=>event.target.pause(),{once:true}));
     await page.locator('[data-play-group="0"]').click();await until(()=>plays.length===1);
     await until(async()=>await page.locator('#player-queue [data-queue-index]').count()===50);

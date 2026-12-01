@@ -883,7 +883,11 @@ document.addEventListener('change',event=>{
   });
   updateSelection({syncClipCheckboxes:clipId===undefined});
 });
-$('#clear-selection').onclick=clearSelection;
+$('#clear-selection').onclick=event=>{
+  const hadFocus=document.activeElement===event.currentTarget;
+  clearSelection();
+  if (hadFocus) $('#select-page').focus({preventScroll:true});
+};
 try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}
 $('#group-songs').checked=state.grouped;
 $('#group-songs').onchange=()=>{state.grouped=$('#group-songs').checked;try{localStorage.setItem('farida-grouped',String(state.grouped));}catch{}filtersChanged();};
