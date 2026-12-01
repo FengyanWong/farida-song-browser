@@ -967,6 +967,19 @@ $('#export-button').onclick=async()=>{
   exportFrame.src='/api/export?'+params;
   document.body.append(exportFrame);
 };
+function applySavedSource(original,saved) {
+  const sources=state.overview.sources, index=sources.findIndex(row=>row.id===original.id);
+  const current=sources[index];
+  if (!current || (current.canonical_url!==original.canonical_url && current.canonical_url!==saved.canonical_url)) return;
+  const retargeted=['source_type','uid','collection_id'].some(key=>current[key]!==saved[key]);
+  // Keep live collection status for the same target. Open drafts retain their own conflict checks.
+  const next=retargeted ? {...saved,id:current.id,enabled:current.enabled} : {...current,canonical_url:saved.canonical_url};
+  next.display_name=current.display_name===original.display_name ? saved.display_name : current.display_name;
+  if (!retargeted && current.singing_collection===original.singing_collection) next.singing_collection=saved.singing_collection;
+  sources[index]=next;
+  lastOverview=null;
+  if (state.view==='sources') renderSources();
+}
 $('#add-source').onclick=()=>showSource();
 $('#source-form').onsubmit=async event=>{
   event.preventDefault();
@@ -990,7 +1003,8 @@ $('#source-form').onsubmit=async event=>{
   setSourceSaving(true);
   $('#source-form-error').textContent='';
   try {
-    await api('/api/sources'+(source?'/'+source.id:''),{method:source?'PATCH':'POST',body:JSON.stringify(data)});
+    const saved=await api('/api/sources'+(source?'/'+source.id:''),{method:source?'PATCH':'POST',body:JSON.stringify(data)});
+    if(source)applySavedSource(source,saved);
     if(state.editSource===draft && dialog.open)dialog.close();
   }catch(error){
     if(state.editSource===draft && dialog.open)$('#source-form-error').textContent=error.message+(error.category==='source_conflict'?' 当前输入已保留。':'');
