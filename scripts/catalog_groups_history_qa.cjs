@@ -77,7 +77,12 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       return new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(new Blob(chunks,{type:'video/webm'}));});
     });
     const media=Buffer.from(encoded,'base64');assert.ok(media.length>500);
-    await until(async()=>{assert.equal(service.exitCode,null);try{return(await fetch(base+'/api/health')).ok;}catch{return false;}});
+    await until(async()=>{
+      if(service.signalCode!==null || service.exitCode!==null){
+        throw Error(`Song Browser exited before becoming ready (${service.signalCode || 'exit code '+service.exitCode})`);
+      }
+      try{return(await fetch(base+'/api/health')).ok;}catch{return false;}
+    });
     const token=(await(await fetch(base+'/api/session')).json()).token;
     async function api(endpoint,method='GET',body){
       const response=await fetch(base+endpoint,{method,headers:{'X-Farida-Token':token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
