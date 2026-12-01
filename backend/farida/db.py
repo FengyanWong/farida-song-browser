@@ -680,6 +680,7 @@ class Database:
         reference = video_reference(q) if q else None
         if len(q) > 500 and (not reference or reference[1] == 0):
             raise ValueError("普通搜索最多 500 个字符。较长的输入须为有效的哔哩哔哩视频链接或分享文本。")
+        text_search = not reference and bool(q.strip())
         if reference:
             bvid, part = reference
             clauses.append("v.bvid=?")
@@ -687,13 +688,17 @@ class Database:
             if part is not None:
                 clauses.append("p.part_number=?")
                 args.append(part)
-        elif q and not q.isspace():
+        elif text_search:
             folded = normalize_performer(q)
             folded = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             clauses.append(f"search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
             args.append("%" + folded + "%")
         if source_id is not None:
-            clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
+            # Narrow text searches before normalizing metadata. Extra filters may offer a more selective index.
+            if text_search and not any((bookmarked, uploader, after, before)):
+                clauses.append("p.video_bvid IN (SELECT video_bvid FROM memberships WHERE source_id=?)")
+            else:
+                clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
             args.append(source_id)
         if uploader:
             clauses.append("v.uploader_uid=?")
