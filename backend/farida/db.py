@@ -667,7 +667,7 @@ class Database:
             folded = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             clauses.append(f"search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
             args.append("%" + folded + "%")
-        if source_id:
+        if source_id is not None:
             clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
             args.append(source_id)
         if uploader:

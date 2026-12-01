@@ -122,6 +122,33 @@ def test_source_settings_and_unknown_fields(settings):
         assert client.post('/api/sources',json={'url':'http://127.0.0.1/secret'}).status_code==400
 
 
+def test_restored_zero_source_filters_catalog_queue_and_export(settings, video):
+    from farida.backup import export_backup, restore_backup
+
+    app, _ = client_app(settings)
+    with TestClient(app) as client:
+        db = app.state.db
+        video = {**video, "pages": video["pages"][:1]}
+        db.save_video(db.source(1), video, [])
+        other = db.source(2)
+        db.save_video(other, {**video, "bvid": "BV0000000002",
+                              "owner": {"mid": int(other["uid"]), "name": other["display_name"]}}, [])
+        backup = export_backup(db)
+        next(row for row in backup["tables"]["sources"] if row["id"] == 1)["id"] = 0
+        next(row for row in backup["tables"]["memberships"] if row["source_id"] == 1)["source_id"] = 0
+        restore_backup(db, backup)
+
+        expected = f"{video['bvid']}:{video['pages'][0]['cid']}"
+        assert client.get("/api/clips").json()["total"] == 2
+        for path, options in (("/api/clips", {}), ("/api/clips", {"grouped": True}),
+                              ("/api/play-queue", {}), ("/api/export", {"format": "json"})):
+            response = client.get(path, params={"source_id": 0, **options})
+            assert response.status_code == 200, response.text
+            data = response.json()
+            rows = data if isinstance(data, list) else data["items"]
+            assert [row["id"] for row in rows] == [expected], path
+
+
 def test_csv_formula_safety_and_raw_data_preserved(settings,video):
     app,_=client_app(settings)
     with TestClient(app) as client:
