@@ -128,8 +128,8 @@ export class PlaylistPlayer {
         items.splice(to,0,items.splice(from,1)[0]);this.renderEditing();
       }
     });
-    this.bindSearch('player-queue-search','player-queue-clear',()=>this.renderQueue(true));
-    this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing(true));
+    this.queueSearch=this.bindSearch('player-queue-search','player-queue-clear',()=>this.renderQueue(true));
+    this.playlistSearch=this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing(true));
     this.video.addEventListener('ended',()=>{
       if(!this.video.ended||!this.segments.length)return;
       if(this.segment+1<this.segments.length){this.segment++;this.resumePoint={segment:this.segment,position:0};this.loadSegment(this.generation);}
@@ -199,10 +199,10 @@ export class PlaylistPlayer {
 
   bindSearch(inputId,clearId,render) {
     const input=$('#'+inputId),clear=$('#'+clearId);
-    let composing=false;
+    let composing=false,appliedQuery='';
     const update=()=>{
       clear.hidden=!input.value;
-      if(input.dataset.appliedQuery!==input.value)render();
+      if(appliedQuery!==input.value)render();
     };
     input.addEventListener('compositionstart',()=>{composing=true;});
     input.addEventListener('compositionend',()=>{composing=false;update();});
@@ -213,6 +213,17 @@ export class PlaylistPlayer {
       if(event.key==='Escape'&&input.value){event.preventDefault();event.stopPropagation();input.value='';update();}
     };
     clear.onclick=()=>{input.value='';update();input.focus();};
+    return {
+      read() {
+        if(!composing)appliedQuery=input.value;
+        return appliedQuery;
+      },
+      reset() {
+        composing=false;
+        input.value=appliedQuery='';
+        clear.hidden=true;
+      }
+    };
   }
   matchingItems(items,query) {
     const terms=normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
@@ -241,8 +252,7 @@ export class PlaylistPlayer {
   }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
-    const input=$('#player-queue-search'),query=input.value,rows=this.matchingItems(this.queue,query);
-    input.dataset.appliedQuery=query;
+    const query=this.queueSearch.read(),rows=this.matchingItems(this.queue,query);
     $('#player-queue-count').textContent=query.trim()?`${rows.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     if (searchOnly && showsSearchResults(list, rows, 'queueIndex')) return;
@@ -543,7 +553,7 @@ export class PlaylistPlayer {
     this.queue=playable;this.name=name;this.visited=new Set();this.history=[];this.unavailable=new Set();
     $('#player-remembered').hidden=true;
     $('#player-queue-name').textContent=name;
-    $('#player-queue-search').value='';$('#player-queue-clear').hidden=true;
+    this.queueSearch.reset();
     this.index=-1;this.renderQueue();
     $('#music-player').hidden=false;
     const messages=[];
@@ -724,7 +734,7 @@ export class PlaylistPlayer {
     $('#playlist-import-text').value='';
     $('#playlist-import-status').textContent='';
     this.updateEditorActions();
-    $('#playlist-search').value='';$('#playlist-search-clear').hidden=true;
+    this.playlistSearch.reset();
     $('#playlist-name').value=this.editing.savedName;
     $('#playlist-error').textContent=overflow?`歌单最多 20,000 首，另有 ${overflow} 首未加入。`:'';
     $('#playlist-dialog-title').textContent=id===null?'新建歌单':'编辑歌单';
@@ -831,8 +841,7 @@ export class PlaylistPlayer {
       $('#playlist-copy-text').hidden = true;
       $('#playlist-copy-text').value = '';
     }
-    const input=$('#playlist-search'),query=input.value,items=this.editing.items,rows=this.matchingItems(items,query);
-    input.dataset.appliedQuery=query;
+    const query=this.playlistSearch.read(),items=this.editing.items,rows=this.matchingItems(items,query);
     $('#playlist-item-count').textContent=query.trim()?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
     const list = $('#playlist-items');
     if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;

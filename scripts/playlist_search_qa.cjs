@@ -472,8 +472,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-import-add').isDisabled(),true);
     await page.locator('#playlist-save').evaluate(form=>form.requestSubmit());
     assert.equal(await editor.isVisible(),true);assert.equal((await savedLists()).length,beforeFiltered);
+    const composingSearch=page.locator('#playlist-search'),ime=await context.newCDPSession(page);
+    await composingSearch.fill('法里达');await composingSearch.evaluate(input=>input.select());
+    await ime.send('Input.imeSetComposition',{text:'yueliang',selectionStart:8,selectionEnd:8});
+    assert.equal(await composingSearch.inputValue(),'yueliang');
     finish();await until(async()=>await saveButton.isEnabled());
+    const visibleIndexes=()=>editor.locator('[data-remove]').evaluateAll(rows=>rows.map(el=>el.dataset.remove));
+    assert.deepEqual(await visibleIndexes(),['0','5']);
+    await ime.send('Input.insertText',{text:'月亮'});await ime.detach();
+    assert.deepEqual(await visibleIndexes(),['1','4']);
+    await composingSearch.fill('');
     assert.equal(await editor.locator('[data-remove]').count(),fixtures.length);
+    pass('A playlist lookup that finishes during IME composition keeps the previous search until the new text is committed');
     await saveButton.click();await editor.waitFor({state:'hidden'});
     const filteredId=await page.locator('#playlist-select').inputValue();
     const savedIds=async()=>(await(await fetch(base+'/api/playlists/'+filteredId)).json()).items.map(i=>i.id);
