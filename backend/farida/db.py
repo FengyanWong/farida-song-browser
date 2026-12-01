@@ -1011,8 +1011,9 @@ class Database:
         return ids
 
     def save_playlist(self, name=None, clip_ids=None, playlist_id=None, *, expected_revision=None, summary=False):
+        empty_update = playlist_id is not None and name is None and clip_ids is None
         with self.connect() as con:
-            con.execute('BEGIN IMMEDIATE')
+            con.execute('BEGIN' if empty_update else 'BEGIN IMMEDIATE')
             ids = None
             if playlist_id is not None:
                 ids = self._check_playlist_revision(con, playlist_id, expected_revision)
@@ -1034,7 +1035,7 @@ class Database:
                         break
                 else:
                     raise ValueError('暂时无法创建歌单，请重试。')
-            else:
+            elif not empty_update:
                 updated = con.execute('UPDATE playlists SET name=COALESCE(?,name),updated_at=? WHERE id=?',
                                       (name, stamp, playlist_id))
                 if not updated.rowcount:
@@ -1052,6 +1053,8 @@ class Database:
                     raise
             if summary:
                 row = con.execute('SELECT * FROM playlists WHERE id=?', (playlist_id,)).fetchone()
+                if row is None:
+                    raise KeyError(playlist_id)
                 if ids is None:
                     ids = self._playlist_clip_ids(con, playlist_id)
                 return {'id': playlist_id, 'revision': playlist_revision(row, ids)}

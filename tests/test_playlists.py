@@ -50,6 +50,33 @@ def test_playlist_changes_are_atomic_and_require_local_token(settings, video):
         assert client.get(url).status_code == 404
 
 
+def test_empty_playlist_patch_preserves_chooser_order_and_another_editors_revision(settings):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        first = client.post("/api/playlists", json={"name": "晚安"}).json()
+        other = client.post("/api/playlists", json={"name": "早安"}).json()
+        # Give the edited playlist an unambiguously older timestamp, even on a coarse system clock.
+        client.app.state.db.execute("UPDATE playlists SET updated_at=? WHERE id=?",
+                                    ("2000-01-01T00:00:00+00:00", first["id"]))
+        url = f"/api/playlists/{first['id']}"
+        opened = client.get(url).json()
+        headers = {"X-Farida-Playlist-Revision": opened["revision"]}
+        chooser = client.get("/api/playlists").json()["items"]
+        assert [row["id"] for row in chooser] == [other["id"], first["id"]]
+
+        receipt = client.patch(url + "?summary=true", json={}, headers=headers)
+        assert receipt.json() == {"id": first["id"], "revision": opened["revision"]}
+        assert client.patch(url, json={}).json() == opened
+        assert client.get("/api/playlists").json()["items"] == chooser
+        renamed = client.patch(url, json={"name": "新的名字"}, headers=headers)
+        assert renamed.status_code == 200 and renamed.json()["name"] == "新的名字"
+        assert client.patch(url, json={}, headers=headers).status_code == 409
+        assert client.delete(url).status_code == 200
+        for target in (url, url + "?summary=true"):
+            assert client.patch(target, json={}).status_code == 404
+            assert client.patch(target, json={}, headers=headers).status_code == 409
+
+
 def test_conditional_playlist_requests_preserve_newer_and_deleted_versions(settings, video, monkeypatch):
     # All writes happen within the very same clock tick, including a delete and recreation.
     fixed = datetime.fromisoformat('2026-01-02T03:04:05+00:00')
