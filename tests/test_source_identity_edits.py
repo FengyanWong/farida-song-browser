@@ -163,6 +163,29 @@ def test_independent_source_edits_merge_while_competing_names_keep_the_first_sav
         assert client.patch(target, json={"display_name": "传统客户端"}).json()["display_name"] == "传统客户端"
 
 
+def test_restored_source_can_be_repaired_using_its_full_original_values(settings, video):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        original = mark_verified(db, db.source(1), video)
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        backup = client.get("/api/backup").json()
+        source = next(row for row in backup["tables"]["sources"] if row["id"] == 1)
+        url = source["canonical_url"]
+        expected = {"display_name": "旧" * 121, "canonical_url": url + "?tracking=" + "x" * 1000}
+        source.update(expected)
+        assert client.post("/api/restore", json=backup).status_code == 200
+
+        target = "/api/sources/1"
+        for change in ({"display_name": expected["display_name"]}, {"url": expected["canonical_url"]}):
+            assert client.patch(target, json=change).status_code == 422
+        repair = {"display_name": "修复后的名称", "url": url, "expected": expected}
+        response = client.patch(target, json=repair)
+        assert response.status_code == 200
+        assert response.json() == {**original, "display_name": repair["display_name"]}
+        stale = client.patch(target, json=repair)
+        assert stale.status_code == 409 and stale.headers["X-Farida-Error"] == "source_conflict"
+
+
 @pytest.mark.parametrize("state", ["queued", "running"])
 def test_source_edit_checks_for_a_scan_inside_its_write_transaction(settings, monkeypatch, state):
     with TestClient(create_app(settings, scan_on_start=False)) as client:

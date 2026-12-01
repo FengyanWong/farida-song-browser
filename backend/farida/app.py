@@ -76,8 +76,9 @@ class SourceCreate(Model):
 
 
 class SourceExpected(Model):
-    canonical_url: str = Field(min_length=1, max_length=1000)
-    display_name: str | None = Field(default=None, max_length=120)
+    # Compare restored values verbatim, even when they exceed today's input limits.
+    canonical_url: str
+    display_name: str | None = None
     enabled: bool | None = None
     singing_collection: bool | None = None
 

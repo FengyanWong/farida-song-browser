@@ -473,7 +473,8 @@ class Database:
             ).fetchone()
             if in_use:
                 raise SourceInUse()
-            current = con.execute("SELECT canonical_url,source_type,display_name,enabled,singing_collection FROM sources WHERE id=?",
+            current = con.execute("SELECT canonical_url,source_type,uid,collection_id,display_name,enabled,singing_collection "
+                                  "FROM sources WHERE id=?",
                                   (source_id,)).fetchone()
             if current is None:
                 raise KeyError(source_id)
@@ -483,11 +484,12 @@ class Database:
                 identity = parse_source(url)
                 if identity["canonical_url"] != current["canonical_url"]:
                     changes.update(identity)
-                    changes.update(verification_status="pending", verified_uid=None, resolved_name=None,
-                                   verification_method=None, last_complete_scan_at=None, last_refresh_at=None,
-                                   last_discovery_at=None, last_error=None)
-                    # Other sources and local video/user data keep their original records.
-                    con.execute("DELETE FROM memberships WHERE source_id=?", (source_id,))
+                    # Normalizing a restored URL can leave the uploader or collection unchanged.
+                    if any(identity[key] != current[key] for key in ("source_type", "uid", "collection_id")):
+                        changes.update(verification_status="pending", verified_uid=None, resolved_name=None,
+                                       verification_method=None, last_complete_scan_at=None, last_refresh_at=None,
+                                       last_discovery_at=None, last_error=None)
+                        con.execute("DELETE FROM memberships WHERE source_id=?", (source_id,))
             kind = changes.get("source_type", current["source_type"])
             if kind not in SINGING_COLLECTION_TYPES and changes.get("singing_collection", current["singing_collection"]):
                 changes["singing_collection"] = 0
