@@ -1114,8 +1114,14 @@ $('#backup-file').onchange=async event=>{
 const historyDialog=$('#listening-history-dialog');
 let listeningHistory=[],historyRequest=0,historyClearing=false,historyChannel;
 try { historyChannel=new BroadcastChannel('farida-listening-history'); } catch {}
-function invalidateHistory() {
+let pendingHistoryFocus;
+function focusedHistoryId() {
+  const active=document.activeElement;
+  return active===document.body ? pendingHistoryFocus : active?.dataset.historyPlay;
+}
+function invalidateHistory(focusedId) {
   ++historyRequest;
+  pendingHistoryFocus=focusedId;
   listeningHistory=[];
   $('#listening-history-list').replaceChildren();
   $('#listening-history-empty').hidden=true;
@@ -1128,7 +1134,8 @@ async function loadListeningHistory() {
   const request=++historyRequest;$('#listening-history-error').textContent='';
   try {
     const result=await api('/api/listening-history');if(request!==historyRequest)return;
-    const list=$('#listening-history-list'), focusedId=document.activeElement?.dataset.historyPlay;
+    const list=$('#listening-history-list'), focusedId=focusedHistoryId();
+    pendingHistoryFocus=undefined;
     listeningHistory=result.items;
     list.innerHTML=listeningHistory.map(clip=>`<li><button class="history-play" data-history-play="${e(clip.id)}" ${clip.playback_url?'':'disabled'}><span><b>${e(clip.display_song_title)}</b><small>${e(clip.uploader_name)} · ${dateTime(clip.last_played_at)}</small></span>${clip.playback_url?icon('play'):'<small>当前不可用</small>'}</button></li>`).join('');
     if (focusedId) {
@@ -1141,7 +1148,8 @@ async function loadListeningHistory() {
   }catch(error){if(request===historyRequest)$('#listening-history-error').textContent=error.message;}
 }
 function reloadVisibleHistory() {
-  invalidateHistory();
+  // Hide stale rows immediately and remember which one had keyboard focus.
+  invalidateHistory(focusedHistoryId());
   loadListeningHistory();
 }
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};

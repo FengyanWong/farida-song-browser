@@ -717,6 +717,25 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.deepEqual(history.items.map(item=>item.id),[historyIds[0],focusedClip,historyIds[1]]);
     assert.equal(await page.locator('.history-play').nth(1).evaluate(button=>button===document.activeElement),true);
     pass('Refreshing reordered listening history keeps keyboard focus on the same recording');
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await api(historyPath,'POST',{clip_id:focusedClip});
+    await page.evaluate(()=>{
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForFunction(id=>document.querySelector('.history-play')?.dataset.historyPlay===id,focusedClip);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.historyPlay),focusedClip);
+    let holdHistoryRead;
+    const nextHistoryRead=new Promise(resolve=>{holdHistoryRead=resolve;});
+    await page.route(url=>url.pathname===historyPath,route=>holdHistoryRead(route),{times:1});
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    const pendingRead=await nextHistoryRead,refreshHistory=page.locator('#listening-history-refresh');
+    await refreshHistory.focus();await pendingRead.continue();await page.locator('.history-play').first().waitFor();
+    assert.equal(await refreshHistory.evaluate(button=>button===document.activeElement),true);
+    pass('Returning to the tab preserves focus on a reordered history song and respects focus moved while the list reloads');
     await page.screenshot({path:path.join(output,'history-desktop.png'),fullPage:false});
     await page.locator('#listening-history-dialog .close-dialog').first().click();
     assert.equal(recoveryChecks,0);
