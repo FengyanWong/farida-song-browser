@@ -37,6 +37,13 @@ CatalogDate = AwareDatetime | date
 CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "uploader_desc", "discovered"]
 
 
+def playlist_response(playlist):
+    # Restored SQLite IDs can exceed the range of exact JavaScript integers.
+    if abs(playlist["id"]) >= 2**53:
+        playlist["id_text"] = str(playlist["id"])
+    return playlist
+
+
 def csv_cell(value):
     # Prefix values that a spreadsheet could interpret as a formula.
     text = str(value or "")
@@ -412,11 +419,11 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists')
     def playlists():
-        return {'items': db.playlists()}
+        return {'items': [playlist_response(row) for row in db.playlists()]}
 
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
-        return db.save_playlist(body.name, body.clip_ids, summary=summary)
+        return playlist_response(db.save_playlist(body.name, body.clip_ids, summary=summary))
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
@@ -428,12 +435,13 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
-        return db.playlist(playlist_id)
+        return playlist_response(db.playlist(playlist_id))
 
     @app.patch('/api/playlists/{playlist_id}')
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
-        return db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
-                                expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
+        saved = db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
+                                 expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
+        return playlist_response(saved)
 
     @app.delete('/api/playlists/{playlist_id}')
     def remove_playlist(playlist_id: int, request: Request):

@@ -53,8 +53,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       }}});
     });
     const backup=await(await fetch(base+'/api/backup')).json();
-    const listCount=backup.tables.playlists.length;
     const stamp='2026-01-01T00:00:00Z';
+    // SQLite accepts decimal strings when restoring integer keys; converting these to Number merges the two IDs.
+    const neighbors=['9007199254740992','9007199254740993'];
+    for(const [i,id] of neighbors.entries()){
+      backup.tables.playlists.push({id,name:'相邻歌单 '+i,created_at:stamp,updated_at:stamp});
+      backup.tables.playlist_items.push({playlist_id:id,clip_id:fixtures[i].id,position:0});
+    }
+    const listCount=backup.tables.playlists.length;
     backup.tables.playlists.push({id:0,name:'恢复的歌单',created_at:stamp,updated_at:stamp});
     backup.tables.playlist_items.push({playlist_id:0,clip_id:fixtures[0].id,position:0});
     const token=(await(await fetch(base+'/api/session')).json()).token;
@@ -84,6 +90,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal((await fetch(base+zeroPath)).status,404);
     assert.equal((await(await fetch(base+'/api/playlists')).json()).items.length,listCount);
     pass('Restored playlist ID zero can be renamed and deleted in place, using the current revision for both changes');
+    const chooser=page.locator('#playlist-select'),playlistDialog=page.locator('#playlist-dialog');
+    async function openNeighbor(index){
+      await chooser.selectOption({label:'相邻歌单 '+index+' (1)'});await page.locator('#playlist-edit').click();
+      await playlistDialog.waitFor();
+      assert.equal(await page.locator('#playlist-name').inputValue(),'相邻歌单 '+index);
+      assert.equal(await playlistDialog.locator('[data-remove]').getAttribute('aria-label'),'移除 '+fixtures[index].display_song_title);
+    }
+    await openNeighbor(1);await page.locator('#playlist-name').fill('单独改名');
+    await page.locator('#playlist-save-button').click();await playlistDialog.waitFor({state:'hidden'});
+    assert.equal(await chooser.inputValue(),neighbors[1]);
+    await page.locator('#playlist-edit').click();await playlistDialog.waitFor();
+    assert.equal(await page.locator('#playlist-name').inputValue(),'单独改名');
+    page.once('dialog',dialog=>dialog.accept());await page.locator('#playlist-delete').click();
+    await playlistDialog.waitFor({state:'hidden'});
+    assert.equal((await fetch(base+'/api/playlists/'+neighbors[1])).status,404);
+    await openNeighbor(0);await playlistDialog.locator('.close-dialog').first().click();
+    pass('Adjacent restored 64-bit playlist IDs open their own songs; renaming and deleting one preserve the other');
     await page.locator('#play-all').click();await until(()=>plays.length===1);
     assert.equal(await page.locator('#player-queue button').count(),6);
     async function checkComposition(inputSelector, listSelector) {

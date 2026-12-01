@@ -636,7 +636,7 @@ export class PlaylistPlayer {
     const result=await this.api('/api/playlists');
     if (request!==this.playlistListRequest) return;
     const previous=id!=null && (editor ? this.currentEditor(editor) : !$('#playlist-dialog').open) && initial===select.value ? id : select.value;
-    select.innerHTML='<option value="">我的歌单</option>'+result.items.map(list=>`<option value="${list.id}">${e(list.name)} (${list.count})</option>`).join('');
+    select.innerHTML='<option value="">我的歌单</option>'+result.items.map(list=>`<option value="${e(list.id_text ?? list.id)}">${e(list.name)} (${list.count})</option>`).join('');
     if([...$('#playlist-select').options].some(option=>option.value===String(previous)))$('#playlist-select').value=String(previous);
     this.updatePlaylistButtons();
   }
@@ -705,7 +705,7 @@ export class PlaylistPlayer {
     window.addEventListener('beforeunload', this.warnBeforeUnload);
   }
   setDraft(list, add=[]) {
-    const original=list?.items ?? [], id=list?.id ?? null;
+    const original=list?.items ?? [], id=list?.id_text ?? list?.id ?? null;
     const items=id===null && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
     this.editing = {id, revision:list?.revision, savedName:list?.name ?? '',
                     savedIds:items.map(item=>item.id), items:[...items]};
@@ -908,16 +908,16 @@ export class PlaylistPlayer {
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
-      edit.id=result.id;edit.revision=result.revision;edit.savedName=name;edit.savedIds=ids;edit.conflict=false;
+      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedName=name;edit.savedIds=ids;edit.conflict=false;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
       try {
-        await this.loadPlaylists(result.id,edit);
+        await this.loadPlaylists(edit.id,edit);
       } catch {
         if (!this.currentEditor(edit)) {
           await this.refreshAfterPlaylistChange(edit);
           return;
         }
-        this.refreshListsOnClose={selectId:result.id};
+        this.refreshListsOnClose={selectId:edit.id};
         if (this.hasPlaylistChanges()) {
           $('#playlist-error').textContent='歌单已保存，之后的修改尚未保存。歌单列表暂时无法刷新，关闭编辑器后会重试。';
           return;
