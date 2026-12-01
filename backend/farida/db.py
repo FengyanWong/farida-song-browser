@@ -982,26 +982,29 @@ class Database:
             return self._read_playlist(con, playlist_id)
 
     @staticmethod
-    def _stored_playlist_revision(con, row):
-        ids = [item[0] for item in con.execute(
-            'SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id', (row['id'],))]
-        return playlist_revision(row, ids)
+    def _playlist_clip_ids(con, playlist_id):
+        return [item[0] for item in con.execute(
+            'SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id', (playlist_id,))]
 
     @staticmethod
     def _check_playlist_revision(con, playlist_id, expected_revision):
+        """Return the ordered clip IDs used for a guarded write, or None for an unguarded write."""
         if expected_revision is None:
             return
         row = con.execute('SELECT * FROM playlists WHERE id=?', (playlist_id,)).fetchone()
         if row is None:
             raise PlaylistConflict()
-        if Database._stored_playlist_revision(con, row) != expected_revision:
+        ids = Database._playlist_clip_ids(con, playlist_id)
+        if playlist_revision(row, ids) != expected_revision:
             raise PlaylistConflict()
+        return ids
 
     def save_playlist(self, name=None, clip_ids=None, playlist_id=None, *, expected_revision=None, summary=False):
         with self.connect() as con:
             con.execute('BEGIN IMMEDIATE')
+            ids = None
             if playlist_id is not None:
-                self._check_playlist_revision(con, playlist_id, expected_revision)
+                ids = self._check_playlist_revision(con, playlist_id, expected_revision)
             if name is not None:
                 name = name.strip()
                 if not 1 <= len(name) <= 80:
@@ -1038,8 +1041,9 @@ class Database:
                     raise
             if summary:
                 row = con.execute('SELECT * FROM playlists WHERE id=?', (playlist_id,)).fetchone()
-                revision = playlist_revision(row, ids) if clip_ids is not None else self._stored_playlist_revision(con, row)
-                return {'id': playlist_id, 'revision': revision}
+                if ids is None:
+                    ids = self._playlist_clip_ids(con, playlist_id)
+                return {'id': playlist_id, 'revision': playlist_revision(row, ids)}
             return self._read_playlist(con, playlist_id)
 
     def delete_playlist(self, playlist_id, *, expected_revision=None):
