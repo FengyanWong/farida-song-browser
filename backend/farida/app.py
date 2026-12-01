@@ -37,11 +37,17 @@ CatalogDate = AwareDatetime | date
 CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "uploader_desc", "discovered"]
 
 
-def playlist_response(playlist):
+def with_exact_id(record):
     # Restored SQLite IDs can exceed the range of exact JavaScript integers.
-    if abs(playlist["id"]) >= 2**53:
-        playlist["id_text"] = str(playlist["id"])
-    return playlist
+    if abs(record["id"]) >= 2**53:
+        record["id_text"] = str(record["id"])
+    return record
+
+
+def with_exact_source_ids(result):
+    for source in result["sources"]:
+        with_exact_id(source)
+    return result
 
 
 def csv_cell(value):
@@ -336,7 +342,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get("/api/overview")
     def overview(compact: bool=False):
-        return db.overview(compact=compact)
+        return with_exact_source_ids(db.overview(compact=compact))
 
     def real_login_only():
         if preview_mode:
@@ -419,11 +425,11 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists')
     def playlists():
-        return {'items': [playlist_response(row) for row in db.playlists()]}
+        return {'items': [with_exact_id(row) for row in db.playlists()]}
 
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
-        return playlist_response(db.save_playlist(body.name, body.clip_ids, summary=summary))
+        return with_exact_id(db.save_playlist(body.name, body.clip_ids, summary=summary))
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
@@ -435,13 +441,13 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
-        return playlist_response(db.playlist(playlist_id))
+        return with_exact_id(db.playlist(playlist_id))
 
     @app.patch('/api/playlists/{playlist_id}')
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
                                  expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
-        return playlist_response(saved)
+        return with_exact_id(saved)
 
     @app.delete('/api/playlists/{playlist_id}')
     def remove_playlist(playlist_id: int, request: Request):
@@ -479,16 +485,16 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         result = db.clip(clip_id)
         if not result:
             raise KeyError(clip_id)
-        return result
+        return with_exact_source_ids(result)
 
     @app.patch("/api/clips/{clip_id}/annotation")
     def annotation(clip_id: str, body: Annotation):
         db.annotate([clip_id],body.model_dump(exclude_none=True))
-        return db.clip(clip_id)
+        return clip(clip_id)
 
     @app.post("/api/clips/{clip_id}/automatic-title")
     def automatic_title(clip_id: str):
-        return db.reset_song_title(clip_id)
+        return with_exact_source_ids(db.reset_song_title(clip_id))
 
     @app.patch("/api/review/bulk")
     def bulk_annotation(body: BulkAnnotation):
@@ -521,7 +527,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get("/api/sources")
     def sources():
-        return db.sources()
+        return [with_exact_id(source) for source in db.sources()]
 
     @app.get("/api/sources/{source_id}/missing-links")
     def missing_links(source_id: int, after_id: int=0, limit: int=40):
@@ -534,12 +540,12 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post("/api/sources",status_code=201)
     def add_source(body: SourceCreate):
-        return db.add_source(body.display_name,body.url,body.singing_collection)
+        return with_exact_id(db.add_source(body.display_name,body.url,body.singing_collection))
 
     @app.patch("/api/sources/{source_id}")
     def update_source(source_id: int,body: SourceUpdate):
         try:
-            return db.update_source(source_id, body.model_dump(exclude_none=True))
+            return with_exact_id(db.update_source(source_id, body.model_dump(exclude_none=True)))
         except SourceInUse as error:
             raise HTTPException(409, "请先取消此来源的采集任务，再修改设置") from error
         except SourceConflict as error:

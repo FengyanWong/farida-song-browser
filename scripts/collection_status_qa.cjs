@@ -242,6 +242,41 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await list.locator('li').count(),0);assert.ok(await more.isHidden());
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);pass('Closing and reopening during a slow lookup preserves the new empty state');
+    // Restore as decimal strings so both adjacent SQLite integer IDs survive the fixture's JSON encoder.
+    const wideIds=['9007199254740992','9007199254740993'], names=['相邻来源甲','相邻来源乙'];
+    const backup=await(await fetch(base+'/api/backup')).json(), tables=backup.tables;
+    const queue=(await(await fetch(base+'/api/play-queue')).json()).items;
+    const videos=[...new Set(queue.map(item=>item.id.split(':')[0]))].slice(0,2);
+    const template=tables.sources.find(source=>source.source_type==='uploader');
+    for(const [i,id] of wideIds.entries()){
+      const uid=String(98123001+i);
+      tables.sources.push({...template,id,uid,canonical_url:'https://space.bilibili.com/'+uid,display_name:names[i],enabled:1});
+      tables.memberships.push({...tables.memberships.find(row=>row.video_bvid===videos[i]),source_id:id});
+    }
+    const token=(await(await fetch(base+'/api/session')).json()).token;
+    const restored=await fetch(base+'/api/restore',{method:'POST',headers:{'Content-Type':'application/json','X-Farida-Token':token},body:JSON.stringify(backup)});
+    assert.ok(restored.ok,await restored.text());
+    // Use the restored overview for these controls; collection requests stay intercepted above.
+    await page.route(url=>url.pathname==='/api/overview',route=>route.continue());
+    await page.reload();await page.locator('[data-view=catalog]').click();await page.locator('#filter-button').click();
+    const filtered=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/clips' && u.searchParams.has('source_id');});
+    await page.locator('#source-filter').selectOption({label:names[1]});
+    const response=await filtered;
+    assert.equal(new URL(response.url()).searchParams.get('source_id'),wideIds[1]);
+    const clips=(await response.json()).items;assert.ok(clips.length);
+    assert.deepEqual([...new Set(clips.map(clip=>clip.id.split(':')[0]))],[videos[1]]);
+    await page.locator('[data-view=sources]').click();
+    const wideCard=page.locator('.source-card').filter({has:page.getByRole('heading',{name:names[1],exact:true})});
+    await wideCard.locator('[data-edit-source]').click();
+    assert.equal(await page.locator('#source-name').inputValue(),names[1]);
+    await page.locator('#source-name').fill('改名后的来源乙');await page.locator('#source-form button[type=submit]').click();
+    const changedCard=page.locator('.source-card').filter({has:page.getByRole('heading',{name:'改名后的来源乙',exact:true})});
+    await changedCard.waitFor();await page.getByRole('heading',{name:names[0],exact:true}).waitFor();
+    const scanning=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/sync' && r.method()==='POST');
+    await changedCard.locator('[data-full-source]').click();
+    const scan=(await scanning).postDataJSON();assert.equal(scan.mode,'full');
+    assert.deepEqual(scan.source_ids.map(String),[wideIds[1]]);assert.deepEqual(errors,[]);
+    pass('Adjacent restored 64-bit source IDs filter the correct songs, rename independently and request a scan of the selected source');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe},null,2));
   }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}

@@ -528,7 +528,7 @@ class Database:
     def missing_songlist_links(self, source_id, after_id=0, limit=40):
         if not 1 <= limit <= 100 or not 0 <= after_id < 2**63:
             raise ValueError("歌单链接的分页参数无效。")
-        if not 0 < source_id < 2**63:
+        if not -(2**63) <= source_id < 2**63:
             raise KeyError(source_id)
         items = []
         next_after_id = None

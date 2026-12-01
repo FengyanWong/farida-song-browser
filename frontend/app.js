@@ -178,6 +178,7 @@ async function loadOverview() {
   const signature = JSON.stringify(o);
   if (signature === lastOverview) return;
   lastOverview = signature;
+  for (const source of o.sources) source.id=String(source.id_text ?? source.id);
   state.overview = o;
   $('#nav-included').textContent=o.included;
   for(const option of $('#clip-filter').options)option.textContent=`${clipFilters[option.value]} (${option.value==='all'?o.entries:o[option.value]})`;
@@ -443,7 +444,7 @@ function renderJob() {
   const banner=$('#job-banner');banner.hidden=!jobs.length;
   if(active) {
     const running=Object.entries(active.checkpoints).find(([,p])=>p.state==='running');
-    const source=state.overview.sources.find(s=>String(s.id)===running?.[0]);
+    const source=state.overview.sources.find(s=>s.id===running?.[0]);
     const progress=running?.[1];
     banner.innerHTML=`<span class="spinner"></span><span>${active.mode==='full'?'完整采集':'采集更新'} · ${e(source?.display_name || '准备中')} ${progress?.current_page?`· 第 ${progress.current_page} 页`:''} · 已检查 ${active.processed} 个视频 · ${jobAdditions(active)}</span><button class="button secondary small" data-cancel="${e(active.id)}" ${active.cancel_requested?'disabled':''}>${active.cancel_requested?'正在取消…':'取消采集'}</button>`;
     pet.setStatus('running');
@@ -473,7 +474,7 @@ function skippedVideos(job,key,openKeys) {
 }
 const pendingSourceToggles=new Set();
 async function toggleSource(button) {
-  const id=Number(button.dataset.toggleSource);
+  const id=button.dataset.toggleSource;
   if (pendingSourceToggles.has(id)) return;
   const source=state.overview.sources.find(source=>source.id===id);
   const data={enabled:!source.enabled,expected:{canonical_url:source.canonical_url,enabled:!!source.enabled}};
@@ -841,9 +842,9 @@ document.addEventListener('click',async event=>{
     if(button.dataset.cancel){await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});await loadOverview();}
     if(button.dataset.resume){notice('');await api(`/api/sync/${button.dataset.resume}/resume`,{method:'POST'});await loadOverview();}
     if(button.dataset.missingLinks)openMissingLinks(button.dataset.missingLinks);
-    if(button.dataset.scanSource)await startSync('incremental',[Number(button.dataset.scanSource)]);
-    if(button.dataset.fullSource)await startSync('full',[Number(button.dataset.fullSource)]);
-    if(button.dataset.editSource)showSource(state.overview.sources.find(s=>s.id===Number(button.dataset.editSource)));
+    if(button.dataset.scanSource)await startSync('incremental',[button.dataset.scanSource]);
+    if(button.dataset.fullSource)await startSync('full',[button.dataset.fullSource]);
+    if(button.dataset.editSource)showSource(state.overview.sources.find(s=>s.id===button.dataset.editSource));
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){notice(error.message,true);toast(error.message);if(error.status===401)await accountLogin.requireLogin();}
 });
