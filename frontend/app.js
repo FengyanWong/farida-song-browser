@@ -614,6 +614,17 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   }
 }
 function filtersChanged() {clearTimeout(searchTimer);closePageJump();state.page=1;state.expandedGroups.clear();clearSelection();loadClips();}
+function validFieldLengths(form,values,feedback) {
+  for (const field of form.querySelectorAll('[data-max-chars]')) {
+    const value=values[field.name] ?? '',limit=Number(field.dataset.maxChars);
+    // The API counts Unicode code points, including supplementary characters as one.
+    if (value.length>limit && (value.length>2*limit || Array.from(value).length>limit)) {
+      feedback.textContent=`${field.labels[0].textContent}最多 ${limit} 个字符。`;
+      feedback.hidden=false;field.focus();return false;
+    }
+  }
+  return true;
+}
 function updateSingingCollectionControl() {
   const checkbox=$('#singing-collection');
   let collection=false;
@@ -839,15 +850,7 @@ document.addEventListener('submit',async event=>{
   if(event.target.id!=='annotation-form')return;event.preventDefault();
   if (detailEditor?.form!==event.target) return;
   const changes=annotationChanges(detailEditor);
-  for (const [name,value] of Object.entries(changes)) {
-    const field=event.target.elements.namedItem(name), limit=Number(field.dataset.maxChars);
-    // The API counts Unicode code points, including supplementary characters as one.
-    if (value.length>limit && (value.length>2*limit || Array.from(value).length>limit)) {
-      const feedback=$('#detail-feedback');
-      feedback.textContent=`${field.labels[0].textContent}最多 ${limit} 个字符。`;
-      feedback.hidden=false;field.focus();return;
-    }
-  }
+  if (!validFieldLengths(event.target,changes,$('#detail-feedback'))) return;
   await saveAnnotation(detailEditor,changes,'修正已保存。');
 });
 document.addEventListener('change',event=>{
@@ -966,6 +969,7 @@ $('#source-form').onsubmit=async event=>{
     if(!Object.keys(data).length){dialog.close();return;}
     data.expected=expected;
   }
+  if (!validFieldLengths(event.target,data,$('#source-form-error'))) return;
   draft.saving=true;
   setSourceSaving(true);
   $('#source-form-error').textContent='';
