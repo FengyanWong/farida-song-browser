@@ -101,6 +101,19 @@ def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source
             assert sum(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in statements) == 1
 
 
+def test_flat_catalog_returns_filtered_total_when_page_offset_exceeds_sqlite_integer(settings, video):
+    # The page number fits in a signed 64-bit integer, but its two-song offset does not.
+    page = 2**62 + 1
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        db.save_video(db.source(1), video, [])
+        db.bookmark(video["bvid"] + ":100", True)
+        for filters, total in [({}, 2), ({"compact": True, "q": video["bvid"], "bookmarked": True}, 1)]:
+            response = client.get("/api/clips", params={"page": page, "page_size": 2, **filters})
+            assert response.status_code == 200
+            assert response.json() == {"items": [], "page": page, "page_size": 2, "total": total}
+
+
 def test_restored_bookmarks_with_tied_part_numbers_keep_the_same_page_order(db, source, video):
     pages = [*video["pages"], {**video["pages"][0], "cid": 300, "page": 3}]
     db.save_video(source, {**video, "pages": pages}, [])

@@ -750,7 +750,9 @@ class Database:
                     query = page_rows_sql(columns, ids_json)
                 else:
                     query = "SELECT " + columns + page_sql
-                items = list(dict_rows(con.execute(query, [*args, page_size, offset])))
+                # Any offset beyond SQLite's signed integer range is already past the last row.
+                sql_offset = min(offset, 2**63 - 1)
+                items = list(dict_rows(con.execute(query, [*args, page_size, sql_offset])))
                 # An empty later page may be anywhere beyond the last match.
                 if len(items) < page_size and (page == 1 or items):
                     total = offset + len(items)
