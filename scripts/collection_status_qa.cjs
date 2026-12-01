@@ -120,6 +120,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(legacyText,/旧任务未记录新增数/);assert.doesNotMatch(legacyText,/新增 0 个片段/);
     assert.match(await text(search),/标签搜索仅检查限定页数，不代表全部视频/);
     pass('Unstarted sources are distinct from legacy unknown counts, and tag discovery explains its bounded coverage');
+    const historyResumes=page.locator('#job-history [data-resume]');
+    const historyOrder=()=>historyResumes.evaluateAll(buttons=>buttons.map(button=>button.dataset.resume));
+    const jobOrder=overview.jobs.map(job=>job.id);
+    assert.deepEqual(await historyOrder(),jobOrder);
+    await historyResumes.first().focus();
+    const reordered={...overview,jobs:[...overview.jobs].reverse()};
+    await deliver(await holdPoll(),{json:reordered});
+    assert.deepEqual(await historyOrder(),[...jobOrder].reverse());
+    assert.equal(await historyResumes.last().evaluate(button=>button===document.activeElement),true,
+      'Resume focus should follow the same job when history rows move');
+    const originalOrderPoll=await holdPoll();
+    await historyResumes.first().focus();
+    await deliver(originalOrderPoll,{json:overview});
+    assert.deepEqual(await historyOrder(),jobOrder);
+    assert.equal(await historyResumes.last().evaluate(button=>button===document.activeElement),true,
+      'A pending refresh should preserve the newly focused job');
+    pass('A history refresh keeps Resume focus on the selected job as rows move, including focus changed during the request');
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
