@@ -32,7 +32,12 @@ export class AccountLogin {
       if (!qrHidden) this.poll(this.generation);
     });
     document.addEventListener('click',event=>{if(!event.target.closest('#account-menu-wrap'))this.toggleMenu(false);});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape')this.toggleMenu(false);});
+    document.addEventListener('keydown',event=>{
+      if (event.key!=='Escape' || $('#account-menu').hidden) return;
+      const returnFocus=$('#account-menu').contains(document.activeElement);
+      this.toggleMenu(false);
+      if (returnFocus) $('#account-toggle').focus({preventScroll:true});
+    });
   }
   canCollect() {return this.initialized && !this.loggingOut && (this.preview||this.auth?.state==='connected');}
   stop() {
