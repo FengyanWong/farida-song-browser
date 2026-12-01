@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
+from farida.backup import export_backup, restore_backup
 from farida.classifier import normalize_performer
 
 
@@ -100,8 +101,34 @@ def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source
             assert sum(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in statements) == 1
 
 
-@pytest.mark.parametrize("query", ["", "法里達"])
-def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, source, video, monkeypatch, query):
+def test_restored_bookmarks_with_tied_part_numbers_keep_the_same_page_order(db, source, video):
+    pages = [*video["pages"], {**video["pages"][0], "cid": 300, "page": 3}]
+    db.save_video(source, {**video, "pages": pages}, [])
+    ids = [f'{video["bvid"]}:{part["cid"]}' for part in pages]
+    for clip_id in ids:
+        db.bookmark(clip_id, True)
+    backup = export_backup(db)
+    parts = backup["tables"]["parts"]
+    parts.reverse()
+    for part in parts:
+        part["part_number"] = 1
+    backup["tables"]["annotations"] = [a for a in backup["tables"]["annotations"] if a["clip_id"] != ids[2]]
+    restore_backup(db, backup)
+
+    filters = {"status": "all", "bookmarked": True}
+    for compact in (False, True):
+        whole = db.clips(**filters, compact=compact)
+        whole_ids = [row["id"] for row in whole["items"]]
+        assert whole_ids == ids[:2]
+        for page_number, clip_id in enumerate(whole_ids, 1):
+            page = db.clips(**filters, compact=compact, page=page_number, page_size=1)
+            assert page["total"] == 2
+            assert [row["id"] for row in page["items"]] == [clip_id]
+
+
+@pytest.mark.parametrize(("query", "page_number", "cid"), [("", 1, 100), ("", 2, 200), ("法里達", 1, 100)])
+def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, source, video, monkeypatch,
+                                                                       query, page_number, cid):
     db.save_video(source, video, [])
     connect = db.connect
     writes = []
@@ -135,8 +162,8 @@ def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, sour
             yield reader
 
     monkeypatch.setattr(db, "connect", update_between_reads)
-    page = db.clips(q=query, page_size=1)
-    assert [(item["id"], item["active"]) for item in page["items"]] == [(video["bvid"] + ":100", 1)]
+    page = db.clips(q=query, page=page_number, page_size=1)
+    assert [(item["id"], item["active"]) for item in page["items"]] == [(f'{video["bvid"]}:{cid}', 1)]
     assert page["total"] == 2
     assert writes == [2]
     with connect() as con:

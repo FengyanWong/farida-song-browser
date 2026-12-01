@@ -299,7 +299,8 @@ def clip_order(sort):
         "discovered": "(SELECT MIN(julianday(m.first_seen_at)) FROM memberships m "
                       "WHERE m.video_bvid=p.video_bvid) DESC NULLS LAST, v.published_at DESC",
     }
-    return columns[sort] + ", p.video_bvid, p.part_number"
+    # Restored active parts can share a part number. Keep page boundaries stable across query plans.
+    return columns[sort] + ", p.video_bvid, p.part_number, p.id"
 
 
 def ordered_catalog_sql(columns, where, sort, grouped):
@@ -315,6 +316,11 @@ def ordered_catalog_sql(columns, where, sort, grouped):
             + query + " JOIN ordered ON ordered.id=p.id ORDER BY ordered.first_ordinal,ordered.ordinal")
 
 
+def page_rows_sql(columns, ids_json):
+    return (f"SELECT {columns} FROM json_each({ids_json}) requested CROSS JOIN parts p ON p.id=requested.value"
+            + CLIP_JOINS + " ORDER BY requested.key")
+
+
 def text_search_page(con, columns, where, args, order, offset, size):
     # Count matches in display order, keeping only the IDs needed for this page.
     ordered = "SELECT p.id" + CLIP_FROM + where + " ORDER BY " + order
@@ -326,8 +332,7 @@ def text_search_page(con, columns, where, args, order, offset, size):
             page_ids.append(clip_id)
     if not page_ids:
         return [], total
-    page = ("SELECT " + columns + " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
-            + CLIP_JOINS + " ORDER BY requested.key")
+    page = page_rows_sql(columns, "?")
     return list(dict_rows(con.execute(page, (encode(page_ids),)))), total
 
 
@@ -738,11 +743,14 @@ class Database:
             if q.strip() and video_reference(q) is None:
                 items, total = text_search_page(con, columns, where, args, order, offset, page_size)
             else:
-                rows = con.execute(
-                    "SELECT " + columns + CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?",
-                    [*args, page_size, offset],
-                )
-                items = list(dict_rows(rows))
+                page_sql = CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
+                if offset:
+                    # Skip earlier clips before reading their metadata and counting sibling parts.
+                    ids_json = "(SELECT json_group_array(id) FROM (SELECT p.id" + page_sql + "))"
+                    query = page_rows_sql(columns, ids_json)
+                else:
+                    query = "SELECT " + columns + page_sql
+                items = list(dict_rows(con.execute(query, [*args, page_size, offset])))
                 # An empty later page may be anywhere beyond the last match.
                 if len(items) < page_size and (page == 1 or items):
                     total = offset + len(items)
