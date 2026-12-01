@@ -224,6 +224,26 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await dialog.locator('.close-dialog').click();
     pass('Personal notes preserve leading and internal line breaks across editing, an explicit save and reopening');
     const manualA=await api(detailPath(clipA)),manualB=await api(detailPath(clipB));
+    await openDetail(clipB);await expand();
+    const beforeLimits=mutations.length,atLimit={};
+    for (const [name,field,limit] of [['display_song_title',titleInput,500],['song_group',group,200],['notes',note,5000]]) {
+      const value='歌'.repeat(limit-1)+'𠮷';
+      atLimit[name]=value;
+      await field.fill('');await field.focus();await page.keyboard.insertText(value+'曲');
+      assert.equal(await field.inputValue(),value+'曲');
+      await save.click();
+      assert.match(await dialog.locator('#detail-feedback').textContent(),new RegExp(String(limit)));
+      assert.equal(await field.evaluate(el=>document.activeElement===el),true);
+      assert.equal(mutations.length,beforeLimits);
+      await field.press('End');await field.press('Backspace');
+      assert.equal(await field.inputValue(),value);
+    }
+    await save.click();await dialog.waitFor({state:'hidden'});
+    assert.deepEqual(mutations.slice(beforeLimits),[atLimit]);
+    const stored=await api(detailPath(clipB));
+    for(const name of Object.keys(atLimit))assert.equal(stored[name],atLimit[name]);
+    await api(detailPath(clipB)+'/annotation','PATCH',{display_song_title:manualB.display_song_title,song_group:manualB.song_group,notes:manualB.notes});
+    pass('Song titles, groups and notes preserve supplementary characters at their limits and reject longer drafts before saving');
     let automaticWrites=0;
     page.on('request',req=>{if(req.method()==='POST' && req.url().endsWith('/automatic-title'))automaticWrites++;});
     await openDetail(clipA);await expand();assert.equal(await autoTitle.isVisible(),true);
