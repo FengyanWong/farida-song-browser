@@ -28,6 +28,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const search=overview.sources.find(source=>source.source_type==='search');
     assert.equal(uploaders.length,4);assert.ok(search);
     const [complete,paused,unstarted,legacy]=uploaders;
+    const initials=['𠮷','e\u0301','普'];
+    [complete,unstarted,legacy].forEach((source,i)=>{source.display_name=initials[i]+'测试来源';});
     const stamp='2026-10-22T09:25:00+00:00',success='2026-10-20T10:15:00+00:00';
     const restricted={source_id:paused.id,category:'restricted',upstream_code:-412,message:'test restriction',retry_at:'2026-09-06T10:01:30+00:00'};
     const unavailable={bvid:'BV0000000123',category:'unavailable',upstream_code:-404};
@@ -62,7 +64,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==base)return route.abort();
-      if(url.pathname.startsWith('/api/auth'))return route.fulfill({json:{state:'connected',stored:true,account:{uid:'123',name:'采集状态测试'},message:''}});
+      if(url.pathname.startsWith('/api/auth'))return route.fulfill({json:{state:'connected',stored:true,account:{uid:'123',name:'👩🏽‍🎤采集状态测试'},message:''}});
       if(url.pathname==='/api/overview'){
         if(holdNextOverview){holdNextOverview=false;heldOverview=route;return;}
         if(failNextOverview){failNextOverview=false;return route.fulfill({status:503,json:{detail:'测试失败'}});}
@@ -92,6 +94,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.goto(base+'/#sources');await page.locator('.source-card').first().waitFor();
     const card=source=>page.locator('.source-card').filter({has:page.locator(`[data-scan-source="${source.id}"]`)});
     const text=source=>card(source).textContent();
+    const avatars=await Promise.all([complete,unstarted,legacy].map(source=>card(source).locator('.source-avatar').textContent()));
+    assert.deepEqual([...avatars,await page.locator('#account-avatar').textContent()],[...initials,'👩🏽‍🎤']);
+    pass('Source and account avatars keep the complete first character for supplementary Han, combining accents, joined emoji and ordinary Chinese');
     const completedText=await text(complete);
     assert.match(completedText,/更新完成/);assert.match(completedText,/上次成功更新：2026/);
     assert.match(completedText,/新增 2 个片段.*其中 1 个已收录/);

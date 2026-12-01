@@ -1,4 +1,4 @@
-import { $, $$, icon, toast } from './ui.js';
+import { $, $$, avatarInitial, icon, toast } from './ui.js';
 
 const labels={checking:'正在验证登录',signed_out:'未登录',saved:'等待验证',connected:'已登录',expired:'登录已失效',unknown:'状态待检查',unavailable:'登录信息无法读取',preview:'演示模式'};
 const activeStates=new Set(['waiting','scanned']);
@@ -99,7 +99,7 @@ export class AccountLogin {
     $('#account-status').textContent=status;
     $('#account-toggle').classList.toggle('connected',auth.state==='connected');
     $('#account-toggle').setAttribute('aria-label',`${name}，${status}，账号设置`);
-    const avatar=$('#account-avatar');if(account)avatar.textContent=Array.from(account.name||'B')[0];else avatar.innerHTML=icon('user');
+    const avatar=$('#account-avatar');if(account)avatar.textContent=avatarInitial(account.name||'B');else avatar.innerHTML=icon('user');
     $('#account-uid').textContent=account?.uid?`UID ${account.uid}`:'';
     $('#account-detail').textContent=preview?'演示预览不连接真实账号。':auth.message||(auth.state==='connected'?'采集将使用此账号。':auth.stored?'本机已保存登录信息，验证后即可使用。':'请扫码登录，验证后开始采集。');
     $('#login-button').textContent=auth.stored?'更换账号':'扫码登录';$('#login-button').disabled=preview||this.busy;

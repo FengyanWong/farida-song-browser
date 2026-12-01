@@ -1,6 +1,12 @@
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 export function escape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
+export function avatarInitial(name) {
+  if (!name) return '';
+  if (graphemes) return graphemes.segment(name).containing(0).segment;
+  return String.fromCodePoint(name.codePointAt(0));
+}
 const paths = {
   play:'<path d="m8 4 12 8-12 8Z"/>',
   music:'<path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/>',
