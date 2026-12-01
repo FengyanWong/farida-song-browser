@@ -197,6 +197,7 @@ async function loadOverview() {
   renderJob();if(state.view==='sources')renderSources();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
+let requestedCatalogScope, requestedCatalogPage;
 const pendingBookmarks=new Set();
 function catalogScope(params) {
   if (!params) return null;
@@ -226,6 +227,12 @@ for(const button of sortButtons){
 }
 showColumnOrder(sortSelect.value);
 function guardCatalogResults(scope) {
+  // A background refresh of the same results keeps an outstanding Details click valid.
+  if (scope!==requestedCatalogScope || state.page!==requestedCatalogPage) {
+    ++detailRequest;
+    requestedCatalogScope=scope;
+    requestedCatalogPage=state.page;
+  }
   const stale=displayedCatalogScope!==undefined && displayedCatalogScope!==scope;
   $('#clip-rows').inert=stale;
   $('#select-page').inert=stale;
@@ -273,6 +280,7 @@ async function loadClips() {
     if (request!==state.request || scope!==catalogScope(parameters())) return;
     // Relative navigation starts from the page that is still on screen after a failed request.
     state.page=displayedCatalogScope===scope && state.clips ? state.clips.page : 1;
+    guardCatalogResults(scope);
     catalogLoadError=error.message;
     notice(error.message,true);
   } finally {
@@ -736,6 +744,7 @@ detailDialog.addEventListener('close',()=>{
   }
 });
 async function showDetail(id) {
+  if (state.page!==state.clips?.page) return;
   const request=++detailRequest;
   let clip;
   try { clip=await api('/api/clips/'+encodeURIComponent(id)); }

@@ -168,6 +168,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const [clipA,clipB]=await firstDetails.evaluateAll(buttons=>buttons.slice(0,2).map(b=>b.dataset.detail));
     const openDetail=async id=>{await page.locator(`[data-detail="${id}"]`).click();};
     const dialog=page.locator('#detail-dialog'),form=dialog.locator('#annotation-form');
+    async function checkDetailsAfterNavigation(navigate) {
+      const id=await firstDetails.first().getAttribute('data-detail'), pending=await holdDetailReply(id);
+      await openDetail(id);await pending.received;
+      await navigate();
+      await pending.release();await page.evaluate(()=>new Promise(requestAnimationFrame));
+      assert.equal(await dialog.isVisible(),false,'A late Details response opened over the new catalog');
+    }
+    await checkDetailsAfterNavigation(async()=>{
+      await page.locator('#next-page').click();
+      await page.locator(`[data-detail="${clipA}"]`).waitFor({state:'detached'});
+    });
+    const catalogSearch=page.locator('#search');
+    await checkDetailsAfterNavigation(()=>catalogSearch.fill('no-such-clip-for-details'));
+    await firstDetails.first().waitFor({state:'detached'});
+    await catalogSearch.fill('');await page.locator(`[data-detail="${clipA}"]`).waitFor();
+    pass('A delayed Details reply stays closed after paging or committing a new search');
     const expand=async()=>{await dialog.getByText('修改歌名、分组与备注',{exact:true}).click();};
     const note=form.locator('[name=notes]'),group=form.locator('[name=song_group]'),save=form.getByRole('button');
     const unloadGuarded=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
