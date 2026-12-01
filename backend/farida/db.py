@@ -403,15 +403,20 @@ class Database:
 
     def sources(self, include_status=False, *, recent_jobs=None):
         with self.connect() as con:
-            rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")]
+            if include_status:
+                con.execute("BEGIN")
+            return self._read_sources(con, include_status, recent_jobs)
+
+    def _read_sources(self, con, include_status, recent_jobs):
+        rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")]
         if include_status:
             if recent_jobs is None:
-                recent_jobs = self.jobs(OVERVIEW_JOB_LIMIT)
+                recent_jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT)
             for row in rows:
-                row["collection_status"] = self.collection_status(row, recent_jobs)
+                row["collection_status"] = self._read_collection_status(con, row, recent_jobs)
         return rows
 
-    def _latest_source_job(self, source, recent_jobs):
+    def _latest_source_job(self, con, source, recent_jobs):
         if recent_jobs is not None:
             for job in recent_jobs:
                 if source["id"] in job["source_ids"]:
@@ -421,16 +426,20 @@ class Database:
             if len(recent_jobs) < OVERVIEW_JOB_LIMIT:
                 return None
         # A rarely used source can have its latest compatible task outside the overview.
-        row = self.one("""SELECT * FROM sync_jobs j WHERE EXISTS
+        row = con.execute("""SELECT * FROM sync_jobs j WHERE EXISTS
             (SELECT 1 FROM json_each(j.source_ids) WHERE value=?)
             AND (json_extract(j.checkpoints, ?) IS NULL OR json_extract(j.checkpoints, ?)=?)
             ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT 1""",
-            (source['id'], f'$."{source["id"]}".source_url', f'$."{source["id"]}".source_url', source['canonical_url']))
-        return self.decode_job(row) if row else None
+            (source['id'], f'$."{source["id"]}".source_url', f'$."{source["id"]}".source_url', source['canonical_url'])).fetchone()
+        return self.decode_job(dict(row)) if row else None
 
     def collection_status(self, source, recent_jobs=None):
         """Describe the latest selected task even when its source never ran."""
-        job = self._latest_source_job(source, recent_jobs)
+        with self.connect() as con:
+            return self._read_collection_status(con, source, recent_jobs)
+
+    def _read_collection_status(self, con, source, recent_jobs):
+        job = self._latest_source_job(con, source, recent_jobs)
         successful = [source.get(key) for key in ('last_refresh_at','last_complete_scan_at','last_discovery_at') if source.get(key)]
         result = {'state': 'idle', 'last_success_at': max(successful) if successful else None,
                   'last_attempt_at': None, 'finished_at': None, 'processed': 0, 'added_clips': None,
@@ -1130,15 +1139,9 @@ class Database:
                 raise KeyError(clip_id)
 
     def overview(self, compact=False):
-        jobs = self.jobs(OVERVIEW_JOB_LIMIT)
-        if compact:
-            # Only the collector/resume endpoint needs the checkpoint traversal history.
-            for job in jobs:
-                for checkpoint in job['checkpoints'].values():
-                    checkpoint.pop('seen', None)
-                    checkpoint.pop('page_hashes', None)
         with self.connect() as con:
             con.execute("BEGIN")
+            jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT)
             counts = dict(con.execute("""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
                 SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
@@ -1147,8 +1150,15 @@ class Database:
             uploaders = list(dict_rows(con.execute(
                 "SELECT uploader_uid AS uid,uploader_name AS name,COUNT(*) AS submissions "
                 "FROM videos GROUP BY uploader_uid ORDER BY uploader_name")))
+            sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
+        if compact:
+            # Only the collector/resume endpoint needs the checkpoint traversal history.
+            for job in jobs:
+                for checkpoint in job['checkpoints'].values():
+                    checkpoint.pop('seen', None)
+                    checkpoint.pop('page_hashes', None)
         return {**{k: v or 0 for k,v in counts.items()}, "uploaders": uploaders,
-                "sources": self.sources(include_status=True, recent_jobs=jobs), "jobs": jobs}
+                "sources": sources, "jobs": jobs}
 
     def job(self, job_id):
         row = self.one("SELECT * FROM sync_jobs WHERE id=?", (job_id,))
@@ -1161,7 +1171,12 @@ class Database:
         return row
 
     def jobs(self, limit=20):
-        return [self.decode_job(r) for r in self.all("SELECT * FROM sync_jobs ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT ?", (limit,))]
+        with self.connect() as con:
+            return self._read_jobs(con, limit)
+
+    def _read_jobs(self, con, limit):
+        rows = con.execute("SELECT * FROM sync_jobs ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT ?", (limit,))
+        return [self.decode_job(row) for row in dict_rows(rows)]
 
     def save_job(self, job):
         self.execute("UPDATE sync_jobs SET state=?,checkpoints=?,processed=?,errors=?,finished_at=?,heartbeat=? WHERE id=?", (job["state"],encode(job["checkpoints"]),job["processed"],encode(job["errors"]),job.get("finished_at"),datetime.now(timezone.utc).isoformat(timespec="microseconds"),job["id"]))
