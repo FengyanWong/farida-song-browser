@@ -525,8 +525,8 @@ class Database:
     def verified_source(self, source_id, identity):
         self.execute("UPDATE sources SET resolved_name=?,verified_uid=?,verification_status='verified',verification_method=?,last_error=NULL WHERE id=?", (identity["name"],identity["uid"],identity["method"],source_id))
 
-    def missing_songlist_links(self, source_id, after_id=0, limit=40):
-        if not 1 <= limit <= 100 or not 0 <= after_id < 2**63:
+    def missing_songlist_links(self, source_id, after_id=None, limit=40):
+        if not 1 <= limit <= 100 or (after_id is not None and not -(2**63) <= after_id < 2**63):
             raise ValueError("歌单链接的分页参数无效。")
         if not -(2**63) <= source_id < 2**63:
             raise KeyError(source_id)
@@ -539,11 +539,12 @@ class Database:
                 raise KeyError(source_id)
             if source["source_type"] != "songlist":
                 raise ValueError("此来源不是整理歌单。")
+            cursor_clause = "AND c.id>?" if after_id is not None else ""
             rows = con.execute(
                 "SELECT c.id,c.song_title,c.original_artist,c.bvid FROM curated_songs c "
-                "WHERE c.source_id=? AND c.id>? AND c.bvid IS NOT NULL "
+                f"WHERE c.source_id=? {cursor_clause} AND c.bvid IS NOT NULL "
                 "AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.bvid=c.bvid) ORDER BY c.id",
-                (source_id, after_id),
+                (source_id, after_id) if after_id is not None else (source_id,),
             )
             for row in rows:
                 bvid = row["bvid"]

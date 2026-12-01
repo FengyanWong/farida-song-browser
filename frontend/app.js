@@ -529,7 +529,7 @@ let missingLinksView;
 const missingLinksDialog=$('#missing-links-dialog');
 function openMissingLinks(sourceId) {
   missingLinksView?.controller.abort();
-  missingLinksView={sourceId,after:0,count:0,loading:false,controller:new AbortController()};
+  missingLinksView={sourceId,count:0,loading:false,controller:new AbortController()};
   $('#missing-links-list').replaceChildren();
   $('#missing-links-more').hidden=true;
   missingLinksDialog.showModal();
@@ -543,7 +543,9 @@ async function loadMissingLinks() {
   more.setAttribute('aria-disabled','true');
   status.textContent='正在读取本机歌单…';
   try {
-    const page=await api(`/api/sources/${view.sourceId}/missing-links?after_id=${view.after}&limit=40`,{signal:view.controller.signal});
+    const query=new URLSearchParams({limit:'40'});
+    if (view.after!==undefined) query.set('after_id',view.after);
+    const page=await api(`/api/sources/${view.sourceId}/missing-links?${query}`,{signal:view.controller.signal});
     if (view!==missingLinksView || !missingLinksDialog.open) return;
     const previous=view.count;
     // Each songlist entry is independent, even if other entries share its title or BV.

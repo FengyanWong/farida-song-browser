@@ -530,10 +530,10 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         return [with_exact_id(source) for source in db.sources()]
 
     @app.get("/api/sources/{source_id}/missing-links")
-    def missing_links(source_id: int, after_id: int=0, limit: int=40):
+    def missing_links(source_id: int, after_id: int | None=None, limit: int=40):
         page = db.missing_songlist_links(source_id, after_id, limit)
         cursor = page["next_after_id"]
-        if cursor is not None and cursor >= 2**53:
+        if cursor is not None and abs(cursor) >= 2**53:
             # Browsers round large JSON integers. Keep the numeric cursor for existing clients.
             page["next_after_id_text"] = str(cursor)
         return page

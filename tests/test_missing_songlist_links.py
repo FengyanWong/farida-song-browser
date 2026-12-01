@@ -42,22 +42,28 @@ def test_missing_links_paginate_index_entries_and_omit_loaded_videos(settings, v
         assert db.jobs() == []
 
 
-def test_large_missing_link_cursor_round_trips_exactly(settings):
+def test_restored_missing_links_page_through_signed_ids(settings):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
-        db = client.app.state.db
-        sid = next(s["id"] for s in db.sources() if s["source_type"] == "songlist")
-        first_id = 2**53 + 1
-        with db.connect() as con:
-            con.executemany("INSERT INTO curated_songs VALUES(?,?,'歌曲','','','',?,'2026-01-01')", [
-                (sid, first_id, "BV0000000001"), (sid, first_id + 1, "BV0000000002"),
-            ])
+        backup = client.get("/api/backup").json()
+        sid = next(s["id"] for s in backup["tables"]["sources"] if s["source_type"] == "songlist")
+        ids = [-(2**63), -(2**53 + 1), -1, 0, 2**53 + 1, 2**63 - 1]
+        backup["tables"]["curated_songs"] = [
+            {"source_id": sid, "id": row_id, "song_title": "歌曲", "original_artist": "", "language": "",
+             "style": "", "bvid": "BV0000000001", "fetched_at": "2026-01-01"} for row_id in ids
+        ]
+        token = client.get("/api/session").json()["token"]
+        assert client.post("/api/restore", json=backup, headers={"X-Farida-Token": token}).status_code == 200
         path = f"/api/sources/{sid}/missing-links"
-        first = client.get(path, params={"limit": 1}).json()
-        assert first["next_after_id"] == first_id
-        assert first["next_after_id_text"] == str(first_id)
-        last = client.get(path, params={"limit": 1, "after_id": first["next_after_id_text"]}).json()
-        assert [row["id"] for row in last["items"]] == [first_id + 1]
-        assert last["next_after_id"] is None
+        params = {"limit": 1}
+        for row_id in ids:
+            page = client.get(path, params=params).json()
+            assert [row["id"] for row in page["items"]] == [row_id]
+            cursor = row_id if row_id != ids[-1] else None
+            assert page["next_after_id"] == cursor
+            if cursor is not None and abs(cursor) >= 2**53:
+                assert page["next_after_id_text"] == str(cursor)
+            params["after_id"] = page.get("next_after_id_text", cursor)
+        assert client.get(path, params={"after_id": ids[-1]}).json()["items"] == []
 
 
 def test_missing_links_reject_other_sources_and_invalid_pagination(settings):
@@ -67,7 +73,7 @@ def test_missing_links_reject_other_sources_and_invalid_pagination(settings):
         assert client.get("/api/sources/1/missing-links").status_code == 400
         assert client.get("/api/sources/12345/missing-links").status_code == 404
         assert client.get("/api/sources/999999999999999999999/missing-links").status_code == 404
-        for params in ({"limit": 0}, {"limit": 101}, {"after_id": -1}, {"after_id": 2**63}):
+        for params in ({"limit": 0}, {"limit": 101}, {"after_id": -(2**63) - 1}, {"after_id": 2**63}):
             assert client.get(path, params=params).status_code == 400
         assert client.get(path, params={"limit": 100}).json() == {
             "items": [], "next_after_id": None, "attribution": CURATOR, "source_url": URL,

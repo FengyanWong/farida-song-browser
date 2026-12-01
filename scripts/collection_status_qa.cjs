@@ -183,7 +183,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.getByRole('button',{name:'查看待补全链接'}).count(),1);
     assert.deepEqual(missingRequests,[]);
     await action.click();
-    const real=await(await fetch(base+missingPath+'?after_id=0&limit=40')).json();
+    const real=await(await fetch(base+missingPath+'?limit=40')).json();
     await until(async()=>/已显示|当前没有/.test(await status.textContent()));
     assert.equal(await list.locator('li').count(),real.items.length);
     for (const [i,item] of real.items.entries()) {
@@ -193,23 +193,28 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await dialog.getByRole('link',{name:/CLANNADOR/}).getAttribute('href'),real.source_url);
     assert.equal(await page.locator('nav [data-view]').count(),2);
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
-    assert.deepEqual(missingRequests,['?after_id=0&limit=40']);
+    assert.deepEqual(missingRequests,['?limit=40']);
     pass('Only the curated Sources card opens missing BV entries, on demand, with the original songlist attribution and real local catalog links');
 
     const pattern='**'+missingPath+'?**';
-    const entries=Array.from({length:42},(_,i)=>{
+    const pageEnds=[-9007199254740993n,0n,9007199254740993n];
+    const ids=pageEnds.flatMap(end=>Array.from({length:40},(_,i)=>end-39n+BigInt(i)));
+    ids.push(pageEnds[2]+1n,pageEnds[2]+2n);
+    const entries=ids.map((id,i)=>{
       const bvid='BV'+String(i+1).padStart(10,'0');
-      return {id:i+1,song_title:i<2?'同名 <夜曲>':'歌曲 '+(i+1),original_artist:i===1?'':'原唱 '+(i+1),bvid,url:'https://www.bilibili.com/video/'+bvid+'/'};
+      return {id:Number(id),song_title:i<2?'同名 <夜曲>':'歌曲 '+(i+1),original_artist:i===1?'':'原唱 '+(i+1),bvid,url:'https://www.bilibili.com/video/'+bvid+'/'};
     });
     const fixturePage=(items,next_after_id)=>({items,next_after_id,attribution:'CLANNADOR',source_url:'https://fareeda.songlist.cc/'});
-    const largeCursor='9007199254740993';
+    const cursors=[null,...pageEnds.map(String)],requested=[];
     let failMore=true;
     const pages=async route=>{
-      const after=new URL(route.request().url()).searchParams.get('after_id');
-      if(after==='0')return route.fulfill({json:{...fixturePage(entries.slice(0,40),Number(largeCursor)),next_after_id_text:largeCursor}});
-      assert.equal(after,largeCursor);
-      if(failMore){failMore=false;return route.fulfill({status:503,json:{detail:'读取失败测试'}});}
-      return route.fulfill({json:fixturePage(entries.slice(40),null)});
+      const after=new URL(route.request().url()).searchParams.get('after_id'),index=cursors.indexOf(after);
+      requested.push(after);assert.notEqual(index,-1);
+      if(index===1 && failMore){failMore=false;return route.fulfill({status:503,json:{detail:'读取失败测试'}});}
+      const next=pageEnds[index];
+      const result=fixturePage(entries.slice(40*index,40*(index+1)),next===undefined?null:Number(next));
+      if(next!==undefined && !Number.isSafeInteger(result.next_after_id))result.next_after_id_text=String(next);
+      return route.fulfill({json:result});
     };
     await page.route(pattern,pages);
     await action.click();await until(async()=>await list.locator('li').count()===40);
@@ -219,14 +224,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.doesNotMatch(await list.textContent(),/CLANNADOR|UP 主|上传时间/);
     await more.click();await until(async()=>await more.textContent()==='重试');
     assert.equal(await status.textContent(),'读取失败测试');assert.equal(await list.locator('li').count(),40);
-    await more.click();await until(async()=>await list.locator('li').count()===42);
-    assert.ok(await more.isHidden());assert.equal(await status.textContent(),'已显示 42 条');
-    assert.deepEqual(await list.locator('a').evaluateAll(nodes=>nodes.map(a=>a.href)),entries.map(item=>item.url));
+    await more.click();await until(async()=>await list.locator('li').count()===80);
     assert.equal(await list.locator('li a').nth(40).evaluate(el=>el===document.activeElement),true);
+    for(const count of [120,122]){
+      await more.click();await until(async()=>await list.locator('li').count()===count);
+    }
+    assert.deepEqual(requested,[null,cursors[1],cursors[1],'0',cursors[3]]);
+    assert.ok(await more.isHidden());assert.equal(await status.textContent(),'已显示 122 条');
+    assert.deepEqual(await list.locator('a').evaluateAll(nodes=>nodes.map(a=>a.href)),entries.map(item=>item.url));
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     await page.unroute(pattern,pages);
-    pass('Missing-link pagination retains distinct songlist entries and original artists; retry uses the same cursor and keyboard focus moves to the next page');
+    pass('Missing-link pagination preserves exact signed cursors and zero across retries, keeps distinct entries, and focuses the next page');
 
     let signalStart,release,finished;
     const started=new Promise(resolve=>{signalStart=resolve;}), hold=new Promise(resolve=>{release=resolve;}), late=new Promise(resolve=>{finished=resolve;});
