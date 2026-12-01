@@ -384,18 +384,24 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         return await login.logout()
 
     @app.get("/api/clips")
-    def clips(q: str="",status: Literal["included","excluded","needs_review","all"]="included",source_id: int | None=None,uploader: str | None=None,after: CatalogDate | None=None,before: CatalogDate | None=None,bookmarked: bool=False,sort: CatalogSort="newest",page: int=1,page_size: int=40,grouped: bool=False,compact: bool=False):
+    def clips(q: str="", status: Literal["included","excluded","needs_review","all"]="included",
+              source_id: int | None=None, uploader: str | None=None, after: CatalogDate | None=None,
+              before: CatalogDate | None=None, bookmarked: bool=False, sort: CatalogSort="newest",
+              page: int=1, page_size: int=40, grouped: bool=False, compact: bool=False, before_exclusive: bool=False):
         if page < 1 or not 1 <= page_size <= 100:
             raise ValueError("分页参数无效")
         query = db.grouped_clips if grouped else db.clips
-        return query(q=q,status=status,source_id=source_id,uploader=uploader,after=after,before=before,bookmarked=bookmarked,sort=sort,page=page,page_size=page_size,compact=compact)
+        return query(q=q, status=status, source_id=source_id, uploader=uploader, after=after, before=before,
+                     before_exclusive=before_exclusive, bookmarked=bookmarked, sort=sort, page=page,
+                     page_size=page_size, compact=compact)
 
     @app.get('/api/play-queue')
     def play_queue(q: str='', status: Literal['included','excluded','needs_review','all']='included', source_id: int | None=None,
                    uploader: str | None=None, after: CatalogDate | None=None, before: CatalogDate | None=None, bookmarked: bool=False,
-                   sort: CatalogSort='newest', grouped: bool=False):
+                   sort: CatalogSort='newest', grouped: bool=False, before_exclusive: bool=False):
         return {'items': db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
-                                          after=after, before=before, bookmarked=bookmarked, sort=sort, grouped=grouped)}
+                                          after=after, before=before, before_exclusive=before_exclusive,
+                                          bookmarked=bookmarked, sort=sort, grouped=grouped)}
 
     @app.get('/api/listening-history')
     def listening_history():
@@ -586,9 +592,13 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
             return job
 
     @app.get("/api/export")
-    def export(format: Literal["json","csv"]="csv",q: str="",status: Literal["included","excluded","needs_review","all"]="included",source_id: int | None=None,uploader: str | None=None,after: CatalogDate | None=None,before: CatalogDate | None=None,bookmarked: bool=False,sort: CatalogSort="newest",grouped: bool=False):
+    def export(format: Literal["json","csv"]="csv", q: str="", status: Literal["included","excluded","needs_review","all"]="included",
+               source_id: int | None=None, uploader: str | None=None, after: CatalogDate | None=None,
+               before: CatalogDate | None=None, bookmarked: bool=False, sort: CatalogSort="newest",
+               grouped: bool=False, before_exclusive: bool=False):
         filters = dict(q=q, status=status, source_id=source_id, uploader=uploader,
-                       after=after, before=before, bookmarked=bookmarked, sort=sort, grouped=grouped)
+                       after=after, before=before, before_exclusive=before_exclusive,
+                       bookmarked=bookmarked, sort=sort, grouped=grouped)
         stream = tempfile.SpooledTemporaryFile(max_size=256 * 1024, mode="w+", encoding="utf-8", newline="")
         try:
             with db.export_rows(format, **filters) as rows:

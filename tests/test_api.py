@@ -123,12 +123,13 @@ def test_restored_upload_offsets_sort_and_filter_by_instant(settings, video):
     app, _ = client_app(settings)
     with TestClient(app) as client:
         db = app.state.db
-        # Chronological order. The third upload is one microsecond before UTC midnight.
+        # The last two uploads on March 1 fall within one microsecond of UTC midnight.
         timestamps = {
             "BV0000000001": "2026-03-01T15:59:59+00:00",
             "BV0000000002": "2026-03-02T00:15:00+08:00",
             "BV0000000003": "2026-03-01T18:59:59.999999-05:00",
-            "BV0000000004": "2026-03-02T00:00:00+00:00",
+            "BV0000000004": "2026-03-01T18:59:59.999999999-05:00",
+            "BV0000000005": "2026-03-02T00:00:00+00:00",
         }
         source = db.source(1)
         for bvid in timestamps:
@@ -141,17 +142,27 @@ def test_restored_upload_offsets_sort_and_filter_by_instant(settings, video):
         ids = [f"{bvid}:100" for bvid in timestamps]
         utc_day = {"after": "2026-03-01", "before": "2026-03-01"}
         local_day = {"after": "2026-03-02T00:00:00+08:00", "before": "2026-03-02T23:59:59.999999+08:00"}
+        midnight = "2026-03-02T00:00:00Z"
+        last_microsecond = "2026-03-01T23:59:59.999999Z"
+        picker_day = {"after": "2026-03-01T00:00:00Z", "before": midnight, "before_exclusive": True}
         for path, options, expected in (
             ("/api/clips", {"sort": "newest"}, ids[::-1]),
             ("/api/clips", {"sort": "oldest", "grouped": True}, ids),
-            ("/api/play-queue", {"sort": "oldest", **utc_day}, ids[:3]),
+            ("/api/play-queue", {"sort": "oldest", **utc_day}, ids[:-1]),
             ("/api/export", {"format": "json", "sort": "oldest", **local_day}, ids[1:]),
+            ("/api/clips", {"after": last_microsecond, "before": last_microsecond}, ids[2:3]),
+            ("/api/clips", {"sort": "oldest", "before": "9999-12-31"}, ids),
+            ("/api/clips", {"sort": "oldest", "grouped": True, **picker_day}, ids[:-1]),
+            ("/api/play-queue", {"sort": "oldest", **picker_day}, ids[:-1]),
+            ("/api/export", {"format": "json", "sort": "oldest", **picker_day}, ids[:-1]),
         ):
             reply = client.get(path, params=options)
             assert reply.status_code == 200, reply.text
             data = reply.json()
             rows = data if isinstance(data, list) else data["items"]
             assert [row["id"] for row in rows] == expected
+        for after in (midnight, "2026-03-02T00:00:01Z"):
+            assert client.get("/api/clips", params={**picker_day, "after": after}).status_code == 400
 
 
 def test_source_settings_and_unknown_fields(settings):

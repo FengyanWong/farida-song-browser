@@ -109,13 +109,15 @@ function parameters() {
     const value=$('#'+key).value;
     if(!value)continue;
     const boundary=new Date(value+'T00:00:00');
-    if(key==='before'){
-      // A local day can have 23 or 25 hours when clocks change.
-      boundary.setHours(24,0,0,0);
-      boundary.setTime(boundary.getTime()-1);
+    // The midnight after a local date can be 23 or 25 hours from its start.
+    if(key==='before')boundary.setHours(24,0,0,0);
+    if(!Number.isFinite(boundary.getTime()) || (key==='before' && boundary.getUTCFullYear()>9999)){
+      // If the next midnight exceeds the API's last year, keep the inclusive date.
+      result.set(key,value);
+    }else{
+      result.set(key,boundary.toISOString());
+      if(key==='before')result.set('before_exclusive','true');
     }
-    const iso=Number.isFinite(boundary.getTime())?boundary.toISOString():value;
-    result.set(key,key==='before'?iso.replace(/\.999Z$/,'.999999Z'):iso);
   }
   if(state.filter==='bookmarked')result.set('bookmarked','true');
   if(state.grouped)result.set('grouped','true');

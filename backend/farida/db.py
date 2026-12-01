@@ -259,7 +259,9 @@ def upload_boundary(value, *, end):
         except OverflowError as exc:
             raise ValueError("上传日期超出支持范围") from exc
     if value is not None:
-        return str(value) + ("T23:59:59.999999+00:00" if end else "T00:00:00+00:00")
+        # Stored UTC hours are 00–23. The 24:00 fence includes every fractional
+        # second on this date, even on 9999-12-31 where the next date overflows.
+        return str(value) + ("T24:00:00+00:00" if end else "T00:00:00+00:00")
 
 
 def normalize_upload_dates(con):
@@ -670,7 +672,8 @@ class Database:
             metadata = json.loads(video["raw_metadata"])
         self.save_video(source, metadata, json.loads(video["tags"]), cached=video, collection_job=collection_job)
 
-    def filters(self, q="", status="included", source_id=None, uploader=None, after=None, before=None, bookmarked=False, **_):
+    def filters(self, q="", status="included", source_id=None, uploader=None, after=None, before=None, bookmarked=False,
+                before_exclusive=False, **_):
         clauses, args = ["p.active=1"], []
         if status != "all":
             clauses.append("a.inclusion_status=?")
@@ -698,14 +701,15 @@ class Database:
         if uploader:
             clauses.append("v.uploader_uid=?")
             args.append(uploader)
-        start, end = upload_boundary(after, end=False), upload_boundary(before, end=True)
-        if start and end and start > end:
+        start = upload_boundary(after, end=False)
+        end = upload_boundary(before, end=not before_exclusive)
+        if start and end and (start > end or (before_exclusive and start == end)):
             raise ValueError("起始上传日期不能晚于结束日期")
         if start:
             clauses.append("v.published_at>=?")
             args.append(start)
         if end:
-            clauses.append("v.published_at<=?")
+            clauses.append("v.published_at<?" if before_exclusive else "v.published_at<=?")
             args.append(end)
         if bookmarked:
             clauses.append("u.bookmarked=1")

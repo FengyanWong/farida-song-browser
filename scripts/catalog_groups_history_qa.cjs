@@ -825,7 +825,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       return url.pathname==='/api/clips' && url.searchParams.get('after')==='2020-01-01T00:00:00.000Z' && url.searchParams.has('before');
     });
     await range.getByLabel('结束上传日期').fill('2030-01-01');
-    assert.equal(new URL((await filteredDates).url()).searchParams.get('before'),'2030-01-01T23:59:59.999999Z');
+    const upperBound=new URL((await filteredDates).url()).searchParams;
+    assert.equal(upperBound.get('before'),'2030-01-02T00:00:00.000Z');
+    assert.equal(upperBound.get('before_exclusive'),'true');
     pass('Both upload dates and picker edges fit 320–390px widths; keyboard navigation and combined range requests work');
     let exportRequests=0, catalogReads=0;
     const countExports=request=>{
@@ -866,14 +868,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         });
         await view.goto(base+'/#catalog');
         await view.locator('#filter-button').click();
-        for(const [day,start,end] of boundaries){
+        for(const [day,start,end,exclusive=true] of boundaries){
           const filtered=view.waitForRequest(request=>{
             const url=new URL(request.url());
             return url.pathname==='/api/clips' && url.searchParams.get('after')===start && url.searchParams.get('before')===end;
           });
           await view.locator('#after').fill(day);
           await view.locator('#before').fill(day);
-          await filtered;
+          const params=new URL((await filtered).url()).searchParams;
+          assert.equal(params.get('before_exclusive'),exclusive?'true':null,zone+' '+day);
         }
         const [localDay,midnight]=boundaries[0];
         await view.clock.setFixedTime(new Date(midnight));
@@ -884,13 +887,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }finally{await local.close();}
     }
     await checkLocalDays('Asia/Shanghai',[
-      ['2026-03-02','2026-03-01T16:00:00.000Z','2026-03-02T15:59:59.999999Z']
+      ['2026-03-02','2026-03-01T16:00:00.000Z','2026-03-02T16:00:00.000Z'],
+      ['9999-12-31','9999-12-30T16:00:00.000Z','9999-12-31T16:00:00.000Z']
     ]);
     await checkLocalDays('Europe/London',[
-      ['2026-03-29','2026-03-29T00:00:00.000Z','2026-03-29T22:59:59.999999Z'],
-      ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-25T23:59:59.999999Z']
+      ['2026-03-29','2026-03-29T00:00:00.000Z','2026-03-29T23:00:00.000Z'],
+      ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-26T00:00:00.000Z'],
+      ['9999-12-31','9999-12-31T00:00:00.000Z','9999-12-31',false]
     ]);
-    pass('Upload date filters include the final microsecond of local days across both London clock changes; backup filenames follow local dates');
+    pass('Upload date filters end at the following local midnight across clock changes and support the final calendar date; backup filenames follow local dates');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe,blockedExternalRequests:blocked.length},null,2));
   }finally{await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}
