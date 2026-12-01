@@ -1114,12 +1114,18 @@ class Database:
                 for checkpoint in job['checkpoints'].values():
                     checkpoint.pop('seen', None)
                     checkpoint.pop('page_hashes', None)
-        counts = self.one("""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
-            SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
-            SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
-            SUM(COALESCE(u.bookmarked,0)) AS bookmarked
-            FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""")
-        return {**{k: v or 0 for k,v in counts.items()}, "uploaders": self.all("SELECT uploader_uid AS uid,uploader_name AS name,COUNT(*) AS submissions FROM videos GROUP BY uploader_uid ORDER BY uploader_name"), "sources": self.sources(include_status=True, recent_jobs=jobs), "jobs": jobs}
+        with self.connect() as con:
+            con.execute("BEGIN")
+            counts = dict(con.execute("""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
+                SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
+                SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
+                SUM(COALESCE(u.bookmarked,0)) AS bookmarked
+                FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
+            uploaders = list(dict_rows(con.execute(
+                "SELECT uploader_uid AS uid,uploader_name AS name,COUNT(*) AS submissions "
+                "FROM videos GROUP BY uploader_uid ORDER BY uploader_name")))
+        return {**{k: v or 0 for k,v in counts.items()}, "uploaders": uploaders,
+                "sources": self.sources(include_status=True, recent_jobs=jobs), "jobs": jobs}
 
     def job(self, job_id):
         row = self.one("SELECT * FROM sync_jobs WHERE id=?", (job_id,))
