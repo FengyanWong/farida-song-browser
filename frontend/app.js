@@ -444,6 +444,22 @@ function jobAdditions(job) {
   if(!checkpoints.length||checkpoints.some(cp=>cp.added_clips==null))return '新增数未记录';
   return `新增 ${checkpoints.reduce((n,cp)=>n+cp.added_clips,0)} 个片段（已收录 ${checkpoints.reduce((n,cp)=>n+(cp.added_included||0),0)}）`;
 }
+function renderJobBanner(banner, message, jobId, action, label, disabled) {
+  let button=banner.querySelector('button');
+  if (action && button?.dataset[action]===jobId) {
+    // Keep the actual button mounted so a Space press survives a progress update.
+    button.previousElementSibling.innerHTML=message;
+  } else {
+    banner.innerHTML=(action==='cancel'?'<span class="spinner"></span>':'')+`<span>${message}</span>`;
+    if (!action) return;
+    button=document.createElement('button');
+    button.className='button secondary small';
+    button.dataset[action]=jobId;
+    banner.append(button);
+  }
+  button.disabled=!!disabled;
+  if (button.textContent!==label) button.textContent=label;
+}
 function renderJob() {
   const jobs=state.overview?.jobs || [];const active=jobs.find(j=>['running','queued'].includes(j.state));
   const blocked=!!active||!accountLogin.canCollect();
@@ -453,13 +469,16 @@ function renderJob() {
     const running=Object.entries(active.checkpoints).find(([,p])=>p.state==='running');
     const source=state.overview.sources.find(s=>s.id===running?.[0]);
     const progress=running?.[1];
-    banner.innerHTML=`<span class="spinner"></span><span>${active.mode==='full'?'完整采集':'采集更新'} · ${e(source?.display_name || '准备中')} ${progress?.current_page?`· 第 ${progress.current_page} 页`:''} · 已检查 ${active.processed} 个视频 · ${jobAdditions(active)}</span><button class="button secondary small" data-cancel="${e(active.id)}" ${active.cancel_requested?'disabled':''}>${active.cancel_requested?'正在取消…':'取消采集'}</button>`;
+    const message=`${active.mode==='full'?'完整采集':'采集更新'} · ${e(source?.display_name || '准备中')} ${progress?.current_page?`· 第 ${progress.current_page} 页`:''} · 已检查 ${active.processed} 个视频 · ${jobAdditions(active)}`;
+    renderJobBanner(banner,message,active.id,'cancel',active.cancel_requested?'正在取消…':'取消采集',active.cancel_requested);
     pet.setStatus('running');
   } else if(jobs[0]) {
     const job=jobs[0],failed=['paused','failed','interrupted'].includes(job.state);
     const error=job.errors[0];
     const message=error?errorText(error):job.state==='interrupted'?'上次应用退出时采集未完成，已保存进度。':job.state==='cancelled'?'采集已取消，已保存的歌曲仍然保留。':'';
-    banner.innerHTML=`<span><b>${e(labels[job.state]||job.state)}</b> · ${jobAdditions(job)}${message?`<br><small>${e(message)}</small>`:''}</span>${['paused','failed','interrupted','cancelled'].includes(job.state)?`<button class="button secondary small" data-resume="${e(job.id)}" ${blocked?'disabled':''}>继续任务</button>`:''}`;
+    const summary=`<b>${e(labels[job.state]||job.state)}</b> · ${jobAdditions(job)}${message?`<br><small>${e(message)}</small>`:''}`;
+    const canResume=['paused','failed','interrupted','cancelled'].includes(job.state);
+    renderJobBanner(banner,summary,job.id,canResume?'resume':null,'继续任务',blocked);
     pet.setStatus(failed?'failed':state.view==='catalog'&&state.filter==='needs_review'?'waiting':'idle');
   } else pet.setStatus('idle');
 }

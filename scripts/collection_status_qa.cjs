@@ -18,7 +18,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
   const service=spawn(path.resolve(exe||'.venv/Scripts/python.exe'),args,{cwd:path.resolve('.'),stdio:'ignore',windowsHide:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
   const context=await browser.newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1440,height:1000}});
-  const page=await context.newPage(),checks=[],errors=[],resumeRequests=[];
+  const page=await context.newPage(),checks=[],errors=[],resumeRequests=[],cancelRequests=[];
   const pass=message=>{checks.push(message);console.log('Passed: '+message);};
   page.on('pageerror',error=>errors.push(error.message));
   try{
@@ -82,6 +82,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         Object.assign(unstarted.collection_status,{state:'queued',can_resume:false});
         return route.fulfill({json:task});
       }
+      if(/^\/api\/sync\/[^/]+\/cancel$/.test(url.pathname) && route.request().method()==='POST'){
+        cancelRequests.push(url.pathname);return route.fulfill({json:{}});
+      }
       if(url.pathname.startsWith('/api/sync'))return route.fulfill({status:409,json:{detail:'QA prevents upstream collection'}});
       return route.continue();
     });
@@ -120,6 +123,24 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(legacyText,/旧任务未记录新增数/);assert.doesNotMatch(legacyText,/新增 0 个片段/);
     assert.match(await text(search),/标签搜索仅检查限定页数，不代表全部视频/);
     pass('Unstarted sources are distinct from legacy unknown counts, and tag discovery explains its bounded coverage');
+    const bannerButton=page.locator('#job-banner button');
+    const bannerFocused=()=>bannerButton.evaluate(button=>button===document.activeElement);
+    const updateBanner=async job=>deliver(await holdPoll(),{json:{...overview,jobs:[job,...overview.jobs.slice(1)]}});
+    await bannerButton.focus();await updateBanner({...task,processed:33});
+    assert.ok(await bannerFocused(),'Resume should keep focus for the same job');
+    const running={...task,state:'running'};
+    await updateBanner(running);assert.equal(await bannerButton.getAttribute('data-cancel'),task.id);
+    assert.equal(await bannerFocused(),false,'A focused Resume must not transfer to Cancel');
+    await bannerButton.focus();await page.keyboard.down('Space');
+    await updateBanner({...running,id:'replacement-task'});
+    assert.equal(await bannerFocused(),false,'Cancel must not transfer to a different job');
+    await page.keyboard.up('Space');await updateBanner(running);
+    assert.deepEqual(cancelRequests,[],'Releasing Space must not cancel a replacement job');
+    await bannerButton.focus();await page.keyboard.down('Space');await updateBanner({...running,processed:34});
+    assert.ok(await bannerFocused(),'Cancel should keep focus after a progress update');
+    await page.keyboard.up('Space');await page.locator('#job-banner [data-resume]').waitFor();
+    assert.deepEqual(cancelRequests,['/api/sync/'+task.id+'/cancel']);
+    pass('A Space press spanning a progress update cancels the same job once and leaves replacement jobs alone');
     const historyResumes=page.locator('#job-history [data-resume]');
     const historyOrder=()=>historyResumes.evaluateAll(buttons=>buttons.map(button=>button.dataset.resume));
     const jobOrder=overview.jobs.map(job=>job.id);
