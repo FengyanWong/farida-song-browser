@@ -73,7 +73,7 @@ def now():
 
 UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 MICROSECOND = timedelta(microseconds=1)
-UPLOAD_TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:[.,]([0-9]+))?(Z|[+-]\d{2}:\d{2})")
+ZONED_TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:[.,]([0-9]+))?(Z|[+-]\d{2}:[0-5][0-9])")
 
 
 def history_microseconds(value):
@@ -260,25 +260,29 @@ def upload_boundary(value, *, end):
         return str(value) + ("T24:00:00+00:00" if end else "T00:00:00+00:00")
 
 
+def utc_timestamp(value):
+    stamp = ZONED_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+    if not stamp:
+        return None
+    clock, fraction, offset = stamp.groups()
+    try:
+        parsed = datetime.fromisoformat(clock + ("+00:00" if offset == "Z" else offset))
+        utc = parsed.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
+    except (ValueError, OverflowError):
+        return None
+    # Keep sub-microsecond digits from backups while matching datetime's usual six places.
+    digits = (fraction or "").rstrip("0")
+    return utc + ("." + digits.ljust(6, "0") if digits else "") + "+00:00"
+
+
 def normalize_upload_dates(con):
     # Compare and sort the stored UTC strings using the ordinary published_at index.
     # Freshly collected videos already use whole seconds in this format.
     dates = con.execute("SELECT DISTINCT published_at FROM videos "
                         "WHERE published_at NOT GLOB '????-??-??T??:??:??+00:00'").fetchall()
     for (value,) in dates:
-        stamp = UPLOAD_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
-        if not stamp:
-            continue
-        clock, fraction, offset = stamp.groups()
-        try:
-            parsed = datetime.fromisoformat(clock + ("+00:00" if offset == "Z" else offset))
-            utc = parsed.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
-        except (ValueError, OverflowError):
-            continue
-        # Keep any sub-microsecond digits from backups while matching datetime's usual six places.
-        digits = (fraction or "").rstrip("0")
-        normalized = utc + ("." + digits.ljust(6, "0") if digits else "") + "+00:00"
-        if normalized != value:
+        normalized = utc_timestamp(value)
+        if normalized is not None and normalized != value:
             con.execute("UPDATE videos SET published_at=? WHERE published_at=?", (normalized, value))
 
 
@@ -979,8 +983,11 @@ class Database:
                 "missing": len(targets) - len(found), "unavailable": len(found) - len(items)}
 
     def playlists(self):
-        return self.all('SELECT l.*,(SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id) AS count '
-                        'FROM playlists l ORDER BY l.updated_at DESC,l.id DESC')
+        rows = self.all('SELECT l.*,(SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id) AS count '
+                        'FROM playlists l')
+        # The raw timestamp is part of the revision. Convert it only for display ordering.
+        rows.sort(key=lambda row: (utc_timestamp(row['updated_at']) or '', row['id']), reverse=True)
+        return rows
 
     @staticmethod
     def _read_playlist(con, playlist_id):

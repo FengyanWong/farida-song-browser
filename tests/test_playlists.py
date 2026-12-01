@@ -77,6 +77,32 @@ def test_empty_playlist_patch_preserves_chooser_order_and_another_editors_revisi
             assert client.patch(target, json={}, headers=headers).status_code == 409
 
 
+def test_restored_playlist_chooser_orders_by_instant_and_preserves_timestamps(settings):
+    stamps = {
+        1: '2026-10-22T06:00:00.1234020001-05:00',
+        2: '2026-10-22T11:00:00.123402000Z',
+        3: '2026-10-22T09:30:00.123402-01:30',
+        4: '2026-10-22T14:00:00.123401+03:00',
+        5: 'unknown', 6: '2027-01-01T00:00:00',
+    }
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        client.headers['X-Farida-Token'] = client.get('/api/session').json()['token']
+        db = client.app.state.db
+        for playlist_id, stamp in stamps.items():
+            db.execute('INSERT INTO playlists(id,name,created_at,updated_at) VALUES(?,?,?,?)',
+                       (playlist_id, f'歌单 {playlist_id}', '2020-01-01T00:00:00Z', stamp))
+        revision = client.get('/api/playlists/1').json()['revision']
+        snapshot = client.get('/api/backup').json()
+        assert client.post('/api/restore', json=snapshot).status_code == 200
+
+        items = client.get('/api/playlists').json()['items']
+        # IDs 3 and 2 denote equal instants. ID 1 is a tenth of a nanosecond newer.
+        assert [row['id'] for row in items[:4]] == [1, 3, 2, 4]
+        assert {row['id']: row['updated_at'] for row in items} == stamps
+        headers = {'X-Farida-Playlist-Revision': revision}
+        assert client.patch('/api/playlists/1', headers=headers, json={}).json()['revision'] == revision
+
+
 def test_conditional_playlist_requests_preserve_newer_and_deleted_versions(settings, video, monkeypatch):
     # All writes happen within the very same clock tick, including a delete and recreation.
     fixed = datetime.fromisoformat('2026-01-02T03:04:05+00:00')
