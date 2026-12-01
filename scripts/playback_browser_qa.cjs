@@ -171,15 +171,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const finalSongRequests=requests.length;
     await page.locator('#player-toggle').click();
     await page.waitForFunction(()=>document.querySelector('#player-status').textContent==='已暂停');
-    await page.locator('#player-next').click();
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
+    await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+    await page.locator('#mini-player').waitFor();
+    assert.equal(await page.locator('#mini-player-next').isDisabled(),true);
     assert.equal(await page.locator('#player-status').textContent(),'已暂停');
     await page.locator('#player-toggle').click();
     await page.waitForFunction(()=>document.querySelector('#player-status').textContent==='正在播放');
-    await page.locator('#player-next').click();
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
     assert.equal(await page.locator('#player-status').textContent(),'正在播放');
     await page.waitForFunction(()=>document.querySelector('#song-video').ended && document.querySelector('#player-status').textContent==='歌单已播放完');
     assert.equal(requests.length,finalSongRequests);
-    pass('Next on the last song preserves paused or playing status until the media ends');
+    pass('Next is disabled in the main and mini players on the final song with repeat off');
 
     assert.ok((await page.locator('#song-video').getAttribute('src')).endsWith('_part2'));
     const replayHistory=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/listening-history'
@@ -193,6 +196,19 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.waitForFunction(()=>document.querySelector('#song-video').currentSrc.endsWith('_part2'));
     pass('Replaying a finished song starts at the first segment and records a new listen');
 
+    await page.locator('#song-video').evaluate(video=>{video.loop=true;});
+    await page.locator('#player-shuffle').click();
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
+    await page.locator('#player-repeat').click();
+    await startClick('#player-next');
+    assert.equal(requests.at(-1),saved.items[0].id);
+    await page.locator('#player-repeat').click();
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
+    await page.locator('#player-repeat').click();await page.locator('#player-shuffle').click();
+    await page.locator('#song-video').evaluate(video=>{video.loop=false;});
+    pass('List repeat enables Next for a one-song shuffled queue and single-song repeat leaves manual Next disabled');
+
+    const beforeDeletion=requests.length;
     const deleted=await fetch(base+'/api/playlists/'+savedId,{method:'DELETE',headers:{'X-Farida-Token':token}});
     assert.ok(deleted.ok);
     await page.locator('#playlist-play').click();
@@ -200,7 +216,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-play').isDisabled(),true);
     assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
     assert.equal(await page.locator('#player-queue-name').textContent(),saved.name);
-    assert.equal(requests.length,finalSongRequests+1);
+    assert.equal(requests.length,beforeDeletion);
     await page.locator('#player-close').click();mode='normal';
     pass('Playing a playlist deleted in another session refreshes the chooser and preserves the current queue');
 

@@ -136,11 +136,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     lookup=()=>({category:'unsupported'});const allFailed=requests.length;
     await start();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);
     assert.equal(requests.length,allFailed+3);assert.ok((await page.locator('#player-status').textContent()).includes('没有可继续'));
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
     pass('A queue of unsupported clips stops after each song is tried once, even with list repeat');
     await repeat('单曲循环');await page.locator('#playlist-select').selectOption(String(single.id));const singleFailed=requests.length;
     await start();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);assert.equal(requests.length,singleFailed+1);
     await repeat('列表循环');await page.locator('#player-shuffle').click();await page.locator('#playlist-select').selectOption(String(playlist.id));const shuffleFailed=requests.length;
     await start();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);assert.equal(requests.length,shuffleFailed+3);assert.equal(new Set(requests.slice(shuffleFailed)).size,3);
+    assert.equal(await page.locator('#player-next').isDisabled(),true);
     pass('A single unavailable song and a shuffled all-failed queue also stop without repeat loops');await page.locator('#player-shuffle').click();await stop();
     await page.reload();await page.locator('#playlist-select').selectOption(String(playlist.id));
     await page.waitForFunction(()=>document.querySelector('#player-skip-unavailable').getAttribute('aria-pressed')==='true');

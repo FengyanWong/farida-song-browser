@@ -388,7 +388,17 @@ export class PlaylistPlayer {
     $('#player-skip-unavailable').textContent=this.skipUnavailable?'跳过失效：开':'跳过失效：关';
     $('#player-skip-unavailable').setAttribute('aria-pressed',String(this.skipUnavailable));
     $('#player-prev').disabled=this.previousPosition()<0;
-    $('#player-next').disabled=!this.queue.length;
+    $('#player-next').disabled=!this.hasManualNext();
+  }
+  hasManualNext() {
+    const skipped=this.skipUnavailable?this.unavailable.size:0;
+    if(this.repeat==='all')return this.queue.length>skipped;
+    if(!this.shuffle)return this.nextIndex(false)!==undefined;
+    // Checking the button must not draw a random song or start a new shuffle cycle.
+    const remaining=this.queue.length-this.visited.size;
+    if(!remaining)return false;
+    if(remaining>skipped)return true;
+    return this.queue.some((_,index)=>!this.visited.has(index)&&!this.unavailable.has(index));
   }
   nextIndex(ended,skipping=false) {
     const allowed=index=>!(this.skipUnavailable&&this.unavailable.has(index));
