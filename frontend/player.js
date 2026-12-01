@@ -936,6 +936,7 @@ export class PlaylistPlayer {
       $('#playlist-name').focus();return;
     }
     const ids=edit.items.map(item=>item.id), updating=edit.id!=null && !asCopy;
+    const saveHadFocus=document.activeElement===$(asCopy?'#playlist-save-copy':'#playlist-save-button');
     edit.saving=true;this.updateEditorActions();
     try {
       const data={name};
@@ -963,7 +964,12 @@ export class PlaylistPlayer {
       toast(this.hasPlaylistChanges()?'已保存。之后的修改请再次保存。':asCopy?'已另存为新歌单。':'歌单已保存在此电脑。');
     } catch(error) {this.showEditorError(edit,error);}
     finally {
-      edit.saving=false;if(this.currentEditor(edit))this.updateEditorActions();
+      edit.saving=false;
+      if(this.currentEditor(edit)){
+        this.updateEditorActions();
+        if(saveHadFocus && document.activeElement===document.body)
+          $(edit.conflict?'#playlist-save-copy':'#playlist-save-button').focus({preventScroll:true});
+      }
     }
   }
   async remove() {

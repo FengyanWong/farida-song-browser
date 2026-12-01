@@ -304,6 +304,19 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await page.locator('#playlist-edit').click();await editor.waitFor({state:'visible'});
     const target = url => url.pathname==='/api/playlists/'+savedId;
+    const saveAction=page.locator('#playlist-save-button');
+    await nameInput.fill('第一版');
+    for (const moveFocus of [true,false]) {
+      const message=moveFocus?'写入失败，请稍后重试':'暂时无法保存';
+      await page.route(target,async route=>{
+        if(moveFocus)await nameInput.focus();
+        await route.fulfill({status:503,json:{detail:message}});
+      },{times:1});
+      await saveAction.press('Enter');
+      await page.locator('#playlist-error').filter({hasText:message}).waitFor();
+      assert.equal(await nameInput.inputValue(),'第一版');
+      assert.equal(await (moveFocus?nameInput:saveAction).evaluate(el=>el===document.activeElement),true);
+    }
     let releaseSave, announceSave;
     const hold = new Promise(resolve=>{releaseSave=resolve;});
     const submitted = new Promise(resolve=>{announceSave=resolve;});
@@ -316,8 +329,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await route.continue();
     });
     try {
-      await nameInput.fill('第一版');
-      await page.locator('#playlist-save-button').click();await submitted;
+      await page.keyboard.press('Enter');await submitted;
       assert.equal(await page.locator('#playlist-add-results').isDisabled(),true);
       await nameInput.fill('第二版');
     } finally {releaseSave();}
@@ -326,6 +338,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await editor.isVisible(),true);
     assert.equal(await unloadGuarded(),true);
     assert.equal((await(await fetch(base+'/api/playlists/'+savedId)).json()).name,'第一版');
+    pass('After a failed playlist save, Enter retries the draft and focus stays on another control if the user moved there');
     await page.locator('#playlist-save-button').click();await editor.waitFor({state:'hidden'});
     assert.equal((await(await fetch(base+'/api/playlists/'+savedId)).json()).name,'第二版');
     assert.equal(await unloadGuarded(),false);
