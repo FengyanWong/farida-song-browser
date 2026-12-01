@@ -683,7 +683,7 @@ export class PlaylistPlayer {
     $('#playlist-add-results').textContent=edit.resolving==='results'?'正在加入…':'加入当前筛选结果';
     $('#playlist-save-button').disabled=busy;
     $('#playlist-save-button').hidden=!!edit.conflict;
-    $('#playlist-delete').hidden=!edit.id || !!edit.conflict;
+    $('#playlist-delete').hidden=edit.id==null || !!edit.conflict;
     $('#playlist-delete').disabled=busy;
     $('#playlist-save-copy').hidden=!edit.conflict;
     $('#playlist-save-copy').disabled=busy;
@@ -705,9 +705,9 @@ export class PlaylistPlayer {
     window.addEventListener('beforeunload', this.warnBeforeUnload);
   }
   setDraft(list, add=[]) {
-    const original=list?.items ?? [];
-    const items=!list?.id && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
-    this.editing = {id:list?.id ?? null, revision:list?.revision, savedName:list?.name ?? '',
+    const original=list?.items ?? [], id=list?.id ?? null;
+    const items=id===null && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
+    this.editing = {id, revision:list?.revision, savedName:list?.name ?? '',
                     savedIds:items.map(item=>item.id), items:[...items]};
     const overflow=original.length-items.length+this.addItems(add).overflow;
     $('#playlist-import').open=false;
@@ -717,7 +717,7 @@ export class PlaylistPlayer {
     $('#playlist-search').value='';$('#playlist-search-clear').hidden=true;
     $('#playlist-name').value=this.editing.savedName;
     $('#playlist-error').textContent=overflow?`歌单最多 20,000 首，另有 ${overflow} 首未加入。`:'';
-    $('#playlist-dialog-title').textContent=this.editing.id?'编辑歌单':'新建歌单';
+    $('#playlist-dialog-title').textContent=id===null?'新建歌单':'编辑歌单';
     this.renderEditing();
   }
   addItems(items) {
@@ -900,7 +900,7 @@ export class PlaylistPlayer {
       $('#playlist-error').textContent=name?`歌单名称最多 ${maxPlaylistNameLength} 个字符。`:'请输入歌单名称。';
       $('#playlist-name').focus();return;
     }
-    const ids=edit.items.map(item=>item.id), updating=!!edit.id && !asCopy;
+    const ids=edit.items.map(item=>item.id), updating=edit.id!=null && !asCopy;
     edit.saving=true;this.updateEditorActions();
     try {
       const data={name};
@@ -933,7 +933,7 @@ export class PlaylistPlayer {
   }
   async remove() {
     const edit=this.editing;
-    if (!edit?.id || edit.conflict || edit.saving || edit.resolving || !confirm('删除这个歌单并放弃本页修改？已采集的片段和收藏会保留。')) return;
+    if (edit?.id==null || edit.conflict || edit.saving || edit.resolving || !confirm('删除这个歌单并放弃本页修改？已采集的片段和收藏会保留。')) return;
     const name=$('#playlist-name').value, ids=edit.items.map(item=>item.id);
     edit.saving=true;this.updateEditorActions();
     try {
