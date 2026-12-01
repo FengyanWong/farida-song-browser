@@ -321,11 +321,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await Promise.all([catalogResponse(),classify(page,clipA,'needs_review')]);
     await Promise.all([catalogResponse(),lateStatus.release()]);
     const bulkReview=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/review/bulk');
-    await Promise.all([catalogResponse(),page.locator('[data-bulk=included]').click()]);
+    const includeSelected=page.locator('[data-bulk=included]');
+    await Promise.all([catalogResponse(),includeSelected.press('Enter')]);
     const reviewed=await bulkReview;
     assert.equal(reviewed.request().postDataJSON().expected_statuses[clipA],'needs_review');
     assert.deepEqual(await reviewed.json(),{updated:1,conflicts:[]});
     assert.equal((await api(detailPath(clipA))).inclusion_status,'included');
+    await until(async()=>await includeSelected.isEnabled());
+    assert.ok(await page.locator('#select-page').evaluate(el=>el===document.activeElement),
+      'Completing a keyboard bulk review should return focus to Select page');
+    await page.keyboard.press('Space');assert.ok(await page.locator('#select-page').isChecked());
+    await page.keyboard.press('Space');
     await Promise.all([catalogResponse(),page.locator('#clip-filter').selectOption('included')]);
     pass('A delayed detail response preserves the latest review status for a subsequent bulk action');
 
@@ -348,12 +354,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         const response=await route.fetch();bulkSeen(await response.json());
         await bulkGate;await route.fulfill({response});
       },{times:1});
-      await page.locator('[data-bulk=included]').click();
+      await includeSelected.press('Enter');
       try {
         assert.deepEqual(await receivedBulk,{updated:1,conflicts:[clipA]});
         await checkRow(page,clipB).uncheck();await checkRow(page,clipB).check();await checkRow(page,clipD).check();
+        await page.locator('#search').focus();
       } finally {releaseBulk();}
-      await until(async()=>await page.locator('[data-bulk=included]').isEnabled());
+      await until(async()=>await includeSelected.isEnabled());
+      assert.ok(await page.locator('#search').evaluate(el=>el===document.activeElement),
+        'A pending bulk review should preserve the newer focus');
       assert.match(await page.locator('#toast').textContent(),/已保存 1 个片段.*1 个片段.*已跳过/);
       assert.equal((await api(detailPath(clipA))).inclusion_status,'excluded');
       assert.equal(await checkRow(page,clipB).isChecked(),true);assert.equal(await checkRow(page,clipD).isChecked(),true);

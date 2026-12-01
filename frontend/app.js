@@ -628,11 +628,15 @@ function selectedClips() {
 }
 function clearSelection() {state.selected.clear();updateSelection();}
 function updateSelection({syncClipCheckboxes=true}={}) {
-  $('#bulk-bar').hidden=!state.selected.size;
+  const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
   const items=state.clips?.items || [],selected=items.filter(i=>state.selected.has(i.id)).length;
+  if (!state.selected.size && (bar.contains(focused) || (!items.length && focused===selectPage))) {
+    (items.length ? selectPage : $('#clip-filter')).focus({preventScroll:true});
+  }
+  bar.hidden=!state.selected.size;
   $('#selected-count').textContent = `已选择 ${state.selected.size} 项` + (selected < state.selected.size ? `（本页 ${selected} 项）` : '');
-  $('#select-page').checked=items.length>0 && selected===items.length;
-  $('#select-page').indeterminate=selected>0 && selected<items.length;
+  selectPage.checked=items.length>0 && selected===items.length;
+  selectPage.indeterminate=selected>0 && selected<items.length;
   $$('[data-select-group]').forEach(input=>{
     const ids=state.clips.groups[Number(input.dataset.selectGroup)].clip_ids,count=ids.filter(id=>state.selected.has(id)).length;
     input.checked=ids.length>0&&count===ids.length;input.indeterminate=count>0&&count<ids.length;
@@ -856,8 +860,10 @@ document.addEventListener('click',async event=>{
     if(button.dataset.classify)await saveAnnotation(detailEditor,{inclusion_status:button.dataset.classify},'已保存你的决定，后续采集会保留。');
     if(button.id==='detail-auto-title')await saveAnnotation(detailEditor,{},'已使用自动歌名。',{automaticTitle:true});
     if(button.dataset.bulk){
+      if (button.getAttribute('aria-disabled')==='true') return;
       const selected=[...state.selected.values()].map(selection=>({id:selection.clip.id,selection,expected:selection.expectedStatus}));
-      $$('[data-bulk]').forEach(el=>el.disabled=true);
+      const actions=$$('[data-bulk]');
+      actions.forEach(el=>el.setAttribute('aria-disabled','true'));
       let saved=0, skipped=0;
       const resultMessage=()=>`已保存 ${saved} 个片段的决定。`+(skipped?`${skipped} 个片段的状态已改变或已移除，已跳过。`:'');
       try {
@@ -873,7 +879,7 @@ document.addEventListener('click',async event=>{
       } catch(error) {
         if(saved || skipped){await refresh();error.message=resultMessage()+'其余片段未能处理。'+error.message;}
         throw error;
-      } finally{$$('[data-bulk]').forEach(el=>el.disabled=false);}
+      } finally{actions.forEach(el=>el.removeAttribute('aria-disabled'));}
     }
     if(button.dataset.cancel){await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});await loadOverview();}
     if(button.dataset.resume){notice('');await api(`/api/sync/${button.dataset.resume}/resume`,{method:'POST'});await loadOverview();}
@@ -903,11 +909,7 @@ document.addEventListener('change',event=>{
   });
   updateSelection({syncClipCheckboxes:clipId===undefined});
 });
-$('#clear-selection').onclick=event=>{
-  const hadFocus=document.activeElement===event.currentTarget;
-  clearSelection();
-  if (hadFocus) $('#select-page').focus({preventScroll:true});
-};
+$('#clear-selection').onclick=clearSelection;
 try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}
 $('#group-songs').checked=state.grouped;
 $('#group-songs').onchange=()=>{state.grouped=$('#group-songs').checked;try{localStorage.setItem('farida-grouped',String(state.grouped));}catch{}filtersChanged();};
