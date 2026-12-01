@@ -1,4 +1,4 @@
-import { $, $$, escape as e, icon, toast, copyClipLinks } from './ui.js';
+import { $, escape as e, icon, toast, copyClipLinks } from './ui.js';
 import { bindPlaylistDrag } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
@@ -165,7 +165,7 @@ export class PlaylistPlayer {
     if (this.compact) this.releaseQueueRows();
     else if (!$('#music-player').hidden && this.queue.length && !list.childElementCount) {
       this.renderQueue();
-      const selected=list.querySelector('[aria-current]');
+      const selected=this.queueButton(list,this.index);
       if(selected)list.scrollTop=selected.offsetTop-list.offsetTop-45;
     }
     if(persist)this.persistPreferences();
@@ -251,6 +251,13 @@ export class PlaylistPlayer {
     this.setQueueTabStop(null);
     $('#player-queue').replaceChildren();
   }
+  queueButton(list,index) {
+    if (index<0 || !list.firstElementChild) return null;
+    // A filtered row can sit earlier in the list than its original queue index.
+    const button=list.children[index]?.firstElementChild;
+    if (button?.dataset.queueIndex===String(index)) return button;
+    return list.querySelector(`[data-queue-index="${index}"]`);
+  }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
     const query=this.queueSearch.read(),rows=this.matchingItems(this.queue,query);
@@ -258,7 +265,7 @@ export class PlaylistPlayer {
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     if (searchOnly && showsSearchResults(list, rows, 'queueIndex')) return;
     list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
-    this.setQueueTabStop(list.querySelector('[aria-current]') || list.querySelector('button'));
+    this.setQueueTabStop(this.queueButton(list,this.index) || list.querySelector('button'));
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
   }
   status(message) {$('#player-status').textContent=message;}
@@ -574,6 +581,7 @@ export class PlaylistPlayer {
     this.remember();
     const generation=++this.generation;
     this.abort?.abort();this.abort=new AbortController();
+    const previousIndex=this.index;
     this.index=index;this.segments=[];this.loading=true;this.failed=false;this.handlingFailure=null;
     if(this.shuffle)this.visited.add(index);
     if(!recovering){this.logicalPlay={id:this.queue[index].id,recorded:false,pending:false};this.recoveryAttempts=0;}
@@ -585,8 +593,9 @@ export class PlaylistPlayer {
     $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;
     this.modeButtons();
     $('#player-retry').hidden=true;$('#player-resume').hidden=true;
-    $$('#player-queue [aria-current]').forEach(button=>button.removeAttribute('aria-current'));
-    const list=$('#player-queue'), selected=$(`[data-queue-index="${index}"]`,list);
+    const list=$('#player-queue');
+    this.queueButton(list,previousIndex)?.removeAttribute('aria-current');
+    const selected=this.queueButton(list,index);
     selected?.setAttribute('aria-current','true');
     // When browsing with the keyboard, automatic playback keeps the focused row in view.
     if (selected && !list.contains(document.activeElement)) {
