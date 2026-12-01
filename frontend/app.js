@@ -154,9 +154,14 @@ function setView(view, rememberView=false) {
   saveRoute(rememberView);renderJob();
   if(view==='sources'){renderSources();accountLogin.refresh();}else loadClips();
 }
+const filterOptionMarkup=new WeakMap();
 function optionList(selector, rows, getValue, getLabel, first) {
-  const el=$(selector),selected=el.value;
-  el.innerHTML=`<option value="">${first}</option>`+rows.map(r=>`<option value="${e(getValue(r))}">${e(getLabel(r))}</option>`).join('');
+  const el=$(selector);
+  const markup=`<option value="">${first}</option>`+rows.map(r=>`<option value="${e(getValue(r))}">${e(getLabel(r))}</option>`).join('');
+  if (filterOptionMarkup.get(el)===markup) return;
+  const selected=el.value;
+  el.innerHTML=markup;
+  filterOptionMarkup.set(el,markup);
   if([...el.options].some(o=>o.value===selected))el.value=selected;
 }
 let overviewRequest = 0;
