@@ -4,6 +4,7 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
+from farida import classifier
 from farida.app import create_app
 from farida.db import Database
 
@@ -12,6 +13,26 @@ def save_index(db, bvid, *titles):
     source = next(source for source in db.sources() if source["source_type"] == "songlist")
     db.save_songlist(source, [{"id": index, "song_title": title, "original_artist": "", "language": "", "style": "",
                               "bvid": bvid} for index, title in enumerate(titles, 1)])
+
+
+def test_multipart_refresh_normalizes_each_curated_title_once(db, source, video, monkeypatch):
+    credits = {"ＭＯＯＮ", "ＳＵＮ"}
+    save_index(db, video["bvid"], *credits)
+    video["pages"][0]["part"] = "《Moon》"
+    video["pages"][1]["part"] = "《Sun》"
+    normalize = classifier.normalize
+    scanned = []
+
+    def count_credit(value):
+        if value in credits:
+            scanned.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr(classifier, "normalize", count_credit)
+    db.save_video(source, video, [])
+    assert sorted(scanned) == sorted(credits)
+    clips = [db.clip(f"{video['bvid']}:{part['cid']}") for part in video["pages"]]
+    assert [clip["display_song_title"] for clip in clips] == ["ＭＯＯＮ", "ＳＵＮ"]
 
 
 def test_user_can_reset_only_title_to_latest_local_credit_and_resume_refreshes(settings, video):

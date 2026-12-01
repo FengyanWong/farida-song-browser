@@ -28,11 +28,18 @@ def is_singing_collection(source):
             and bool(source.get("singing_collection")) and source.get("verification_status") == "verified")
 
 
-def matching_curated_song(part_title, multipart, titles):
-    if multipart and titles:
-        target = normalize(part_title.strip().strip("《》"))
-        titles = {title for title in titles if normalize(title) == target}
-    return next(iter(titles)) if len(titles) == 1 else None
+def curated_song_matcher(titles: set[str], multipart: bool):
+    """Prepare one video's curated credits for lookup by part caption."""
+    if not multipart or not titles:
+        only_title = next(iter(titles)) if len(titles) == 1 else None
+        return lambda caption: only_title
+
+    by_title = {}
+    for title in titles:
+        key = normalize(title)
+        # Distinct spellings with the same normalized text are ambiguous.
+        by_title[key] = None if key in by_title else title
+    return lambda caption: by_title.get(normalize(caption.strip().strip("《》")))
 
 
 def song_title_and_quote(video_title, part_title, multipart, curated_song=None):

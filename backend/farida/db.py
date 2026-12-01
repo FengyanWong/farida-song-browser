@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from .adapter import BVID, decode_link_ampersands, parse_source, validated_video, video_has_uploader
-from .classifier import (SINGING_COLLECTION_TYPES, classify, is_singing_collection, matching_curated_song,
+from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
                          mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
@@ -597,7 +597,7 @@ class Database:
         with self.connect() as con:
             added_clips = added_included = 0
             curated_titles = {row[0] for row in con.execute('SELECT song_title FROM curated_songs WHERE bvid=?', (bvid,))}
-            multipart = len(data["pages"]) > 1
+            match_curated = curated_song_matcher(curated_titles, len(data["pages"]) > 1)
             con.execute("INSERT INTO videos(" + ",".join(fields) + ") VALUES(" + ",".join("?" for _ in fields) + ") ON CONFLICT(bvid) DO UPDATE SET " + ",".join(f"{k}=excluded.{k}" for k in fields if k != "bvid"), list(fields.values()))
             con.execute("INSERT INTO memberships VALUES(?,?,?,?) ON CONFLICT(source_id,video_bvid) DO UPDATE SET last_seen_at=excluded.last_seen_at", (source["id"],bvid,stamp,stamp))
             # Prefer verified singing evidence from any source that still lists this BV.
@@ -622,7 +622,7 @@ class Database:
                     part = {**part, "part": ""}
                 clip_id = f"{bvid}:{part['cid']}"
                 con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),duration_seconds(part.get("duration"))))
-                curated = matching_curated_song(part.get("part", ""), multipart, curated_titles)
+                curated = match_curated(part.get("part", ""))
                 title,status,reason,version = classify(data,part,tags,classification_source,
                                                       curated_song=curated, performer_mentioned=performer_mentioned)
                 previous = unseen_parts.pop(clip_id, None)
@@ -1080,8 +1080,8 @@ class Database:
             multipart = not clip["active"] or clip["part_count"] > 1
             part_title = clip["raw_part_title"] or ""
             titles = {entry["song_title"] for entry in clip["songlist_credits"]}
-            curated = matching_curated_song(part_title, multipart, titles)
-            title, _ = song_title_and_quote(clip["raw_title"], part_title, multipart, curated)
+            match_curated = curated_song_matcher(titles, multipart)
+            title, _ = song_title_and_quote(clip["raw_title"], part_title, multipart, match_curated(part_title))
             if not title.strip():
                 raise ValueError("本机没有可用的原始歌名，已保留手动歌名。")
             fields = [field for field in clip["manual_fields"] if field != "display_song_title"]
