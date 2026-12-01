@@ -8,6 +8,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
+from .adapter import numeric_id
 from .db import Database, encode, now
 from .songlist import URL as SONGLIST_URL
 
@@ -29,6 +30,22 @@ PUBLIC_COLUMNS = {
     "curated_songs": ("source_id", "id", "song_title", "original_artist", "language", "style",
                       "bvid", "fetched_at"),
 }
+
+
+def _public_staff(staff):
+    credits = []
+    if not isinstance(staff, list):
+        return credits
+    for member in staff:
+        if not isinstance(member, dict) or type(member.get("mid")) not in (int, str):
+            continue
+        try:
+            numeric_id(member["mid"])
+        except ValueError:
+            continue
+        name = member.get("name")
+        credits.append({"mid": member["mid"], "name": name if isinstance(name, str) else ""})
+    return credits
 
 
 def public_snapshot(database_path):
@@ -60,8 +77,7 @@ def public_snapshot(database_path):
             "owner": {"mid": int(video["uploader_uid"]), "name": video["uploader_name"]},
             "pages": [{key: part.get(key) for key in ("cid", "page", "part", "duration")}
                       for part in (original.get("pages") or [])],
-            "staff": [{"mid": member["mid"], "name": member.get("name", "")}
-                      for member in (original.get("staff") or []) if isinstance(member, dict) and member.get("mid")],
+            "staff": _public_staff(original.get("staff")),
             "stat": {key: statistics.get(key)
                      for key in ("view", "like", "coin", "favorite", "share", "reply", "danmaku")},
         })

@@ -15,7 +15,14 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
     video["private_response_field"] = "do-not-publish"
     video["owner"]["private_field"] = "do-not-publish"
     video["pages"][0]["private_field"] = "do-not-publish"
-    video["staff"] = [{"mid": 123, "name": "Public coauthor", "private_field": "do-not-publish"}]
+    video["staff"] = [
+        {"mid": 123, "name": "Public coauthor", "private_field": "do-not-publish"},
+        {"mid": "456", "name": {"private_field": "do-not-publish"}},
+        {"mid": {"id": 789}, "name": "Invalid nested ID"},
+        {"mid": "unknown", "name": "Invalid text ID"},
+        None,
+        "Invalid entry",
+    ]
     db.save_video(source, video, ["法里达", "直播切片", "翻唱"])
     clip_id = f"{video['bvid']}:100"
     db.bookmark(clip_id, True)
@@ -26,9 +33,19 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
     assert "do-not-publish" not in serialized
     assert "user_state" not in snapshot["tables"]
     assert "sync_jobs" not in snapshot["tables"]
-    assert "Public coauthor" in serialized
+    metadata = json.loads(snapshot["tables"]["videos"][0]["raw_metadata"])
+    assert metadata["staff"] == [{"mid": 123, "name": "Public coauthor"}, {"mid": "456", "name": ""}]
     assert db.clip(clip_id)["notes"] == "do-not-publish"
     assert db.clip(clip_id)["bookmarked"] == 1
+
+
+def test_public_export_ignores_scalar_staff(db, source, video, tmp_path):
+    db.save_video(source, {**video, "staff": 1}, [])
+    write_public_catalog(db.path, tmp_path)
+    snapshot = json.loads((tmp_path / "catalog.json").read_text(encoding="utf-8"))
+    metadata = json.loads(snapshot["tables"]["videos"][0]["raw_metadata"])
+    assert metadata["bvid"] == video["bvid"]
+    assert metadata["staff"] == []
 
 
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
