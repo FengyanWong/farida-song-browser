@@ -81,7 +81,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Dragging filtered rows uses full playlist positions and preserves every hidden song in relative order');
 
     await open();await page.locator('#playlist-search').fill('筛选');
-    await page.locator('#playlist-items [data-drag-index="5"]').focus();await page.keyboard.press('ArrowUp');reorder(5,4);
+    const handle=page.locator('#playlist-items [data-drag-index="5"]');
+    const unsaved=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    for(const chord of ['Meta+ArrowDown','Control+ArrowUp','Shift+ArrowDown','Alt+ArrowUp']){
+      await handle.press(chord);
+      assert.equal(await unsaved(),false,chord+' must leave the saved playlist order intact');
+    }
+    await handle.press('ArrowUp');reorder(5,4);assert.equal(await unsaved(),true);
+    await page.keyboard.press('ArrowDown');reorder(4,5);assert.equal(await unsaved(),false);
+    pass('Modified arrows leave the playlist clean; plain arrows move the song and can restore its original position');
+    await handle.press('ArrowUp');reorder(5,4);
     await page.locator('#playlist-items [data-item="4"][data-move="1"]').click();reorder(4,5);
     await save();assert.deepEqual(await ids(),expected);pass('Handle keyboard arrows and existing move buttons both reorder the full playlist while filtered');
 

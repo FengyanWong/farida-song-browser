@@ -107,8 +107,9 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
   function click(event) {if(suppressClick){event.preventDefault();event.stopImmediatePropagation();suppressClick=false;}}
   function key(event) {
     if(event.key==='Escape'&&drag){event.preventDefault();event.stopPropagation();finish();return;}
+    if (!['ArrowUp','ArrowDown'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const handle=event.target.closest('[data-drag-index]');
-    if(!handle||!list.contains(handle)||!['ArrowUp','ArrowDown'].includes(event.key))return;
+    if(!handle||!list.contains(handle))return;
     event.preventDefault();const from=Number(handle.dataset.dragIndex),to=from+(event.key==='ArrowUp'?-1:1);
     if(to>=0&&to<getItems().length){finish();onMove(from,to);focusIndex(to);announce(to);}
   }
