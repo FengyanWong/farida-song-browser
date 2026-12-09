@@ -284,8 +284,11 @@ class Collector:
                 try:
                     available = existing is not None and existing["availability_status"] == "available"
                     fetched_at = _aware_timestamp(existing["fetched_at"]) if available else None
+                    checked_at = datetime.now(timezone.utc)
+                    if fetched_at is not None and fetched_at > checked_at:
+                        fetched_at = None
                     fresh = fetched_at is not None and (
-                        datetime.now(timezone.utc) - fetched_at
+                        checked_at - fetched_at
                     ).total_seconds() < self.settings.stale_hours * 3600
                     # Song index updates can reuse verified part metadata regardless of age.
                     use_cached = job["mode"] == "incremental" and available and (kind == "songlist" or fresh)

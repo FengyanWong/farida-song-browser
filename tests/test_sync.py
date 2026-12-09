@@ -536,8 +536,8 @@ async def test_repaired_tag_arrays_keep_cached_clips_usable(db, settings, video,
 
 
 @pytest.mark.parametrize("mode", ["full", "incremental"])
-@pytest.mark.parametrize("timestamp", ["unknown", "2026-01-01T12:00:00"])
-async def test_scan_refreshes_a_restored_video_with_an_unknown_cache_time(db, settings, video, source, mode, timestamp):
+@pytest.mark.parametrize("timestamp", ["unknown", "2026-01-01T12:00:00", "9999-01-01T00:00:00+00:00"])
+async def test_scan_refreshes_a_restored_video_with_an_unusable_cache_time(db, settings, video, source, mode, timestamp):
     db.save_video(source, video, [])
     clip_id = video["bvid"] + ":100"
     db.bookmark(clip_id, True)
