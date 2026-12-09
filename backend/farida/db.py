@@ -540,8 +540,14 @@ class Database:
         fields = parse_source(url)
         if fields["source_type"] not in SINGING_COLLECTION_TYPES:
             singing_collection = False
-        source_id = self.execute("INSERT INTO sources(source_type,display_name,uid,collection_id,canonical_url,singing_collection,created_at) VALUES(?,?,?,?,?,?,?)", (fields["source_type"],name or fields["uid"],fields["uid"],fields["collection_id"],fields["canonical_url"],int(singing_collection),now()))
-        return self.source(source_id)
+        with self.connect() as con:
+            inserted = con.execute(
+                "INSERT INTO sources(source_type,display_name,uid,collection_id,canonical_url,singing_collection,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (fields["source_type"], name or fields["uid"], fields["uid"], fields["collection_id"],
+                 fields["canonical_url"], int(singing_collection), now()),
+            )
+            return self._read_source(con, inserted.lastrowid)
 
     def update_source(self, source_id, patch):
         changes = dict(patch)

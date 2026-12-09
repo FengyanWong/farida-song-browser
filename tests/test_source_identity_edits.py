@@ -1,7 +1,10 @@
+from contextlib import contextmanager
+
 import pytest
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
+from farida.backup import export_backup, restore_backup
 from farida.db import encode
 
 
@@ -15,6 +18,28 @@ def mark_verified(db, source, video):
     db.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,checkpoints,started_at,heartbeat) "
                "VALUES('finished',?,'full','completed',?,?,?)", (encode([source["id"]]), encode(checkpoint), stamp, stamp))
     return db.source(source["id"])
+
+
+def test_source_creation_response_survives_an_immediate_restore(settings, monkeypatch):
+    with TestClient(create_app(settings, scan_on_start=False), raise_server_exceptions=False) as client:
+        db = client.app.state.db
+        backup = export_backup(db)
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        connect = db.connect
+
+        @contextmanager
+        def restore_after_commit():
+            with connect() as con:
+                yield con
+            monkeypatch.setattr(db, "connect", connect)
+            restore_backup(db, backup)
+
+        monkeypatch.setattr(db, "connect", restore_after_commit)
+        response = client.post("/api/sources", json={"url": "123", "display_name": "New source"})
+        assert response.status_code == 201
+        created = response.json()
+        assert (created["uid"], created["display_name"]) == ("123", "New source")
+        assert db.source(created["id"]) is None
 
 
 def test_equivalent_uploader_edits_preserve_memberships_and_history(settings, video):
@@ -103,8 +128,6 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
 
 
 def test_retargeted_default_source_and_restored_source_list_survive_restart(settings):
-    from farida.backup import export_backup, restore_backup
-
     app = create_app(settings, scan_on_start=False)
     with TestClient(app) as client:
         db = app.state.db
