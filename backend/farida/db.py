@@ -991,6 +991,7 @@ class Database:
                " CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid"
                f" WHERE {PLAYABLE} ORDER BY requested.key")
         with self.connect() as con:
+            con.row_factory = None
             links = [row[0] for row in con.execute(sql, (encode(clip_ids),))]
         return {"links": links, "skipped": len(clip_ids) - len(links)}
 
