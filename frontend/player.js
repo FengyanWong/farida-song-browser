@@ -988,8 +988,9 @@ export class PlaylistPlayer {
         }
       }
       if (!this.currentEditor(edit)) return;
-      if (!this.hasPlaylistChanges()) $('#playlist-dialog').close();
-      toast(this.hasPlaylistChanges()?'已保存。之后的修改请再次保存。':asCopy?'已另存为新歌单。':'歌单已保存在此电脑。');
+      const hasPendingChanges=this.hasPlaylistChanges();
+      if (!hasPendingChanges) $('#playlist-dialog').close();
+      toast(hasPendingChanges?'已保存。之后的修改请再次保存。':asCopy?'已另存为新歌单。':'歌单已保存在此电脑。');
     } catch(error) {this.showEditorError(edit,error);}
     finally {
       edit.saving=false;
