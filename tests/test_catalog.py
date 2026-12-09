@@ -325,6 +325,24 @@ def test_classifier_ambiguity_and_search_tags(video,source):
     assert classify(video,video["pages"][0],["法里达","直播切片"],discovery)[1]=="included"
 
 
+@pytest.mark.parametrize("caption, expected", [
+    ("法里达翻唱《Reaction》", "included"),
+    ("法里达清唱《反应》", "included"),
+    ("法里达翻唱《Reaction》 聊天", "needs_review"),
+    ("法里达试玩《打游戏模拟器》", "needs_review"),
+    ("法里达《翻唱反应》", "needs_review"),
+])
+@pytest.mark.parametrize("multipart", [False, True])
+def test_quoted_song_titles_in_credited_performances(video, source, caption, expected, multipart):
+    if multipart:
+        video["title"] = "法里达翻唱与游戏实况合集"
+        video["pages"][0]["part"] = caption
+    else:
+        video["title"] = caption
+        video["pages"] = video["pages"][:1]
+    assert classify(video, video["pages"][0], [], source)[1] == expected
+
+
 @pytest.mark.parametrize(("title", "tags", "status"), [
     ("法里达翻唱《Memento》", [], "included"),
     ("Farida: Discovery diary", [], "needs_review"),

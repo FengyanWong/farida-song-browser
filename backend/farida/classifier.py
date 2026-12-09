@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-VERSION = "rules-8"
+VERSION = "rules-9"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 # English labels can touch Chinese text, as in "现场cover版".
@@ -71,6 +71,11 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
         SINGING_SIGNAL.search(normalize(title + " " + part_title + " " + " ".join(tags)))
     )
     negative = bool(NON_SINGING_SIGNAL.search(local))
+    if negative and quoted:
+        # In a caption such as 法里达翻唱《Reaction》, the format label is outside the song title.
+        outside_titles = QUOTED_SONG.sub(" ", local)
+        if SINGING_SIGNAL.search(outside_titles):
+            negative = bool(NON_SINGING_SIGNAL.search(outside_titles))
     if source["source_type"] == "search":
         required = {normalize(t) for t in source.get("required_tags", [])}
         if not required.issubset({normalize(t) for t in tags}):
