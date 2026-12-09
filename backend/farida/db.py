@@ -445,7 +445,8 @@ class Database:
     def _read_collection_status(self, con, source, recent_jobs):
         job = self._latest_source_job(con, source, recent_jobs)
         successful = [source.get(key) for key in ('last_refresh_at','last_complete_scan_at','last_discovery_at') if source.get(key)]
-        result = {'state': 'idle', 'last_success_at': max(successful) if successful else None,
+        last_success = max(successful, key=lambda stamp: utc_timestamp(stamp) or stamp, default=None)
+        result = {'state': 'idle', 'last_success_at': last_success,
                   'last_attempt_at': None, 'finished_at': None, 'processed': 0, 'added_clips': None,
                   'added_included': None, 'skipped': 0, 'error': None, 'job_id': None, 'mode': None,
                   'current_page': None, 'scope': None, 'can_resume': False, 'unavailable': []}

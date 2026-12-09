@@ -3,6 +3,7 @@ import sqlite3
 
 import pytest
 from farida.adapter import Page, UpstreamError
+from farida.backup import export_backup, restore_backup
 from farida.db import Database, encode, now
 from farida.sync import Collector
 from test_sync import FakeAdapter
@@ -10,6 +11,16 @@ from test_sync import FakeAdapter
 
 def status(db, sid=1):
     return next(s for s in db.overview()['sources'] if s['id']==sid)['collection_status']
+
+
+def test_last_success_after_restore_compares_source_timestamps_by_instant(db):
+    backup = export_backup(db)
+    source = next(row for row in backup['tables']['sources'] if row['id'] == 1)
+    source['last_refresh_at'] = '2026-01-03T00:10:00+14:00'
+    source['last_complete_scan_at'] = '2026-01-02T23:50:00-10:00'
+    restore_backup(db, backup)
+
+    assert status(db)['last_success_at'] == source['last_complete_scan_at']
 
 
 async def test_new_counts_repeat_new_part_and_overlap(db, settings, video):
