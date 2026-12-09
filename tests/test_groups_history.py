@@ -6,8 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
-from farida.classifier import normalize_performer
-from farida.db import Database
+from farida.db import Database, catalog_matches
 
 
 def add_video(db, source, video, index, title=None):
@@ -35,10 +34,10 @@ def test_grouped_search_counts_once_and_hydrates_interleaved_versions_from_one_s
     @contextmanager
     def edit_after_ranking():
         with connect() as con:
-            def counted_search(text):
+            def counted_search(text, tags, query):
                 search_calls.append(text)
-                return normalize_performer(text)
-            con.create_function("search_text", 1, counted_search, deterministic=True)
+                return catalog_matches(text, tags, query)
+            con.create_function("catalog_matches", 3, counted_search, deterministic=True)
             def trace(sql):
                 if "WHERE p.id IN (SELECT value FROM json_each(" in sql:
                     with connect() as writer:

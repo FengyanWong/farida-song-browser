@@ -1,3 +1,4 @@
+import json
 from contextlib import contextmanager
 from copy import deepcopy
 
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from farida.app import create_app
 from farida.backup import export_backup, restore_backup
-from farida.classifier import normalize_performer
+from farida.db import catalog_matches
 
 
 BROWSE_FIELDS = set("""
@@ -69,11 +70,11 @@ def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source
     @contextmanager
     def trace_reads():
         with connect() as con:
-            def counted_search(text):
-                search_inputs.append(text)
-                return normalize_performer(text)
+            def counted_search(text, tags, query):
+                search_inputs.append((text, tags))
+                return catalog_matches(text, tags, query)
 
-            con.create_function("search_text", 1, counted_search, deterministic=True)
+            con.create_function("catalog_matches", 3, counted_search, deterministic=True)
             con.set_trace_callback(statements.append)
             yield con
 
@@ -112,6 +113,19 @@ def test_catalog_search_matches_the_entire_title_literally(db, source, video):
     ]:
         assert [row["id"] for row in db.clips(q=query)["items"]] == expected
         assert [row["id"] for row in db.playback_queue(q=query)] == expected
+
+
+def test_search_matches_readable_tag_names_after_restore(db, source, video):
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    backup["tables"]["videos"][0]["tags"] = json.dumps(['声楽🎵', 'A"B', r"C\D", "前\x00後", "尾\ud800音"])
+    restore_backup(db, backup)
+    ids = {video["bvid"] + suffix for suffix in (":100", ":200")}
+    for query in ('声楽🎵', 'a"b', r"c\d", "前\x00後", "尾", "音", r"\u58f0"):
+        expected = set() if query == r"\u58f0" else ids
+        assert {row["id"] for row in db.clips(q=query, compact=True)["items"]} == expected
+        assert {row["id"] for row in db.grouped_clips(q=query, compact=True)["items"]} == expected
+        assert {row["id"] for row in db.playback_queue(q=query)} == expected
 
 
 def test_flat_catalog_returns_filtered_total_when_page_offset_exceeds_sqlite_integer(settings, video):
@@ -168,10 +182,10 @@ def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, sour
                 with connect() as writer:
                     writes.append(writer.execute("UPDATE parts SET active=0").rowcount)
 
-            def archive_during_search(text):
+            def archive_during_search(text, tags, query):
                 if not writes:
                     archive_parts()
-                return normalize_performer(text)
+                return catalog_matches(text, tags, query)
 
             def track(sql):
                 nonlocal reads
@@ -182,7 +196,7 @@ def test_flat_count_and_page_share_a_snapshot_during_a_collection_write(db, sour
                     archive_parts()
 
             if query:
-                reader.create_function("search_text", 1, archive_during_search, deterministic=True)
+                reader.create_function("catalog_matches", 3, archive_during_search, deterministic=True)
             else:
                 reader.set_trace_callback(track)
             yield reader

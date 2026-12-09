@@ -102,6 +102,12 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def catalog_matches(text, tags_json, query):
+    if query in normalize_performer(text):
+        return True
+    return query in normalize_performer(" ".join(json.loads(tags_json)))
+
+
 def dict_rows(cursor):
     """Stream rows from a query with distinct column names, reading the names once."""
     cursor.row_factory = None
@@ -386,7 +392,7 @@ class Database:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
-        con.create_function("search_text", 1, normalize_performer, deterministic=True)
+        con.create_function("catalog_matches", 3, catalog_matches, deterministic=True)
         con.create_function("utc_timestamp", 1, utc_timestamp, deterministic=True)
         con.create_function("history_microseconds", 1, history_microseconds, deterministic=True)
         try:
@@ -755,8 +761,8 @@ class Database:
         # Let SQLite discard rows before calling the Python text normalizer.
         if text_search:
             clauses.append(
-                f"instr(search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || "
-                "p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags), ?) > 0"
+                f"catalog_matches({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || "
+                "p.raw_part_title || ' ' || v.uploader_name, v.tags, ?)"
             )
             args.append(normalize_performer(q))
         return " WHERE " + " AND ".join(clauses), args
