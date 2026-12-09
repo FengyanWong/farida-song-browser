@@ -19,6 +19,7 @@ VIDEO_LINK = re.compile(
     r"(?ai:(?:https?://)?(?:www\.|m\.)?bilibili\.com)/video/(BV[0-9A-Za-z]{10})/?"
     r"(?:\?([^#\s]*))?(?:#[^\s]*)?"
 )
+PART_NUMBER = re.compile(r"[0-9]{1,9}")
 
 SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
@@ -43,9 +44,14 @@ def video_reference(query):
     if not match:
         return None
     bvid, query_string = match.groups()
+    if not query_string:
+        return bvid, None
+    # Links copied by Song Browser have just one plain part number.
+    if query_string.startswith("p=") and PART_NUMBER.fullmatch(query_string, 2):
+        return bvid, int(query_string[2:])
     part = None
-    for value in parse_qs(query_string or "", keep_blank_values=True).get("p", ()):
-        if not re.fullmatch(r"[0-9]{1,9}", value):
+    for value in parse_qs(query_string, keep_blank_values=True).get("p", ()):
+        if not PART_NUMBER.fullmatch(value):
             return bvid, 0
         number = int(value)
         if part is not None and number != part:
