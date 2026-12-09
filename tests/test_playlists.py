@@ -318,6 +318,9 @@ def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, so
     assert [item['id'] for item in split['items']] == [bvid + ':200']
     escaped = db.resolve_playlist_links([caption, url + '?from=copy&amp;p=2', url + '?p=1&amp;p=2'])
     assert escaped == split
+    repeated = db.resolve_playlist_links([caption, url + '?p=2&amp;p=0002', following])
+    assert repeated['items'] == split['items']
+    assert repeated['invalid'] == 0 and repeated['duplicates'] == 1
 
 
 @pytest.mark.parametrize('caption,shared_url', [

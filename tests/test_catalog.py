@@ -367,6 +367,10 @@ def test_english_performer_alias_matches_both_scripts(db,source,video):
     ("未加括号的标题 https://www.bilibili.com/video/BV1br4y1R7BP?p=2", []),
     ("https://www.bilibili.com/video/BV1br4y1R7BP?p=0", []),
     ("https://www.bilibili.com/video/BV1br4y1R7BP?p=1&p=2", []),
+    ("https://www.bilibili.com/video/BV1br4y1R7BP?p=2&p=2", [2]),
+    ("https://www.bilibili.com/video/BV1br4y1R7BP?p=02&p=2&p=1", []),
+    ("https://www.bilibili.com/video/BV1br4y1R7BP?p=2&p=", []),
+    ("https://www.bilibili.com/video/BV1br4y1R7BP?p=2&p=0000000002", []),
     ("https://example.com/video/BV1br4y1R7BP", []),
     ("BV1BR4Y1R7BP", []),
 ])

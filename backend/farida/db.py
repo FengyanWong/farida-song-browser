@@ -43,13 +43,15 @@ def video_reference(query):
     if not match:
         return None
     bvid, query_string = match.groups()
-    parts = parse_qs(query_string or "", keep_blank_values=True).get("p")
-    if parts is None:
-        return bvid, None
-    # A malformed or conflicting part must never select a different recording.
-    if len(parts) != 1 or not re.fullmatch(r"[0-9]{1,9}", parts[0]):
-        return bvid, 0
-    return bvid, int(parts[0])
+    part = None
+    for value in parse_qs(query_string or "", keep_blank_values=True).get("p", ()):
+        if not re.fullmatch(r"[0-9]{1,9}", value):
+            return bvid, 0
+        number = int(value)
+        if part is not None and number != part:
+            return bvid, 0
+        part = number
+    return bvid, part
 
 
 def pasted_video_references(links):
