@@ -640,16 +640,18 @@ function selectedClips() {
 function clearSelection() {state.selected.clear();updateSelection();}
 function updateSelection({syncClipCheckboxes=true}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
-  const items=state.clips?.items || [],selected=items.filter(i=>state.selected.has(i.id)).length;
-  if (!state.selected.size && (bar.contains(focused) || (!items.length && focused===selectPage))) {
+  const items=state.clips?.items || [], totalSelected=state.selected.size;
+  const selected=totalSelected ? items.filter(i=>state.selected.has(i.id)).length : 0;
+  if (!totalSelected && (bar.contains(focused) || (!items.length && focused===selectPage))) {
     (items.length ? selectPage : $('#clip-filter')).focus({preventScroll:true});
   }
-  bar.hidden=!state.selected.size;
-  $('#selected-count').textContent = `已选择 ${state.selected.size} 项` + (selected < state.selected.size ? `（本页 ${selected} 项）` : '');
+  bar.hidden=!totalSelected;
+  $('#selected-count').textContent = `已选择 ${totalSelected} 项` + (selected < totalSelected ? `（本页 ${selected} 项）` : '');
   selectPage.checked=items.length>0 && selected===items.length;
   selectPage.indeterminate=selected>0 && selected<items.length;
   $$('[data-select-group]').forEach(input=>{
-    const ids=state.clips.groups[Number(input.dataset.selectGroup)].clip_ids,count=ids.filter(id=>state.selected.has(id)).length;
+    const ids=state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
+    const count=totalSelected ? ids.filter(id=>state.selected.has(id)).length : 0;
     input.checked=ids.length>0&&count===ids.length;input.indeterminate=count>0&&count<ids.length;
   });
   // Row rendering and single-checkbox clicks already set the affected checkboxes.
