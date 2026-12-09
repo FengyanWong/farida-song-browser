@@ -39,6 +39,24 @@ def test_overview_uses_already_loaded_jobs_for_each_source(db, monkeypatch):
     assert sum("FROM sync_jobs" in query for query in queries) == 1
 
 
+def test_uploader_filter_uses_the_latest_fetched_name_for_the_same_uid(db, source, video):
+    for index, (name, fetched_at) in enumerate([
+        ("旧名称", "2026-01-03T00:10:00+14:00"),
+        ("新名称", "2026-01-02T23:50:00-10:00"),
+        ("未知时间的名称", "unknown"),
+    ]):
+        bvid = f"BV{index:010d}"
+        db.save_video(source, {**video, "bvid": bvid, "owner": {**video["owner"], "name": name}}, [])
+        db.execute("UPDATE videos SET fetched_at=? WHERE bvid=?", (fetched_at, bvid))
+
+    uid = source["uid"]
+    assert db.overview(compact=True)["uploaders"] == [{"uid": uid, "name": "新名称", "submissions": 3}]
+    assert db.clips(uploader=uid)["total"] == 6
+    # When two names were observed at the same instant, the lower BV ID wins.
+    db.execute("UPDATE videos SET fetched_at='2026-01-03T09:50:00Z' WHERE bvid='BV0000000002'")
+    assert db.overview()["uploaders"][0]["name"] == "新名称"
+
+
 def test_overview_finds_an_older_job_in_the_same_snapshot_as_catalog_counts(db, source, video, monkeypatch):
     db.save_video(source, video, [])
     add_job(db, 1, [1], {"1": {"state": "completed", "source_url": source["canonical_url"]}})

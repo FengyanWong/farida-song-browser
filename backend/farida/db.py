@@ -190,7 +190,8 @@ CREATE INDEX IF NOT EXISTS parts_video_part_active ON parts(video_bvid,part_numb
 DROP INDEX IF EXISTS parts_video_part;
 DROP INDEX IF EXISTS parts_video;
 CREATE INDEX IF NOT EXISTS videos_pubdate ON videos(published_at);
-CREATE INDEX IF NOT EXISTS videos_uploader ON videos(uploader_uid);
+CREATE INDEX IF NOT EXISTS videos_uploader_name ON videos(uploader_uid,uploader_name);
+DROP INDEX IF EXISTS videos_uploader;
 CREATE INDEX IF NOT EXISTS annotation_status ON annotations(inclusion_status);
 CREATE INDEX IF NOT EXISTS membership_video ON memberships(video_bvid);
 CREATE UNIQUE INDEX IF NOT EXISTS single_active_job ON sync_jobs((1)) WHERE state IN ('queued','running');
@@ -366,6 +367,7 @@ class Database:
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
         con.create_function("search_text", 1, normalize_performer, deterministic=True)
+        con.create_function("utc_timestamp", 1, utc_timestamp, deterministic=True)
         con.create_function("history_microseconds", 1, history_microseconds, deterministic=True)
         try:
             with con:
@@ -1158,9 +1160,15 @@ class Database:
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
                 SUM(COALESCE(u.bookmarked,0)) AS bookmarked
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
-            uploaders = list(dict_rows(con.execute(
-                "SELECT uploader_uid AS uid,uploader_name AS name,COUNT(*) AS submissions "
-                "FROM videos GROUP BY uploader_uid ORDER BY uploader_name")))
+            # Only compare fetch times for accounts with more than one observed name.
+            uploaders = list(dict_rows(con.execute("""
+                SELECT v.uploader_uid AS uid,
+                       CASE WHEN MIN(v.uploader_name)=MAX(v.uploader_name) THEN MIN(v.uploader_name)
+                            ELSE (SELECT n.uploader_name FROM videos n WHERE n.uploader_uid=v.uploader_uid
+                                  ORDER BY utc_timestamp(n.fetched_at) DESC, n.bvid LIMIT 1)
+                       END AS name, COUNT(*) AS submissions
+                FROM videos v GROUP BY v.uploader_uid ORDER BY name, uid
+            """)))
             sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
         if compact:
             # Only the collector/resume endpoint needs the checkpoint traversal history.
