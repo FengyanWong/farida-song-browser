@@ -145,8 +145,26 @@ async function checkCatalogRefreshFocus(browser, base) {
     await page.waitForFunction(async()=>{const jobs=await(await fetch('/api/sync')).json();return jobs[0].state==='completed';});
     checks.push('Automatic startup update includes all six enabled sources');
     await page.screenshot({path:path.join(output,'catalog-desktop.png'),fullPage:true});
-    await page.locator('#search').fill('月亮');await page.waitForTimeout(500);
-    assert.equal(await page.locator('#clip-rows tr').count(),1);checks.push('Chinese debounced search');
+    const moonSearch=url=>url.pathname==='/api/clips' && url.searchParams.get('q')==='月亮';
+    let heldSearch;
+    await page.route(moonSearch,route=>{heldSearch=route;},{times:1});
+    await page.evaluate(()=>{
+      const search=document.querySelector('#search');search.value='月亮';
+      search.dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('[data-view=sources]').click();
+    });
+    await page.waitForTimeout(350);
+    assert.equal(heldSearch,undefined);
+    await Promise.all([page.waitForRequest(req=>moonSearch(new URL(req.url()))),page.locator('[data-view=catalog]').click()]);
+    await page.locator('[data-view=sources]').click();
+    const failedSearch=page.waitForResponse(res=>moonSearch(new URL(res.url())));
+    await heldSearch.fulfill({status:503,json:{detail:'片段暂时不可用'}});
+    await (await failedSearch).finished();await page.evaluate(()=>new Promise(requestAnimationFrame));
+    assert.ok(await page.locator('#notice').isHidden());
+    await page.locator('[data-view=catalog]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#clip-rows tr').length===1);
+    assert.match(await page.locator('.row-title').textContent(),/月亮/);
+    checks.push('Leaving a debounced search skips the hidden read, a late search error stays off Sources, and returning loads the matching song');
     await page.locator('[data-bookmark]').click();await page.waitForTimeout(300);
     await page.locator('#clip-filter').selectOption('bookmarked');await page.waitForTimeout(300);
     assert.equal(await page.locator('#clip-rows tr').count(),1);checks.push('Bookmark filter within clips tab');

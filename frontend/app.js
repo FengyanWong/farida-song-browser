@@ -160,7 +160,12 @@ function setView(view, rememberView=false) {
   $('#catalog-view').hidden=view==='sources';$('#sources-view').hidden=view!=='sources';
   $('#clip-filter').value=state.filter;$('#export-button').hidden=view==='sources';
   saveRoute(rememberView);renderJob();
-  if(view==='sources'){renderSources();accountLogin.refresh();}else loadClips();
+  if(view==='sources'){
+    ++state.request;
+    if(searchTimer!==undefined) resetCatalogPage();
+    clearCatalogError();
+    renderSources();accountLogin.refresh();
+  }else loadClips();
 }
 const filterOptionMarkup=new WeakMap();
 function optionList(selector, rows, getValue, getLabel, first) {
@@ -208,6 +213,10 @@ async function loadOverview() {
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
 let requestedCatalogScope, requestedCatalogPage;
 const pendingBookmarks=new Set();
+function clearCatalogError() {
+  if (catalogLoadError && $('#notice').textContent===catalogLoadError) notice('');
+  catalogLoadError=null;
+}
 function catalogScope(params) {
   if (!params) return null;
   const scope=new URLSearchParams(params);
@@ -282,8 +291,7 @@ async function loadClips() {
     renderClips();
     guardCatalogResults(scope);
     if (focus) restoreCatalogFocus(focus);
-    if (catalogLoadError && $('#notice').textContent===catalogLoadError) notice('');
-    catalogLoadError=null;
+    clearCatalogError();
     return focusBeforeRender;
   } catch(error) {
     if (request!==state.request || scope!==catalogScope(parameters())) return;
@@ -665,7 +673,11 @@ function updateSelection({syncClipCheckboxes=true}={}) {
     $$('[data-select]').forEach(el=>el.checked=state.selected.has(el.dataset.select));
   }
 }
-function filtersChanged() {clearTimeout(searchTimer);closePageJump();state.page=1;state.expandedGroups.clear();clearSelection();loadClips();}
+function resetCatalogPage() {
+  clearTimeout(searchTimer);searchTimer=undefined;
+  closePageJump();state.page=1;state.expandedGroups.clear();clearSelection();
+}
+function filtersChanged() {resetCatalogPage();loadClips();}
 function validFieldLengths(form,values,feedback) {
   for (const field of form.querySelectorAll('[data-max-chars]')) {
     const value=values[field.name] ?? '',limit=Number(field.dataset.maxChars);
