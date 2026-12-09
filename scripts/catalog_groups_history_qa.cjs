@@ -824,8 +824,14 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await loaded;await page.locator('.song-group-row').first().waitFor();
       assert.equal(await page.locator('#group-songs').isChecked(),true);
     }
+    const restoredPlay=snapshot.tables.listening_history[0];
+    restoredPlay.last_played_at='19700101T010000,000+0100';
     await restoreFromUI(snapshot,'history-v2.json');
     assert.equal((await api('/api/listening-history')).items.length,3);
+    await page.locator('#listening-history-open').click();
+    const restoredSong=page.locator(`[data-history-play="${restoredPlay.clip_id}"]`);
+    assert.match(await restoredSong.textContent(),/1970.*00:00/);
+    await page.locator('#listening-history-dialog .close-dialog').first().click();
     assert.equal((await api('/api/playlists/'+playlistId)).items.length,50);
     const legacy=structuredClone(snapshot);legacy.version=1;delete legacy.tables.listening_history;
     await restoreFromUI(legacy,'legacy-v1.json');

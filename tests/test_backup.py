@@ -80,7 +80,7 @@ def test_restored_history_uses_absolute_times_for_display_and_retention(db, sour
     ids = [f"{video['bvid']}:{page['cid']}" for page in video['pages']]
     snapshot = export_backup(db)
     # The two oldest plays are a microsecond apart despite their different local clock times.
-    times = ['2024-03-01T14:00:00.123401+03:00', '2024-03-01T06:00:00.123402-05:00']
+    times = ['20240301T140000,123401+0300', '2024-03-01T06:00:00.123402-05:00']
     snapshot['tables']['listening_history'] = [
         {'clip_id': clip_id, 'last_played_at': stamp}
         for clip_id, stamp in zip(ids, times + ['2024-03-01T12:00:00+00:00'] * 98)
@@ -88,6 +88,7 @@ def test_restored_history_uses_absolute_times_for_display_and_retention(db, sour
     restore_backup(db, snapshot)
     oldest = db.listening_history()[-2:]
     assert [(row['id'], row['last_played_at']) for row in oldest] == [(ids[1], times[1]), (ids[0], times[0])]
+    assert [row['last_played_at_ms'] for row in oldest] == [1709290800123, 1709290800123]
     db.record_listening(ids[-1])
     assert {row['id'] for row in db.listening_history()} == set(ids[1:])
 

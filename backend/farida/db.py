@@ -881,9 +881,12 @@ class Database:
                 "page": page, "page_size": page_size}
 
     def listening_history(self):
-        return self.all("SELECT h.last_played_at," + QUEUE_COLUMNS +
+        rows = self.all("SELECT h.last_played_at,history_microseconds(h.last_played_at) AS played_us," + QUEUE_COLUMNS +
                         " FROM listening_history h CROSS JOIN parts p ON p.id=h.clip_id" + CLIP_JOINS +
-                        " ORDER BY history_microseconds(h.last_played_at) DESC,p.id LIMIT 100")
+                        " ORDER BY played_us DESC,p.id LIMIT 100")
+        for row in rows:
+            row["last_played_at_ms"] = row.pop("played_us") // 1000
+        return rows
 
     def record_listening(self, clip_id, played_at_ms=None):
         played_at = datetime.now(timezone.utc)

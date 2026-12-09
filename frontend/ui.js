@@ -70,7 +70,7 @@ const dateOptions = {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit'
 const displayTime = new Intl.DateTimeFormat('zh-CN', dateOptions);
 const preciseTime = new Intl.DateTimeFormat('zh-CN', {...dateOptions,second:'2-digit'});
 export function dateTime(value, seconds=false) {
-  if (!value) return '尚无记录';
+  if (!value && value!==0) return '尚无记录';
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? '未知时间' : (seconds ? preciseTime : displayTime).format(date);
 }
