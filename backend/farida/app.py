@@ -401,9 +401,10 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     def play_queue(q: str='', status: Literal['included','excluded','needs_review','all']='included', source_id: int | None=None,
                    uploader: str | None=None, after: CatalogDate | None=None, before: CatalogDate | None=None, bookmarked: bool=False,
                    sort: CatalogSort='newest', grouped: bool=False, before_exclusive: bool=False):
-        return {'items': db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
-                                          after=after, before=before, before_exclusive=before_exclusive,
-                                          bookmarked=bookmarked, sort=sort, grouped=grouped)}
+        items = db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
+                                  after=after, before=before, before_exclusive=before_exclusive,
+                                  bookmarked=bookmarked, sort=sort, grouped=grouped)
+        return JSONResponse({"items": items})
 
     @app.get('/api/listening-history')
     def listening_history():
