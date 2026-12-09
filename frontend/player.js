@@ -22,8 +22,9 @@ function showsSearchResults(list, rows, indexKey) {
 }
 
 export class PlaylistPlayer {
-  constructor(api, parameters, selectedClips, canPlay) {
+  constructor(api, parameters, selectedClips, canPlay, onEditRequested) {
     this.canPlay=canPlay;
+    this.onEditRequested=onEditRequested;
     this.api=api;this.parameters=parameters;this.selectedClips=selectedClips;
     this.queue=[];this.index=-1;this.generation=0;this.queueRequest=0;this.segments=[];this.segment=0;this.editing=null;
     this.playlistListRequest=0;this.editRequest=0;
@@ -699,8 +700,12 @@ export class PlaylistPlayer {
     }
   }
   cancelPendingEdit() { ++this.editRequest; }
+  beginEditRequest() {
+    this.onEditRequested();
+    return ++this.editRequest;
+  }
   async editSelected(add=[]) {
-    const id=$('#playlist-select').value, request=++this.editRequest;
+    const id=$('#playlist-select').value, request=this.beginEditRequest();
     const current=()=>request===this.editRequest && id===$('#playlist-select').value &&
       !document.querySelector('dialog[open]');
     try {
@@ -741,7 +746,7 @@ export class PlaylistPlayer {
   }
   edit(list=null,add=[]) {
     if ($('#playlist-dialog').open) return;
-    this.cancelPendingEdit();
+    this.beginEditRequest();
     this.setDraft(list,add);
     $('#playlist-dialog').showModal();$('#playlist-name').focus();
     window.addEventListener('beforeunload', this.warnBeforeUnload);

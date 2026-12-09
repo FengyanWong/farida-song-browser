@@ -44,7 +44,10 @@ const accountLogin = new AccountLogin(api, async()=>{
   notice('');
   if(initialViewReady)await refresh();
 });
-const playlistPlayer = new PlaylistPlayer(api, requestParameters, selectedClips, ()=>accountLogin.canCollect() && !state.stopping);
+let detailRequest=0;
+function cancelPendingDetail() { ++detailRequest; }
+const playlistPlayer = new PlaylistPlayer(api, requestParameters, selectedClips,
+  ()=>accountLogin.canCollect() && !state.stopping, cancelPendingDetail);
 const miniPlayer = new MiniPlayer(playlistPlayer);
 connectMediaControls(playlistPlayer);
 function finishQuit() {
@@ -147,7 +150,7 @@ function readRoute() {
 function setView(view, rememberView=false) {
   if(!['catalog','sources'].includes(view))view='catalog';
   if (state.view!==view) {
-    ++detailRequest;
+    cancelPendingDetail();
     playlistPlayer.cancelPendingEdit();
   }
   state.view=view;closePageJump();
@@ -235,7 +238,7 @@ showColumnOrder(sortSelect.value);
 function guardCatalogResults(scope) {
   // A background refresh of the same results keeps an outstanding Details click valid.
   if (scope!==requestedCatalogScope || state.page!==requestedCatalogPage) {
-    ++detailRequest;
+    cancelPendingDetail();
     requestedCatalogScope=scope;
     requestedCatalogPage=state.page;
   }
@@ -721,7 +724,7 @@ function showSource(source) {
   $('#source-dialog').showModal();
 }
 const detailDialog = $('#detail-dialog');
-let detailRequest=0, detailEditor=null;
+let detailEditor=null;
 function annotationChanges(editor) {
   return Object.fromEntries([...new FormData(editor.form)].filter(([field,value])=>editor.original[field]!==value));
 }

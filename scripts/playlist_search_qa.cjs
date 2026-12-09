@@ -118,34 +118,49 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal((await fetch(base+'/api/playlists/'+neighbors[1])).status,404);
     await openNeighbor(0);await playlistDialog.locator('.close-dialog').first().click();
     pass('Adjacent restored 64-bit playlist IDs open their own songs; renaming and deleting one preserve the other');
-    async function delayEditorWhile(act) {
-      const url=base+'/api/playlists/'+await chooser.inputValue();
-      let release;
-      const gate=new Promise(resolve=>{release=resolve;});
-      await page.route(url,async route=>{
-        const saved=await route.fetch();await gate;await route.fulfill({response:saved});
-      },{times:1});
-      const response=page.waitForResponse(url);
-      await Promise.all([page.waitForRequest(url),page.locator('#playlist-edit').click()]);
-      try {await act();} finally {release();}
-      await (await response).finished();await page.evaluate(()=>new Promise(requestAnimationFrame));
-    }
-    const note=page.locator('#annotation-form [name=notes]');
-    await delayEditorWhile(async()=>{
-      await page.locator('#clip-rows [data-detail]').first().click();
-      await page.locator('#detail-dialog').getByText('修改歌名、分组与备注',{exact:true}).click();
-      await note.fill('片段备注');
+    const heldReads=new Map(), heldURL=url=>heldReads.has(url.href);
+    await page.route(heldURL,async route=>{
+      const gate=heldReads.get(route.request().url()), saved=await route.fetch();
+      await gate;await route.fulfill({response:saved});
     });
+    async function holdRead(url,button) {
+      let release;
+      heldReads.set(url,new Promise(resolve=>{release=resolve;}));
+      await Promise.all([page.waitForRequest(url),button.click()]);
+      return async()=>{
+        const response=page.waitForResponse(url);release();await (await response).finished();
+        heldReads.delete(url);await page.evaluate(()=>new Promise(requestAnimationFrame));
+      };
+    }
+    const editURL=base+'/api/playlists/'+await chooser.inputValue(), editButton=page.locator('#playlist-edit');
+    const detailButton=page.locator('#clip-rows [data-detail]').first(), details=page.locator('#detail-dialog');
+    const detailURL=base+'/api/clips/'+encodeURIComponent(await detailButton.getAttribute('data-detail'));
+    const note=page.locator('#annotation-form [name=notes]');
+    let finishEdit=await holdRead(editURL,editButton);
+    await detailButton.click();
+    await details.getByText('修改歌名、分组与备注',{exact:true}).click();
+    await note.fill('片段备注');await finishEdit();
     await page.keyboard.insertText('继续编辑');
     assert.equal(await note.inputValue(),'片段备注继续编辑');assert.equal(await playlistDialog.isVisible(),false);
     page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');
-    await delayEditorWhile(async()=>{
-      await page.locator('nav [data-view=sources]').click();
-      await page.locator('nav [data-view=catalog]').click();
-    });
+    finishEdit=await holdRead(editURL,editButton);
+    await page.locator('nav [data-view=sources]').click();
+    await page.locator('nav [data-view=catalog]').click();await finishEdit();
     assert.equal(await playlistDialog.isVisible(),false);
     await openNeighbor(0);await playlistDialog.locator('.close-dialog').first().click();
     pass('A delayed playlist edit preserves typing in song Details and stays closed after navigating away and back');
+    let finishDetail=await holdRead(detailURL,detailButton);
+    finishEdit=await holdRead(editURL,editButton);
+    await finishDetail();assert.equal(await details.isVisible(),false);
+    await finishEdit();assert.equal(await playlistDialog.isVisible(),true);
+    assert.equal(await page.locator('#playlist-name').inputValue(),'相邻歌单 0');
+    await playlistDialog.locator('.close-dialog').first().click();
+    finishDetail=await holdRead(detailURL,detailButton);
+    await page.locator('#playlist-new').click();await playlistDialog.waitFor();
+    await page.keyboard.press('Escape');await playlistDialog.waitFor({state:'hidden'});
+    await finishDetail();assert.equal(await details.isVisible(),false);
+    await page.unroute(heldURL);
+    pass('A delayed Details reply yields to a newer playlist edit and stays closed after a new playlist is dismissed');
     await page.locator('#play-all').click();await until(()=>plays.length===1);
     assert.equal(await page.locator('#player-queue button').count(),6);
     async function checkComposition(inputSelector, listSelector) {
