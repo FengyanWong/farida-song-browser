@@ -284,6 +284,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-copy-text').inputValue(),links);
     assert.equal(await page.locator('#playlist-copy-text').isVisible(),true);
     assert.match(await page.locator('#playlist-copy-status').textContent(),/手动复制以下 4 个链接/);
+    const copyText=page.locator('#playlist-copy-text');
+    assert.ok(await copyText.evaluate(el=>document.activeElement===el && el.selectionStart===0 && el.selectionEnd===el.value.length));
+    const finishCopy=await holdRead(base+'/api/playlists/copy-links',page.locator('#playlist-copy-links'));
+    await nameInput.focus();await nameInput.evaluate(el=>el.setSelectionRange(1,1));
+    await finishCopy();await copyText.waitFor();
+    assert.ok(await nameInput.evaluate(el=>document.activeElement===el && el.selectionStart===1 && el.selectionEnd===1));
+    assert.equal(await copyText.inputValue(),links);
     await page.evaluate(()=>window.__denyClipboard=false);
     pass('Copy includes all playable links in unsaved order, skips inaccessible clips, and supports a multiline fallback');
     await page.locator('#playlist-search-clear').click();

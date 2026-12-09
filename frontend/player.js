@@ -863,7 +863,11 @@ export class PlaylistPlayer {
       else if (copied) status.textContent=`已复制 ${count} 个链接${suffix}。`;
       else {
         status.textContent=`请手动复制以下 ${count} 个链接${suffix}。`;
-        fallback.value=text;fallback.hidden=false;fallback.focus();fallback.select();
+        fallback.value=text;fallback.hidden=false;
+        // Disabling Copy can move focus to the body. Keep a cursor placed elsewhere during the lookup.
+        if (document.activeElement===document.body || document.activeElement===button) {
+          fallback.focus();fallback.select();
+        }
       }
     } catch(error) {if(current())status.textContent=error.message;}
     finally {
