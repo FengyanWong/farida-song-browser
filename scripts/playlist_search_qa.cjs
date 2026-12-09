@@ -118,6 +118,34 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal((await fetch(base+'/api/playlists/'+neighbors[1])).status,404);
     await openNeighbor(0);await playlistDialog.locator('.close-dialog').first().click();
     pass('Adjacent restored 64-bit playlist IDs open their own songs; renaming and deleting one preserve the other');
+    async function delayEditorWhile(act) {
+      const url=base+'/api/playlists/'+await chooser.inputValue();
+      let release;
+      const gate=new Promise(resolve=>{release=resolve;});
+      await page.route(url,async route=>{
+        const saved=await route.fetch();await gate;await route.fulfill({response:saved});
+      },{times:1});
+      const response=page.waitForResponse(url);
+      await Promise.all([page.waitForRequest(url),page.locator('#playlist-edit').click()]);
+      try {await act();} finally {release();}
+      await (await response).finished();await page.evaluate(()=>new Promise(requestAnimationFrame));
+    }
+    const note=page.locator('#annotation-form [name=notes]');
+    await delayEditorWhile(async()=>{
+      await page.locator('#clip-rows [data-detail]').first().click();
+      await page.locator('#detail-dialog').getByText('修改歌名、分组与备注',{exact:true}).click();
+      await note.fill('片段备注');
+    });
+    await page.keyboard.insertText('继续编辑');
+    assert.equal(await note.inputValue(),'片段备注继续编辑');assert.equal(await playlistDialog.isVisible(),false);
+    page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');
+    await delayEditorWhile(async()=>{
+      await page.locator('nav [data-view=sources]').click();
+      await page.locator('nav [data-view=catalog]').click();
+    });
+    assert.equal(await playlistDialog.isVisible(),false);
+    await openNeighbor(0);await playlistDialog.locator('.close-dialog').first().click();
+    pass('A delayed playlist edit preserves typing in song Details and stays closed after navigating away and back');
     await page.locator('#play-all').click();await until(()=>plays.length===1);
     assert.equal(await page.locator('#player-queue button').count(),6);
     async function checkComposition(inputSelector, listSelector) {

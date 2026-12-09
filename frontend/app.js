@@ -146,7 +146,10 @@ function readRoute() {
 }
 function setView(view, rememberView=false) {
   if(!['catalog','sources'].includes(view))view='catalog';
-  if (state.view!==view) ++detailRequest;
+  if (state.view!==view) {
+    ++detailRequest;
+    playlistPlayer.cancelPendingEdit();
+  }
   state.view=view;closePageJump();
   $$('.nav-item').forEach(el=>{el.classList.toggle('active',el.dataset.view===view);if(el.dataset.view===view)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   const names={catalog:'片段收藏',sources:'采集来源'};
@@ -750,6 +753,7 @@ detailDialog.addEventListener('close',()=>{
 });
 async function showDetail(id) {
   if (state.page!==state.clips?.page) return;
+  playlistPlayer.cancelPendingEdit();
   const request=++detailRequest;
   let clip;
   try { clip=await api('/api/clips/'+encodeURIComponent(id)); }

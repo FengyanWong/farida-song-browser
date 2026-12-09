@@ -46,7 +46,10 @@ export class PlaylistPlayer {
     $('#playlist-new').onclick=()=>this.edit();
     $('#playlist-edit').onclick=()=>this.editSelected();
     $('#playlist-play').onclick=()=>this.playSaved();
-    $('#playlist-select').onchange=()=>this.updatePlaylistButtons();
+    $('#playlist-select').onchange=()=>{
+      this.cancelPendingEdit();
+      this.updatePlaylistButtons();
+    };
     $('#playlist-add-selected').onclick=()=>this.editSelected(this.selectedClips());
     $('#playlist-add-results').onclick=()=>this.addResults();
     $('#playlist-copy-links').onclick=()=>this.copyPlaylistLinks();
@@ -695,13 +698,16 @@ export class PlaylistPlayer {
       }else toast(error.message);
     }
   }
+  cancelPendingEdit() { ++this.editRequest; }
   async editSelected(add=[]) {
     const id=$('#playlist-select').value, request=++this.editRequest;
+    const current=()=>request===this.editRequest && id===$('#playlist-select').value &&
+      !document.querySelector('dialog[open]');
     try {
       const result=id?await this.api('/api/playlists/'+id):null;
-      if(request===this.editRequest && id===$('#playlist-select').value) this.edit(result,add);
+      if(current()) this.edit(result,add);
     } catch(error) {
-      if (request!==this.editRequest || id!==$('#playlist-select').value) return;
+      if (!current()) return;
       toast(error.message);
       if (error.status===404) this.loadPlaylists().catch(error=>toast(error.message));
     }
@@ -735,7 +741,7 @@ export class PlaylistPlayer {
   }
   edit(list=null,add=[]) {
     if ($('#playlist-dialog').open) return;
-    ++this.editRequest;
+    this.cancelPendingEdit();
     this.setDraft(list,add);
     $('#playlist-dialog').showModal();$('#playlist-name').focus();
     window.addEventListener('beforeunload', this.warnBeforeUnload);
