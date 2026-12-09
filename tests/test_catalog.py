@@ -161,6 +161,27 @@ def test_cid_mapping_and_manual_overrides_survive(db,source,video):
     assert db.clip(video["bvid"]+":200")["playback_url"].endswith("?p=1")
 
 
+def test_refresh_writes_only_changed_annotations(db, source, video):
+    db.save_video(source, video, [])
+    manual, automatic = [f"{video['bvid']}:{part['cid']}" for part in video["pages"]]
+    db.annotate([manual], {"display_song_title": "My title"})
+    version = db.clip(automatic)["classification_version"]
+    db.execute("UPDATE annotations SET classification_version='rules-1' WHERE clip_id=?", (automatic,))
+    db.execute("CREATE TABLE annotation_updates (clip_id TEXT)")
+    db.execute("""CREATE TRIGGER track_annotations AFTER UPDATE ON annotations BEGIN
+                  INSERT INTO annotation_updates VALUES (NEW.clip_id); END""")
+
+    video["pages"][0]["part"] = "《New caption for my title》"
+    db.save_video(source, video, [])
+    assert db.clip(manual)["display_song_title"] == "My title"
+    assert db.clip(automatic)["classification_version"] == version
+    video["pages"][1]["part"] = "《Encore》"
+    db.save_video(source, video, [])
+    db.save_video(source, video, [])
+    assert db.clip(automatic)["display_song_title"] == "Encore"
+    assert db.all("SELECT clip_id FROM annotation_updates") == [{"clip_id": automatic}] * 2
+
+
 def test_refresh_changes_availability_only_for_removed_or_returning_parts(db, source, video):
     db.save_video(source, video, [])
     db.execute("CREATE TABLE availability_changes (cid TEXT, active INTEGER)")

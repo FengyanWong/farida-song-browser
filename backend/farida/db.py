@@ -674,7 +674,7 @@ class Database:
                     break
             # Old CIDs stay stored so annotations/bookmarks can survive a later reappearance.
             unseen_parts = {row["id"]: row for row in con.execute("""
-                SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason
+                SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason,a.classification_version
                 FROM parts p LEFT JOIN annotations a ON a.clip_id=p.id WHERE p.video_bvid=?
             """, (bvid,))}
             for part in data["pages"]:
@@ -696,7 +696,13 @@ class Database:
                         title = previous["display_song_title"]
                     if "inclusion_status" in manual:
                         status,reason = previous["inclusion_status"],previous["classification_reason"]
-                    con.execute("UPDATE annotations SET display_song_title=?,inclusion_status=?,classification_reason=?,classification_version=? WHERE clip_id=?", (title,status,reason,version,clip_id))
+                    saved = (previous["display_song_title"], previous["inclusion_status"],
+                             previous["classification_reason"], previous["classification_version"])
+                    classification = (title, status, reason, version)
+                    if classification != saved:
+                        con.execute("UPDATE annotations SET display_song_title=?,inclusion_status=?,"
+                                    "classification_reason=?,classification_version=? WHERE clip_id=?",
+                                    (*classification, clip_id))
                 else:
                     con.execute("INSERT INTO annotations(clip_id,display_song_title,inclusion_status,classification_reason,classification_version) VALUES(?,?,?,?,?)", (clip_id,title,status,reason,version))
             if unseen_parts:
