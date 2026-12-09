@@ -1154,34 +1154,43 @@ class Database:
             clip.update(display_song_title=title, manual_fields=fields)
             return clip
 
+    def annotate_clip(self, clip_id, patch):
+        with self.connect() as con:
+            self._write_annotations(con, [clip_id], patch)
+            return self._read_clip(con, clip_id)
+
     def annotate(self, ids, patch, *, expected_statuses=None):
+        with self.connect() as con:
+            return self._write_annotations(con, ids, patch, expected_statuses=expected_statuses)
+
+    @staticmethod
+    def _write_annotations(con, ids, patch, *, expected_statuses=None):
         if "display_song_title" in patch and not patch["display_song_title"].strip():
             raise ValueError("歌名不能只包含空白字符。")
         conflicts = []
-        with self.connect() as con:
-            # Reset and edit must read the same manual fields they are about to update.
-            con.execute("BEGIN IMMEDIATE")
-            for clip_id in ids:
-                previous = con.execute(
-                    "SELECT a.manual_fields,a.inclusion_status,p.active FROM annotations a "
-                    "JOIN parts p ON p.id=a.clip_id WHERE a.clip_id=?", (clip_id,),
-                ).fetchone()
-                if expected_statuses is not None and (
-                    not previous or not previous["active"] or previous["inclusion_status"] != expected_statuses[clip_id]
-                ):
-                    conflicts.append(clip_id)
-                    continue
-                if not previous:
-                    raise KeyError(clip_id)
-                values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
-                if values:
-                    fields = set(json.loads(previous["manual_fields"])).union(values)
-                    if "inclusion_status" in values:
-                        values["classification_reason"] = "用户手动确认"
-                    values["manual_fields"] = encode(sorted(fields))
-                    con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
-                if "notes" in patch:
-                    con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
+        # Reset and edit must read the same manual fields they are about to update.
+        con.execute("BEGIN IMMEDIATE")
+        for clip_id in ids:
+            previous = con.execute(
+                "SELECT a.manual_fields,a.inclusion_status,p.active FROM annotations a "
+                "JOIN parts p ON p.id=a.clip_id WHERE a.clip_id=?", (clip_id,),
+            ).fetchone()
+            if expected_statuses is not None and (
+                not previous or not previous["active"] or previous["inclusion_status"] != expected_statuses[clip_id]
+            ):
+                conflicts.append(clip_id)
+                continue
+            if not previous:
+                raise KeyError(clip_id)
+            values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
+            if values:
+                fields = set(json.loads(previous["manual_fields"])).union(values)
+                if "inclusion_status" in values:
+                    values["classification_reason"] = "用户手动确认"
+                values["manual_fields"] = encode(sorted(fields))
+                con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
+            if "notes" in patch:
+                con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
         return conflicts
 
     def bookmark(self, clip_id, value):

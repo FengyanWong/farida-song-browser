@@ -74,6 +74,32 @@ def test_detail_reads_all_source_and_curated_credit_from_one_snapshot(db, source
     assert [row["id"] for row in current["sources"]] == [source["id"]] and current["songlist_credits"] == []
 
 
+def test_annotation_response_describes_its_own_save(settings, video, monkeypatch):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        db.save_video(db.source(1), video, [])
+        clip_id = video["bvid"] + ":100"
+        url = "/api/clips/" + clip_id
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        connect = db.connect
+        second = Database(db.path)
+        writes = []
+
+        @contextmanager
+        def edit_after_first_commit():
+            with connect() as con:
+                yield con
+            if not writes:
+                second.annotate([clip_id], {"notes": "second edit"})
+                writes.append(clip_id)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(db, "connect", edit_after_first_commit)
+            response = client.patch(url + "/annotation", json={"notes": "first edit"})
+        assert response.status_code == 200 and response.json()["notes"] == "first edit"
+        assert writes == [clip_id] and client.get(url).json()["notes"] == "second edit"
+
+
 def test_bookmarks_update_archived_annotated_parts_and_return_404_for_unknown_parts(settings, video, monkeypatch):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db

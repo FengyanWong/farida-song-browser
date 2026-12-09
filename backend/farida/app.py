@@ -495,8 +495,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.patch("/api/clips/{clip_id}/annotation")
     def annotation(clip_id: str, body: Annotation):
-        db.annotate([clip_id],body.model_dump(exclude_none=True))
-        return clip(clip_id)
+        return with_exact_source_ids(db.annotate_clip(clip_id, body.model_dump(exclude_none=True)))
 
     @app.post("/api/clips/{clip_id}/automatic-title")
     def automatic_title(clip_id: str):
