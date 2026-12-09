@@ -7,6 +7,7 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
+from farida import classifier
 from farida.app import create_app
 from farida.backup import export_backup, restore_backup
 from farida.classifier import classify
@@ -332,12 +333,23 @@ def test_reclassification_uses_current_collection_and_curated_evidence(db, video
     assert db.clip(curated)["inclusion_status"] == "included" and "CLANNADOR" in db.clip(curated)["classification_reason"]
 
 
-def test_discovery_only_rechecks_required_tags_without_reusing_previous_decision(db, video):
+def test_discovery_only_rechecks_required_tags_once_per_video_refresh(db, video, monkeypatch):
     discovery = next(s for s in db.sources() if s["source_type"] == "search")
-    clip_id = video["bvid"] + ":100"
+    normalize = classifier.normalize
+    observed = []
+
+    def count_tag(value):
+        if value == "现场录音":
+            observed.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr(classifier, "normalize", count_tag)
     for tags, status in [(["法里达"], "needs_review"), (["法里达", "直播切片"], "included"), (["直播切片"], "needs_review")]:
-        db.save_video(discovery, video, tags)
-        assert db.clip(clip_id)["inclusion_status"] == status
+        observed.clear()
+        db.save_video(discovery, video, [*tags, "现场录音"])
+        assert observed == ["现场录音"]
+        for part in video["pages"]:
+            assert db.clip(f"{video['bvid']}:{part['cid']}")["inclusion_status"] == status
 
 
 def test_classifier_ambiguity_and_search_tags(video,source):

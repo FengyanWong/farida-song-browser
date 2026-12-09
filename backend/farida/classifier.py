@@ -58,15 +58,26 @@ def mentions_performer(video, tags):
     return _names_performer(normalize(" ".join([video["title"], video.get("desc") or "", *tags])))
 
 
-def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None):
+def matches_required_tags(source, tags):
+    if source["source_type"] != "search":
+        return True
+    required = {normalize(t) for t in source.get("required_tags", [])}
+    return required.issubset({normalize(t) for t in tags})
+
+
+def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None, required_tags_match=None):
     title = video["title"]
     part_title = part.get("part", "")
+    multipart = len(video["pages"]) > 1
+    title_out, quoted = song_title_and_quote(title, part_title, multipart, curated_song)
+    if required_tags_match is None:
+        required_tags_match = matches_required_tags(source, tags)
+    if not required_tags_match:
+        return title_out, "needs_review", "搜索发现；视频实际标签未同时包含所需标签", VERSION
     if performer_mentioned is None:
         performer_mentioned = mentions_performer(video, tags)
-    multipart = len(video["pages"]) > 1
     local = normalize(part_title if multipart else title)
     collection = is_singing_collection(source)
-    title_out, quoted = song_title_and_quote(title, part_title, multipart, curated_song)
     singing_signal = quoted or collection or bool(
         SINGING_SIGNAL.search(normalize(title + " " + part_title + " " + " ".join(tags)))
     )
@@ -76,10 +87,6 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
         outside_titles = QUOTED_SONG.sub(" ", local)
         if SINGING_SIGNAL.search(outside_titles):
             negative = bool(NON_SINGING_SIGNAL.search(outside_titles))
-    if source["source_type"] == "search":
-        required = {normalize(t) for t in source.get("required_tags", [])}
-        if not required.issubset({normalize(t) for t in tags}):
-            return title_out, "needs_review", "搜索发现；视频实际标签未同时包含所需标签", VERSION
     if negative and not singing_signal:
         return title_out, "excluded", "标题表明是聊天、游戏或其他非歌唱内容", VERSION
     if negative:

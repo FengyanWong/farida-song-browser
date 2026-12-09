@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 
 from .adapter import BVID, decode_link_ampersands, parse_source, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
-                         mentions_performer, normalize, normalize_performer, song_title_and_quote)
+                         matches_required_tags, mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
 
@@ -672,6 +672,7 @@ class Database:
                 classification_source = dict(membership)
                 if is_singing_collection(classification_source):
                     break
+            required_tags_match = matches_required_tags(classification_source, tags)
             # Old CIDs stay stored so annotations/bookmarks can survive a later reappearance.
             unseen_parts = {row["id"]: row for row in con.execute("""
                 SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason,a.classification_version
@@ -692,7 +693,8 @@ class Database:
                 """, (clip_id, bvid, str(part["cid"]), part["page"], part["part"], duration_seconds(part.get("duration"))))
                 curated = match_curated(part.get("part", ""))
                 title,status,reason,version = classify(data,part,tags,classification_source,
-                                                      curated_song=curated, performer_mentioned=performer_mentioned)
+                                                      curated_song=curated, performer_mentioned=performer_mentioned,
+                                                      required_tags_match=required_tags_match)
                 previous = unseen_parts.pop(clip_id, None)
                 if previous is None:
                     added_clips += 1
