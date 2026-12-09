@@ -5,7 +5,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-from .adapter import BilibiliAdapter, UpstreamError, video_has_uploader
+from .adapter import BilibiliAdapter, UpstreamError, cached_video_matches_parts, video_has_uploader
 from .db import encode, now, updated_seen_ids
 
 
@@ -276,7 +276,9 @@ class Collector:
                     continue
                 self.check_cancel(job)
                 existing = self.db.one(
-                    "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance "
+                    "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance, "
+                    "(SELECT json_group_object(cid,part_number) FROM parts "
+                    "WHERE video_bvid=videos.bvid AND active=1) AS active_parts "
                     "FROM videos WHERE bvid=?", (bvid,),
                 )
                 try:
@@ -296,10 +298,10 @@ class Collector:
                                 for seen_id in checkpoint.get("seen", ())
                             }
                         use_cached = bvid in other_sources_seen
-                    data = json.loads(existing["raw_metadata"]) if use_cached else None
-                    # Older imports can have a recent timestamp but no saved part list.
-                    if not isinstance(data, dict) or not data.get("pages"):
-                        use_cached = False
+                    if use_cached:
+                        data = json.loads(existing["raw_metadata"])
+                        use_cached = cached_video_matches_parts(data, bvid, json.loads(existing["active_parts"]))
+                    if not use_cached:
                         data = await adapter.get_video_details(bvid)
                     if kind == "uploader" and not video_has_uploader(data, source["uid"]):
                         raise UpstreamError("video_identity", f"Video {bvid} has no owner or coauthor matching source UID {source['uid']}")

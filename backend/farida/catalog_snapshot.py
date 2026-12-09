@@ -8,7 +8,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import BVID, UpstreamError, numeric_id, validated_video
+from .adapter import BVID, cached_video_matches_parts, numeric_id
 from .db import Database, dict_rows, duration_seconds, encode, now
 from .songlist import URL as SONGLIST_URL
 
@@ -49,15 +49,10 @@ def _public_staff(staff):
 
 
 def _public_pages(metadata, active_parts):
-    try:
-        validated_video(metadata, metadata["bvid"])
-    except UpstreamError:
-        return []
-    pages = metadata["pages"]
-    if {(str(page["cid"]), page["page"]) for page in pages} != active_parts:
+    if not cached_video_matches_parts(metadata, metadata["bvid"], active_parts):
         return []
     return [{"cid": page["cid"], "page": page["page"], "part": page.get("part"),
-             "duration": duration_seconds(page.get("duration"))} for page in pages]
+             "duration": duration_seconds(page.get("duration"))} for page in metadata["pages"]]
 
 
 def public_snapshot(database_path):
@@ -76,7 +71,7 @@ def public_snapshot(database_path):
     active_parts = {}
     for part in tables["parts"]:
         if part["active"]:
-            active_parts.setdefault(part["video_bvid"], set()).add((part["cid"], part["part_number"]))
+            active_parts.setdefault(part["video_bvid"], {})[part["cid"]] = part["part_number"]
     for video in tables["videos"]:
         original = json.loads(video["raw_metadata"])
         statistics = json.loads(video["statistics"])

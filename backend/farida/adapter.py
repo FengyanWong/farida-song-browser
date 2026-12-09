@@ -181,6 +181,15 @@ def validated_video(data: dict, bvid: str) -> dict:
     return data
 
 
+def cached_video_matches_parts(data, bvid, active_parts):
+    """A restored cache can be reused only for the same video and active playback links."""
+    try:
+        validated_video(data, bvid)
+    except UpstreamError:
+        return False
+    return {str(part["cid"]): part["page"] for part in data["pages"]} == active_parts
+
+
 def video_has_uploader(data: dict, uid: str) -> bool:
     """Match the primary owner or an explicit coauthor in video-detail metadata."""
     uid = str(uid)

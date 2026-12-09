@@ -608,21 +608,33 @@ async def test_thumbnail_metadata_during_scan_and_cache_reuse(db, settings, vide
     assert adapter.video_calls == [video["bvid"]]
 
 
-@pytest.mark.parametrize("legacy_detail", [{}, {"pages": []}])
-async def test_refresh_repairs_missing_cached_video_parts(db, settings, video, source, legacy_detail):
+@pytest.mark.parametrize("overrides", [
+    None, {"pages": []}, {"pages": [None]}, {"bvid": "BV0000000002"},
+    {"pages": [{"cid": 100, "page": 1}]},
+    {"pages": [{"cid": 100, "page": 2}, {"cid": 200, "page": 1}]},
+], ids=["empty-detail", "no-parts", "invalid-part", "wrong-video", "missing-part", "swapped-parts"])
+async def test_refresh_repairs_inconsistent_restored_video(db, settings, video, source, overrides):
     db.save_video(source, video, [])
-    clip_id = video["bvid"] + ":100"
+    bvid = video["bvid"]
+    clip_id = bvid + ":200"
     db.annotate([clip_id], {"display_song_title": "我的歌名"})
-    db.execute("UPDATE videos SET raw_metadata=? WHERE bvid=?", (encode(legacy_detail), video["bvid"]))
+    db.bookmark(clip_id, True)
+    backup = export_backup(db)
+    backup["tables"]["videos"][0]["raw_metadata"] = encode({**video, **overrides} if overrides else {})
+    restore_backup(db, backup)
     adapter = FakeAdapter(video)
     worker = Collector(db, settings, lambda _: adapter)
 
     for _ in range(2):
         job = worker.start([source["id"]], "incremental")
         await worker.task
-        assert db.job(job["id"])["state"] == "completed"
-        assert adapter.video_calls == [video["bvid"]]
+        saved = db.job(job["id"])
+        assert saved["state"] == "completed"
+        assert saved["checkpoints"][str(source["id"])]["seen"] == [bvid]
+        assert adapter.video_calls == [bvid]
+    assert db.source(source["id"])["submissions"] == 1
     clip = db.clip(clip_id)
+    assert clip["bookmarked"] and clip["active"] and clip["playback_url"].endswith("/?p=2")
     assert clip["display_song_title"] == "我的歌名" and "翻唱" in clip["tags"]
 
 
