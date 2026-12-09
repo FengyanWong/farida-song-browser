@@ -278,7 +278,25 @@ def utc_timestamp(value):
     return utc + ("." + digits.ljust(6, "0") if digits else "") + "+00:00"
 
 
-def normalize_upload_dates(con):
+def repaired_video_tags(con):
+    # Only mixed arrays need rewriting. Other invalid shapes still go through restore validation.
+    mixed = con.execute("""
+        SELECT bvid, CAST((
+            SELECT json_group_array(value) FROM
+                (SELECT value FROM json_each(videos.tags) WHERE type='text' ORDER BY key)
+        ) AS BLOB) FROM videos WHERE CASE WHEN json_valid(tags) THEN
+            json_type(tags)='array' AND EXISTS (SELECT 1 FROM json_each(tags) WHERE type!='text')
+        END
+    """)
+    repaired = {}
+    for bvid, raw in mixed:
+        # SQLite can emit lone surrogates as bytes. Keep them escaped in the stored JSON.
+        tags = raw.decode("utf-8", "surrogatepass")
+        repaired[bvid] = tags.encode("utf-8", "backslashreplace").decode("utf-8")
+    return repaired
+
+
+def normalize_catalog_metadata(con):
     # Compare and sort the stored UTC strings using the ordinary published_at index.
     # Freshly collected videos already use whole seconds in this format.
     dates = con.execute("SELECT DISTINCT published_at FROM videos "
@@ -287,6 +305,8 @@ def normalize_upload_dates(con):
         normalized = utc_timestamp(value)
         if normalized is not None and normalized != value:
             con.execute("UPDATE videos SET published_at=? WHERE published_at=?", (normalized, value))
+    for bvid, tags in repaired_video_tags(con).items():
+        con.execute("UPDATE videos SET tags=? WHERE bvid=?", (tags, bvid))
 
 
 def clip_order(sort):
@@ -384,7 +404,7 @@ class Database:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(SCHEMA)
             con.execute("BEGIN IMMEDIATE")
-            normalize_upload_dates(con)
+            normalize_catalog_metadata(con)
             con.execute("UPDATE sync_jobs SET state='interrupted',finished_at=?,heartbeat=? WHERE state IN ('queued','running')", (now(),now()))
             if version:
                 return

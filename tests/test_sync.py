@@ -510,6 +510,31 @@ async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,
         assert after[field] == before[field]
 
 
+@pytest.mark.parametrize("repair_on", ["restore", "reopen"])
+async def test_repaired_tag_arrays_keep_cached_clips_usable(db, settings, video, source, repair_on):
+    bvid = video["bvid"]
+    db.save_video(source, video, [])
+    clip_id = bvid + ":200"
+    db.bookmark(clip_id, True)
+    tags = ["翻唱", "", "法里达", "翻唱"]
+    mixed = encode([tags[0], None, *tags[1:], {"label": "broken-tag-marker"}])
+    if repair_on == "restore":
+        backup = export_backup(db)
+        backup["tables"]["videos"][0]["tags"] = mixed
+        restore_backup(db, backup)
+    else:
+        db.execute("UPDATE videos SET tags=?", (mixed,))
+        db.initialize()
+    assert db.clip(clip_id)["tags"] == tags
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    job = worker.start([source["id"]], "incremental")
+    await worker.task
+    assert db.job(job["id"])["state"] == "completed" and adapter.video_calls == []
+    clip = db.clip(clip_id)
+    assert clip["tags"] == tags and clip["bookmarked"]
+
+
 @pytest.mark.parametrize("mode", ["full", "incremental"])
 @pytest.mark.parametrize("timestamp", ["unknown", "2026-01-01T12:00:00"])
 async def test_scan_refreshes_a_restored_video_with_an_unknown_cache_time(db, settings, video, source, mode, timestamp):

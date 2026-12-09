@@ -49,6 +49,15 @@ def test_public_export_ignores_scalar_staff(db, source, video, tmp_path):
     assert metadata["staff"] == []
 
 
+def test_standalone_public_export_keeps_only_text_tags(db, source, video):
+    db.save_video(source, video, [])
+    mixed = json.dumps(["翻唱", {"note": "internal"}, None, "翻唱"])
+    db.execute("UPDATE videos SET tags=?", (mixed,))
+    snapshot = public_snapshot(db.path)
+    assert json.loads(snapshot["tables"]["videos"][0]["tags"]) == ["翻唱", "翻唱"]
+    assert db.one("SELECT tags FROM videos")["tags"] == mixed
+
+
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
     del video["pages"][1]["part"]
     video["pages"].reverse()  # Upstream can list P2 before P1.
