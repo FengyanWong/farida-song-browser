@@ -732,10 +732,11 @@ class Database:
             clauses.append("u.bookmarked=1")
         # Let SQLite discard rows before calling the Python text normalizer.
         if text_search:
-            folded = normalize_performer(q)
-            folded = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            clauses.append(f"search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags) LIKE ? ESCAPE '\\'")
-            args.append("%" + folded + "%")
+            clauses.append(
+                f"instr(search_text({DISPLAY_TITLE} || ' ' || a.song_group || ' ' || v.raw_title || ' ' || "
+                "p.raw_part_title || ' ' || v.uploader_name || ' ' || v.tags), ?) > 0"
+            )
+            args.append(normalize_performer(q))
         return " WHERE " + " AND ".join(clauses), args
 
     @staticmethod

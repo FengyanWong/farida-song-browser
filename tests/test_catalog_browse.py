@@ -101,6 +101,19 @@ def test_flat_search_counts_full_partial_empty_and_out_of_range_pages(db, source
             assert sum(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in statements) == 1
 
 
+def test_catalog_search_matches_the_entire_title_literally(db, source, video):
+    db.save_video(source, video, [])
+    clip_id = video["bvid"] + ":100"
+    db.annotate([clip_id], {"display_song_title": "Intro\x00Encore 100%_mix"})
+
+    for query, expected in [
+        ("ENCORE", [clip_id]), ("\x00", [clip_id]), ("Intro\x00unrelated", []),
+        ("１００％＿", [clip_id]), ("100xxmix", []),
+    ]:
+        assert [row["id"] for row in db.clips(q=query)["items"]] == expected
+        assert [row["id"] for row in db.playback_queue(q=query)] == expected
+
+
 def test_flat_catalog_returns_filtered_total_when_page_offset_exceeds_sqlite_integer(settings, video):
     # The page number fits in a signed 64-bit integer, but its two-song offset does not.
     page = 2**62 + 1
