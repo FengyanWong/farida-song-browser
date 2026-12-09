@@ -1,10 +1,11 @@
 import re
 import unicodedata
 
-VERSION = "rules-6"
+VERSION = "rules-7"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 # English labels can touch Chinese text, as in "现场cover版".
+ENGLISH_PERFORMER = re.compile(r"(?<![a-z])(?:fareeda|farida)(?![a-z])")
 SINGING_SIGNAL = re.compile(
     r"歌切|翻唱|直播翻唱|清唱|弹唱|演唱|合唱|歌回|唱歌|纯享|歌曲|音乐合集|歌单"
     r"|(?<![a-z])(?:cover(?:s|ed|ing)?|acoustic(?:s|ally)?"
@@ -50,7 +51,8 @@ def song_title_and_quote(video_title, part_title, multipart, curated_song=None):
 
 
 def mentions_performer(video, tags):
-    return "法里达" in normalize_performer(" ".join([video["title"], video.get("desc") or "", *tags]))
+    text = normalize(" ".join([video["title"], video.get("desc") or "", *tags]))
+    return "法里达" in text or "法里達" in text or ENGLISH_PERFORMER.search(text) is not None
 
 
 def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None):
