@@ -9,7 +9,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from .adapter import BVID, numeric_id
-from .db import Database, encode, now
+from .db import Database, dict_rows, encode, now
 from .songlist import URL as SONGLIST_URL
 
 
@@ -52,15 +52,12 @@ def public_snapshot(database_path):
     """Read one consistent, read-only snapshot; omit user state and job logs."""
     uri = Path(database_path).resolve().as_uri() + "?mode=ro"
     con = sqlite3.connect(uri, uri=True, timeout=15)
-    con.row_factory = sqlite3.Row
     try:
         con.execute("BEGIN")
-        tables = {
-            table: [dict(row) for row in con.execute(
-                f"SELECT {','.join(columns)} FROM {table} ORDER BY {columns[0]}, {columns[1]}"
-            )]
-            for table, columns in PUBLIC_COLUMNS.items()
-        }
+        tables = {}
+        for table, columns in PUBLIC_COLUMNS.items():
+            rows = con.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY {columns[0]}, {columns[1]}")
+            tables[table] = list(dict_rows(rows))
     finally:
         con.close()
 
