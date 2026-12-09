@@ -3,6 +3,7 @@ import json
 import re
 import secrets
 import sqlite3
+from bisect import bisect_left
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -121,11 +122,19 @@ def dict_rows(cursor):
     return (dict(zip(columns, row)) for row in cursor)
 
 
+class _SortedSeenIds(list):
+    """Sorted, unique IDs in a live checkpoint. JSON restores them as a plain list."""
+
+
 def updated_seen_ids(previous, bvid):
-    # Keep the existing sorted run while removing any duplicates in older checkpoints.
-    unique = dict.fromkeys(previous)
-    unique[bvid] = None
-    return sorted(unique)
+    if not isinstance(previous, _SortedSeenIds):
+        previous = sorted(dict.fromkeys(previous))
+    # A failed database commit must leave the live checkpoint untouched.
+    seen = _SortedSeenIds(previous)
+    position = bisect_left(seen, bvid)
+    if position == len(seen) or seen[position] != bvid:
+        seen.insert(position, bvid)
+    return seen
 
 
 SCHEMA = """

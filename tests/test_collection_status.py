@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from farida.adapter import Page, UpstreamError
 from farida.backup import export_backup, restore_backup
-from farida.db import Database, encode, now
+from farida.db import Database, encode, now, updated_seen_ids
 from farida.sync import Collector
 from test_sync import FakeAdapter
 
@@ -70,6 +70,16 @@ def make_running_job(db, source, checkpoint):
         VALUES('atomic',?,'full','running',?,3,?,?)""", (encode([99,source['id']]),encode(checkpoints),stamp,stamp))
     job = db.job('atomic')
     return job, job['checkpoints'][str(source['id'])]
+
+
+def test_seen_ids_preserve_previous_checkpoints_across_resume_and_retry():
+    first, middle, last = [f"BV{n:010d}" for n in (1, 2, 3)]
+    restored = [last, first, last]
+    resumed = updated_seen_ids(restored, first)
+    advanced = updated_seen_ids(resumed, middle)
+    assert restored == [last, first, last]
+    assert resumed == [first, last]
+    assert advanced == updated_seen_ids(advanced, middle) == [first, middle, last]
 
 
 def test_count_checkpoint_and_video_commit_together(db, source, video):
