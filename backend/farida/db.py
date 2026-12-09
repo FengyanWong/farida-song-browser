@@ -897,8 +897,11 @@ class Database:
                 raise KeyError(clip_id)
             if not row['playback_url']:
                 raise ValueError('此片段当前不可播放。')
-            if row['last_played_at'] and played_at < datetime.fromisoformat(row['last_played_at']):
-                return {'saved': False}
+            if row['last_played_at']:
+                previous = datetime.fromisoformat(row['last_played_at'])
+                # A restored timestamp from a clock that ran ahead must allow the next play.
+                if played_at < previous <= datetime.now(timezone.utc):
+                    return {'saved': False}
             con.execute('INSERT INTO listening_history(clip_id,last_played_at) VALUES(?,?) '
                         'ON CONFLICT(clip_id) DO UPDATE SET last_played_at=excluded.last_played_at',
                         (clip_id, played_at.isoformat(timespec='microseconds')))

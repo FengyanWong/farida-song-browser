@@ -102,6 +102,21 @@ def test_restored_history_uses_absolute_times_for_display_and_retention(db, sour
     assert stored == {replayed, *sorted(ids)[:99]}
 
 
+def test_replaying_a_song_repairs_its_future_history_time_after_restore(db, source, video):
+    db.save_video(source, video, [])
+    clip = video['bvid'] + ':100'
+    backup = export_backup(db)
+    backup['tables']['listening_history'] = [
+        {'clip_id': clip, 'last_played_at': '2099-01-01T00:00:00+00:00'}
+    ]
+    restore_backup(db, backup)
+
+    played_at_ms = 1700000000600
+    assert db.record_listening(clip, played_at_ms)['saved']
+    assert not db.record_listening(clip, played_at_ms - 1)['saved']
+    assert db.listening_history()[0]['last_played_at'] == '2023-11-14T22:13:20.600000+00:00'
+
+
 def test_legacy_backup_clears_current_history_and_preserves_recovery(db, source, video):
     db.save_video(source, video, [])
     clip = video['bvid'] + ':100'
