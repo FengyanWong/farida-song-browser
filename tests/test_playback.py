@@ -36,7 +36,8 @@ def handler(request):
         return httpx.Response(200, json={'code': 0, 'data': {'format': 'mp4720', 'quality': 64, 'durl': [{'url': MEDIA}]}})
     assert 'cookie' not in request.headers
     assert request.headers['range'] == 'bytes=0-4'
-    return httpx.Response(206, headers={'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-4/10', 'Content-Length': '5'}, stream=MediaBytes())
+    return httpx.Response(206, headers={'Content-Type': 'Video/MP4 ; codecs="avc1.42E01E"',
+                                       'Content-Range': 'bytes 0-4/10', 'Content-Length': '5'}, stream=MediaBytes())
 
 
 def test_logged_playback_seeking_and_logout(settings, video):
@@ -59,6 +60,7 @@ def test_logged_playback_seeking_and_logout(settings, video):
         assert client.get(media, headers={'Range': 'bytes=0-4,6-9'}).status_code == 416
         stream = client.get(media, headers={'Range': 'bytes=0-4'})
         assert stream.status_code == 206 and stream.content == b'video'
+        assert stream.headers['content-type'] == 'video/mp4'
         assert stream.headers['content-range'] == 'bytes 0-4/10'
         assert stream.headers['cache-control'] == 'no-store'
         client.post('/api/auth/logout')

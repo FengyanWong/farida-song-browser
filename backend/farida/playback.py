@@ -165,7 +165,7 @@ class Playback:
             await close()
             response_headers.pop('content-length', None)
             return Response(status_code=416, headers=response_headers)
-        content_type = upstream.headers.get('content-type', '').split(';')[0].lower()
+        content_type = upstream.headers.get('content-type', '').partition(';')[0].strip(' \t').lower()
         if content_type not in {'video/mp4', 'application/octet-stream', 'binary/octet-stream'}:
             await close()
             lease['failure'] = {'category': 'upstream', 'message': '视频服务返回了异常内容，请打开原视频。'}
