@@ -11,6 +11,17 @@ from farida.db import Database
 from farida.resources import resource_root
 
 
+def test_public_export_preserves_previous_catalog_if_encoding_fails(db, tmp_path):
+    output = tmp_path / "public"
+    write_public_catalog(db.path, output)
+    catalog = output / "catalog.json"
+    previous = catalog.read_bytes()
+    db.execute("UPDATE sources SET resolved_name=? WHERE id=1", (b"invalid text field",))
+    with pytest.raises(TypeError):
+        write_public_catalog(db.path, output)
+    assert catalog.read_bytes() == previous
+
+
 def test_public_export_omits_personal_state_and_authenticated_response_fields(db, source, video, tmp_path):
     video["private_response_field"] = "do-not-publish"
     video["owner"]["private_field"] = "do-not-publish"

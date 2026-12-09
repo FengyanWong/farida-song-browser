@@ -2,6 +2,7 @@
 import csv
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 from datetime import datetime
@@ -130,7 +131,13 @@ def write_public_catalog(database_path, output_dir):
     snapshot = public_snapshot(database_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "catalog.json").write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Finish encoding before opening an existing catalog for replacement.
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as staged:
+        json.dump(snapshot, staged, ensure_ascii=False, indent=2)
+        staged.write("\n")
+        staged.seek(0)
+        with (output_dir / "catalog.json").open("wb") as output:
+            shutil.copyfileobj(staged.buffer, output)
     tables = snapshot["tables"]
     videos = {row["bvid"]: row for row in tables["videos"]}
     annotations = {row["clip_id"]: row for row in tables["annotations"]}
