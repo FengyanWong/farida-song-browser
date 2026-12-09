@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-VERSION = "rules-9"
+VERSION = "rules-10"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 # English labels can touch Chinese text, as in "现场cover版".
@@ -61,8 +61,9 @@ def mentions_performer(video, tags):
 def matches_required_tags(source, tags):
     if source["source_type"] != "search":
         return True
-    required = {normalize(t) for t in source.get("required_tags", [])}
-    return required.issubset({normalize(t) for t in tags})
+    actual = {normalize(tag) for tag in tags}
+    # A restored non-text requirement cannot match a video tag.
+    return all(isinstance(tag, str) and normalize(tag) in actual for tag in source.get("required_tags", []))
 
 
 def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None, required_tags_match=None):

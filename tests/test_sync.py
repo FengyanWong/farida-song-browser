@@ -215,6 +215,31 @@ async def test_full_scan_reuses_only_videos_seen_by_another_source(db, settings,
     assert adapter.video_calls == [shared, second_only]
 
 
+@pytest.mark.parametrize("nontext_tag", [2025, None])
+async def test_restored_nontext_tag_keeps_discovered_clips_in_review(db, settings, video, nontext_tag):
+    backup = export_backup(db)
+    discovery = next(row for row in backup["tables"]["sources"] if row["source_type"] == "search")
+    required_tags = ["法里达", "直播切片", nontext_tag]
+    discovery["required_tags"] = encode(required_tags)
+    restore_backup(db, backup)
+    discovered = "BV0000000001"
+
+    class Adapter(FakeAdapter):
+        async def list_entries(self, source, page):
+            return Page([discovered if source["source_type"] == "search" else video["bvid"]], False, 1)
+
+        async def get_video_tags(self, bvid):
+            return ["法里达", "直播切片", "2025", ""]
+
+    worker = Collector(db, settings, lambda _: Adapter(video))
+    job_id = worker.start([discovery["id"], 1], "full")["id"]
+    await worker.task
+    assert db.job(job_id)["state"] == "completed"
+    assert db.clip(discovered + ":100")["inclusion_status"] == "needs_review"
+    assert db.clip(video["bvid"] + ":100")["inclusion_status"] == "included"
+    assert db.source(discovery["id"])["required_tags"] == required_tags
+
+
 async def test_cached_unrelated_video_reports_membership_mismatch(db, settings, source, video):
     db.save_video(source, video, ['法里达'])
     worker = Collector(db, settings, lambda _: FakeAdapter(video))
