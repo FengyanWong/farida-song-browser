@@ -81,6 +81,20 @@ async def test_nav_can_supply_public_keys_without_login(settings):
     await adapter.close()
 
 
+@pytest.mark.parametrize("code", [None, [], {}, False, True, "0", 0.0, -101.0])
+async def test_non_integer_response_codes_are_schema_errors(settings, code):
+    def handler(request):
+        return httpx.Response(200, json={"code": code, "data": {"wbi_img": {"img_url": "example.png"}}})
+
+    adapter = BilibiliAdapter(settings, transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(UpstreamError) as error:
+            await adapter.request("/x/web-interface/nav", allow_nav=True)
+        assert error.value.category == "schema"
+    finally:
+        await adapter.close()
+
+
 def test_video_identity_and_part_validation(video):
     video["pages"][1]["cid"]=100
     with pytest.raises(UpstreamError):validated_video(video,video["bvid"])

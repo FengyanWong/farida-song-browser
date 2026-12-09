@@ -252,7 +252,7 @@ class BilibiliAdapter:
                 payload = response.json()
             except ValueError:
                 raise UpstreamError("schema", "Bilibili returned non-JSON metadata", status=response.status_code) from None
-            if not isinstance(payload, dict) or "code" not in payload:
+            if not isinstance(payload, dict) or type(payload.get("code")) is not int:
                 raise UpstreamError("schema", "Bilibili response envelope changed")
             code = payload["code"]
             if allow_nav and code == -101 and isinstance(payload.get("data"), dict) and payload["data"].get("wbi_img"):
