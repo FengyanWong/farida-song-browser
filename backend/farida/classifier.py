@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-VERSION = "rules-10"
+VERSION = "rules-11"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 # English labels can touch Chinese text, as in "现场cover版".
@@ -55,7 +55,8 @@ def _names_performer(text):
 
 
 def mentions_performer(video, tags):
-    return _names_performer(normalize(" ".join([video["title"], video.get("desc") or "", *tags])))
+    title = QUOTED_SONG.sub(" ", video["title"])
+    return _names_performer(normalize(" ".join([title, video.get("desc") or "", *tags])))
 
 
 def matches_required_tags(source, tags):
