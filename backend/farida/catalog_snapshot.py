@@ -136,17 +136,18 @@ def write_public_catalog(database_path, output_dir):
                              for key, value in row.items()})
 
         for part in tables["parts"]:
-            video, annotation = videos[part["video_bvid"]], annotations[part["id"]]
+            video = videos[part["video_bvid"]]
+            annotation = annotations.get(part["id"], {})
             bvid = video["bvid"]
             playable = (part["active"] == 1 and video["verification_status"] == "verified"
                         and video["availability_status"] == "available")
             write({
-                "song_title": annotation["display_song_title"] or f"{video['raw_title']} · P{part['part_number']}",
+                "song_title": annotation.get("display_song_title") or f"{video['raw_title']} · P{part['part_number']}",
                 "original_title": video["raw_title"],
                 "uploader": video["uploader_name"], "uploaded_at": video["published_at"],
                 "bvid": bvid, "cid": part["cid"], "part": part["part_number"],
                 "url": f"https://www.bilibili.com/video/{bvid}/?p={part['part_number']}" if playable else "",
-                "status": annotation["inclusion_status"], "active": part["active"],
+                "status": annotation.get("inclusion_status"), "active": part["active"],
                 "availability": video["availability_status"],
                 "songlist_attribution": "CLANNADOR" if bvid in credited else "",
                 "songlist_url": SONGLIST_URL if bvid in credited else "",

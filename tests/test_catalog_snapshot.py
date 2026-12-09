@@ -113,6 +113,28 @@ def test_public_export_preserves_parts_when_restored_video_has_no_cached_pages(d
         assert clip["part_number"] == part["page"]
 
 
+def test_public_export_keeps_a_restored_part_without_an_annotation(db, source, video, tmp_path):
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    bvid = video["bvid"]
+    backup["tables"]["annotations"] = [
+        row for row in backup["tables"]["annotations"] if row["clip_id"] != f"{bvid}:200"
+    ]
+    restore_backup(db, backup)
+
+    counts = write_public_catalog(db.path, tmp_path)
+    assert counts["active_clips"] == 2
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        rows = {row["cid"]: row for row in csv.DictReader(stream)}
+    assert set(rows) == {"100", "200"}
+    assert rows["100"]["status"] == db.clip(f"{bvid}:100")["inclusion_status"]
+    assert rows["200"]["status"] == ""
+    assert rows["200"]["song_title"] == f"{video['title']} · P2"
+    assert rows["200"]["url"] == f"https://www.bilibili.com/video/{bvid}/?p=2"
+    assert (tmp_path / "bilibili-links.txt").read_text().splitlines() == [f"https://www.bilibili.com/video/{bvid}/"]
+    assert seed_new_catalog(tmp_path / "seeded.sqlite3", tmp_path / "catalog.json")
+
+
 def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db, source, video, tmp_path):
     db.save_video(source, video, [])
     video["pages"][1]["cid"] = 300
