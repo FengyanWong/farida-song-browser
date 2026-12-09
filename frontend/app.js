@@ -1194,13 +1194,20 @@ function focusedHistoryId() {
   const active=document.activeElement;
   return active===document.body ? pendingHistoryFocus : active?.dataset.historyPlay;
 }
+function updateHistoryClearButton() {
+  const clear=$('#listening-history-clear');
+  if (!listeningHistory.length && document.activeElement===clear) {
+    $('#listening-history-refresh').focus({preventScroll:true});
+  }
+  clear.disabled=!listeningHistory.length;
+}
 function invalidateHistory(focusedId) {
   ++historyRequest;
   pendingHistoryFocus=focusedId;
   listeningHistory=[];
   $('#listening-history-list').replaceChildren();
   $('#listening-history-empty').hidden=true;
-  $('#listening-history-clear').disabled=true;
+  updateHistoryClearButton();
   $('#listening-history-count').textContent='正在读取最近播放…';
   $('#listening-history-error').textContent='';
 }
@@ -1218,7 +1225,7 @@ async function loadListeningHistory() {
       (song || $('#listening-history-refresh')).focus({preventScroll:true});
     }
     $('#listening-history-empty').hidden=!!listeningHistory.length;
-    $('#listening-history-clear').disabled=!listeningHistory.length;
+    updateHistoryClearButton();
     $('#listening-history-count').textContent=`最近 ${listeningHistory.length} 首 · 仅保存在此电脑`;
   }catch(error){if(request===historyRequest)$('#listening-history-error').textContent=error.message;}
 }

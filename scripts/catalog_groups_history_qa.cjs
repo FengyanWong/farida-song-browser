@@ -125,7 +125,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       for (const view of [page,recent]) {
         await view.locator('#listening-history-open').click();await view.locator('.history-play').first().waitFor();
       }
-      await page.locator('#listening-history-clear').click();await page.locator('#listening-history-empty').waitFor();preparedGeneration++;
+      await page.locator('#listening-history-clear').press('Enter');await page.locator('#listening-history-empty').waitFor();preparedGeneration++;
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'listening-history-refresh',
+        'Clearing history with the keyboard should keep focus inside the dialog');
       await until(async()=>await recent.locator('.history-play').count()===0);
       await recent.locator('#listening-history-dialog .close-dialog').first().click();
       await api(historyPath,'POST',{clip_id:localQueue[1].id});
@@ -776,12 +778,13 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     });
     await page.waitForFunction(id=>document.querySelector('.history-play')?.dataset.historyPlay===id,focusedClip);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.historyPlay),focusedClip);
-    let holdHistoryRead;
-    const nextHistoryRead=new Promise(resolve=>{holdHistoryRead=resolve;});
-    await page.route(url=>url.pathname===historyPath,route=>holdHistoryRead(route),{times:1});
+    const refreshHistory=page.locator('#listening-history-refresh');
+    await page.route(url=>url.pathname===historyPath, async route=>{
+      await refreshHistory.focus();
+      await route.continue();
+    },{times:1});
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-    const pendingRead=await nextHistoryRead,refreshHistory=page.locator('#listening-history-refresh');
-    await refreshHistory.focus();await pendingRead.continue();await page.locator('.history-play').first().waitFor();
+    await page.locator('.history-play').first().waitFor();
     assert.equal(await refreshHistory.evaluate(button=>button===document.activeElement),true);
     pass('Returning to the tab preserves focus on a reordered history song and respects focus moved while the list reloads');
     await page.screenshot({path:path.join(output,'history-desktop.png'),fullPage:false});
