@@ -430,15 +430,23 @@ export class PlaylistPlayer {
     if(ended&&this.repeat==='one'&&!skipping&&allowed(this.index))return this.index;
     if(this.shuffle){
       // Try one uniform draw before building the list of eligible songs.
-      if(this.visited.size<this.queue.length){
+      const hasUnvisited=this.visited.size<this.queue.length;
+      if(hasUnvisited){
         const index=Math.floor(Math.random()*this.queue.length);
         if(!this.visited.has(index)&&allowed(index))return index;
       }
-      let choices=this.queue.map((_,i)=>i).filter(i=>allowed(i)&&!this.visited.has(i));
+      const choices=[];
+      if(hasUnvisited){
+        for(let i=0;i<this.queue.length;i++){
+          if(!this.visited.has(i)&&allowed(i))choices.push(i);
+        }
+      }
       if(!choices.length&&this.repeat==='all'){
         this.visited=new Set([this.index]);
-        choices=this.queue.map((_,i)=>i).filter(i=>allowed(i)&&i!==this.index);
-        if(!choices.length&&allowed(this.index)&&!skipping)choices=[this.index];
+        for(let i=0;i<this.queue.length;i++){
+          if(i!==this.index&&allowed(i))choices.push(i);
+        }
+        if(!choices.length&&allowed(this.index)&&!skipping)choices.push(this.index);
       }
       return choices.length?choices[Math.floor(Math.random()*choices.length)]:undefined;
     }
