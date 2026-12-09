@@ -769,8 +769,10 @@ class Database:
 
     @staticmethod
     def clip_row(row):
-        for key in ("tags","statistics","provenance","manual_fields"):
+        for key in ("tags", "statistics", "provenance"):
             row[key] = json.loads(row[key])
+        manual_fields = row["manual_fields"]
+        row["manual_fields"] = [] if manual_fields == "[]" else json.loads(manual_fields)
         row['songlist_attribution'], row['songlist_url'] = songlist_credit(row['has_curated_credit'])
         return row
 
