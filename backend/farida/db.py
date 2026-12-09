@@ -1072,6 +1072,9 @@ class Database:
             ids = None
             if playlist_id is not None:
                 ids = self._check_playlist_revision(con, playlist_id, expected_revision)
+                if empty_update and summary and expected_revision is not None:
+                    # The ordered contents and saved metadata already matched this revision.
+                    return {'id': playlist_id, 'revision': expected_revision}
             if name is not None:
                 name = name.strip()
                 if not 1 <= len(name) <= 80:
