@@ -37,6 +37,26 @@ def test_direct_restore_applies_the_player_schema(db, invalid):
         validate_backup(damaged)
 
 
+def test_editing_restored_annotations_preserves_named_overrides(db, source, video):
+    db.save_video(source, video, [])
+    first, second = [video["bvid"] + suffix for suffix in (":100", ":200")]
+    db.annotate([first, second], {"display_song_title": "Saved title", "notes": "Saved note"})
+    backup = export_backup(db)
+    for row in backup["tables"]["annotations"]:
+        row["manual_fields"] = json.dumps(["display_song_title", "legacy_flag", None, {"old": 1}])
+    restore_backup(db, backup)
+
+    edited = db.annotate_clip(first, {"song_group": "Live"})
+    assert edited["manual_fields"] == ["display_song_title", "legacy_flag", "song_group"]
+    db.annotate([first, second], {"inclusion_status": "excluded"})
+    db.save_video(source, video, [])
+    for clip_id in (first, second):
+        clip = db.clip(clip_id)
+        assert clip["display_song_title"] == "Saved title"
+        assert clip["inclusion_status"] == "excluded" and clip["notes"] == "Saved note"
+        assert "legacy_flag" in clip["manual_fields"]
+
+
 def test_playlist_item_must_remain_visible_after_restore(db, source, video):
     db.save_video(source, video, [])
     clip_id = video["bvid"] + ":100"

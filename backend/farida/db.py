@@ -1212,7 +1212,8 @@ class Database:
                 raise KeyError(clip_id)
             values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
             if values:
-                fields = set(json.loads(previous["manual_fields"])).union(values)
+                fields = {field for field in json.loads(previous["manual_fields"]) if isinstance(field, str)}
+                fields.update(values)
                 if "inclusion_status" in values:
                     values["classification_reason"] = "用户手动确认"
                 values["manual_fields"] = encode(sorted(fields))
