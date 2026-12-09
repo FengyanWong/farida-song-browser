@@ -126,20 +126,37 @@ async def test_malformed_source_verification_does_not_stop_next_uploader(db, set
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 
-async def test_invalid_uploader_list_entry_does_not_stop_other_sources(db, settings, video):
+@pytest.mark.parametrize("kind, response", [
+    ("uploader", {"list": {"vlist": [None]}, "page": {"count": 1}}),
+    ("season", {"meta": None}),
+    ("search", []),
+    ("search", {"result": {}, "numResults": 0, "numPages": 0}),
+])
+async def test_invalid_source_listing_does_not_stop_other_sources(db, settings, video, kind, response):
+    if kind == "season":
+        bad = db.add_source("合集", "https://space.bilibili.com/123/lists/456?type=season")
+    elif kind == "search":
+        bad = next(source for source in db.sources() if source["source_type"] == "search")
+    else:
+        bad = db.source(2)
+
     class Adapter(FakeAdapter):
         list_entries = BilibiliAdapter.list_entries
 
         async def signed(self, path, params):
-            rows = [None] if params["mid"] == "210887872" else [{"bvid": video["bvid"]}]
-            return {"list": {"vlist": rows}, "page": {"count": 1}}
+            if params.get("mid") == "394803911":
+                return {"list": {"vlist": [{"bvid": video["bvid"]}]}, "page": {"count": 1}}
+            return response
+
+        async def request(self, path, params):
+            return response
 
     worker = Collector(db, settings, lambda _: Adapter(video))
-    job_id = worker.start([2, 1], "full")["id"]
+    job_id = worker.start([bad["id"], 1], "full")["id"]
     await worker.task
     job = db.job(job_id)
-    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(2, "schema")]
-    assert job["checkpoints"]["2"]["state"] == "failed"
+    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(bad["id"], "schema")]
+    assert job["checkpoints"][str(bad["id"])]["state"] == "failed"
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 

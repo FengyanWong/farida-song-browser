@@ -345,6 +345,8 @@ class BilibiliAdapter:
             elif kind == "season":
                 data = await self.request("/x/polymer/web-space/seasons_archives_list", {"mid": uid, "season_id": collection, "page_num": page, "page_size": size, "sort_reverse": "false"})
                 meta = data["meta"]
+                if not isinstance(meta, dict):
+                    raise UpstreamError("schema", "Collection metadata missing or invalid")
                 if str(meta.get("mid")) != str(uid) or str(meta.get("season_id")) != str(collection):
                     raise UpstreamError("identity", "Collection owner or season ID mismatch")
                 rows, total = data["archives"], int(data["page"]["total"])
@@ -378,9 +380,13 @@ class BilibiliAdapter:
                 total, more = int(info["media_count"]), bool(data["has_more"])
             elif kind == "search":
                 data = await self.signed("/x/web-interface/wbi/search/type", {"search_type": "video", "keyword": source["query"], "page": page, "page_size": 20, "order": "pubdate"})
+                if not isinstance(data, dict):
+                    raise UpstreamError("schema", "Search response format changed")
                 if data.get("v_voucher"):
                     raise UpstreamError("restricted", "Search requires Bilibili access verification")
-                rows, total = data.get("result") or [], int(data["numResults"])
+                rows, total = data.get("result"), int(data["numResults"])
+                if rows is None:
+                    rows = []
                 more = page < int(data["numPages"])
             else:
                 raise ValueError("Unsupported source type")
