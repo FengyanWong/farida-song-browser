@@ -164,7 +164,10 @@ function optionList(selector, rows, getValue, getLabel, first) {
   const selected=el.value;
   el.innerHTML=markup;
   filterOptionMarkup.set(el,markup);
-  if([...el.options].some(o=>o.value===selected))el.value=selected;
+  if (selected) {
+    el.value=selected;
+    if (el.selectedIndex<0) el.selectedIndex=0;
+  }
 }
 let overviewRequest = 0;
 async function loadOverview() {
