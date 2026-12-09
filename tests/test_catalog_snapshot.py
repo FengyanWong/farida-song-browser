@@ -15,6 +15,7 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
     video["private_response_field"] = "do-not-publish"
     video["owner"]["private_field"] = "do-not-publish"
     video["pages"][0]["private_field"] = "do-not-publish"
+    video["pages"][0]["duration"] = {"private_field": "do-not-publish"}
     video["staff"] = [
         {"mid": 123, "name": "Public coauthor", "private_field": "do-not-publish"},
         {"mid": "456", "name": {"private_field": "do-not-publish"}},
@@ -50,6 +51,7 @@ def test_public_export_ignores_scalar_staff(db, source, video, tmp_path):
 
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
     del video["pages"][1]["part"]
+    video["pages"].reverse()  # Upstream can list P2 before P1.
     curated_source = next(row for row in db.sources() if row["source_type"] == "songlist")
     missing = {"id": 2, "song_title": "未取得视频", "original_artist": "",
                "language": "中文", "style": "", "bvid": "BV0000000000"}
@@ -97,8 +99,12 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     assert restored.overview()["entries"] == 2
 
 
-@pytest.mark.parametrize("legacy_detail", [{}, {"pages": None}])
-def test_public_export_preserves_parts_when_restored_video_has_no_cached_pages(db, source, video, tmp_path, legacy_detail):
+@pytest.mark.parametrize("legacy_detail", [
+    {}, {"pages": None}, {"pages": "unavailable"}, {"pages": [{"cid": 100, "page": 1}, None]},
+    {"pages": [{"cid": 100, "page": 1}]},
+    {"pages": [{"cid": 100, "page": 2}, {"cid": 200, "page": 1}]},
+])
+def test_public_export_preserves_parts_when_restored_page_cache_is_unusable(db, source, video, tmp_path, legacy_detail):
     db.save_video(source, video, [])
     backup = export_backup(db)
     backup["version"] = 1

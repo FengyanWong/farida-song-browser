@@ -8,8 +8,8 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import BVID, numeric_id
-from .db import Database, dict_rows, encode, now
+from .adapter import BVID, UpstreamError, numeric_id, validated_video
+from .db import Database, dict_rows, duration_seconds, encode, now
 from .songlist import URL as SONGLIST_URL
 
 
@@ -48,6 +48,18 @@ def _public_staff(staff):
     return credits
 
 
+def _public_pages(metadata, active_parts):
+    try:
+        validated_video(metadata, metadata["bvid"])
+    except UpstreamError:
+        return []
+    pages = metadata["pages"]
+    if {(str(page["cid"]), page["page"]) for page in pages} != active_parts:
+        return []
+    return [{"cid": page["cid"], "page": page["page"], "part": page.get("part"),
+             "duration": duration_seconds(page.get("duration"))} for page in pages]
+
+
 def public_snapshot(database_path):
     """Read one consistent, read-only snapshot; omit user state and job logs."""
     uri = Path(database_path).resolve().as_uri() + "?mode=ro"
@@ -61,23 +73,29 @@ def public_snapshot(database_path):
     finally:
         con.close()
 
+    active_parts = {}
+    for part in tables["parts"]:
+        if part["active"]:
+            active_parts.setdefault(part["video_bvid"], set()).add((part["cid"], part["part_number"]))
     for video in tables["videos"]:
         original = json.loads(video["raw_metadata"])
         statistics = json.loads(video["statistics"])
         # Reconstruct the small public response needed by cache reuse. Do not
         # publish arbitrary fields returned to an authenticated Bilibili client.
-        video["raw_metadata"] = encode({
+        metadata = {
             "bvid": video["bvid"], "aid": video["aid"], "title": video["raw_title"],
             "desc": video["description"], "pic": video["thumbnail_url"],
             "pubdate": int(datetime.fromisoformat(video["published_at"]).timestamp()),
             "duration": video["duration_seconds"],
             "owner": {"mid": int(video["uploader_uid"]), "name": video["uploader_name"]},
-            "pages": [{key: part.get(key) for key in ("cid", "page", "part", "duration")}
-                      for part in (original.get("pages") or [])],
+            "pages": original.get("pages"),
             "staff": _public_staff(original.get("staff")),
             "stat": {key: statistics.get(key)
                      for key in ("view", "like", "coin", "favorite", "share", "reply", "danmaku")},
-        })
+        }
+        # Reuse can deactivate omitted CIDs or point existing clips to a different part.
+        metadata["pages"] = _public_pages(metadata, active_parts.get(video["bvid"]))
+        video["raw_metadata"] = encode(metadata)
         video["provenance"] = encode({
             "details": "https://api.bilibili.com/x/web-interface/view",
             "tags": "https://api.bilibili.com/x/tag/archive/tags",
