@@ -1208,12 +1208,15 @@ function invalidateHistory(focusedId) {
   $('#listening-history-list').replaceChildren();
   $('#listening-history-empty').hidden=true;
   updateHistoryClearButton();
-  $('#listening-history-count').textContent='正在读取最近播放…';
+  $('#listening-history-count').textContent=historyClearing?'正在清空最近播放…':'';
   $('#listening-history-error').textContent='';
 }
 async function loadListeningHistory() {
   if (!historyDialog.open || document.hidden || historyClearing) return;
   const request=++historyRequest;$('#listening-history-error').textContent='';
+  const count=$('#listening-history-count');
+  const awaitingFirstResult=!listeningHistory.length && $('#listening-history-empty').hidden;
+  if (awaitingFirstResult) count.textContent='正在读取最近播放…';
   try {
     const result=await api('/api/listening-history');if(request!==historyRequest)return;
     const list=$('#listening-history-list'), focusedId=focusedHistoryId();
@@ -1226,8 +1229,12 @@ async function loadListeningHistory() {
     }
     $('#listening-history-empty').hidden=!!listeningHistory.length;
     updateHistoryClearButton();
-    $('#listening-history-count').textContent=`最近 ${listeningHistory.length} 首 · 仅保存在此电脑`;
-  }catch(error){if(request===historyRequest)$('#listening-history-error').textContent=error.message;}
+    count.textContent=`最近 ${listeningHistory.length} 首 · 仅保存在此电脑`;
+  }catch(error){
+    if(request!==historyRequest)return;
+    if(awaitingFirstResult)count.textContent='';
+    $('#listening-history-error').textContent=error.message;
+  }
 }
 function reloadVisibleHistory() {
   // Hide stale rows immediately and remember which one had keyboard focus.

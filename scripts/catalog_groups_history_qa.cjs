@@ -122,9 +122,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }));
       await api(historyPath,'POST',{clip_id:localQueue[1].id});
       await recent.goto(base);
-      for (const view of [page,recent]) {
-        await view.locator('#listening-history-open').click();await view.locator('.history-play').first().waitFor();
-      }
+      await page.route(url=>url.pathname===historyPath,route=>route.fulfill({
+        status:503,json:{detail:'History read failed'}
+      }),{times:1});
+      await page.locator('#listening-history-open').click();
+      await page.getByText('History read failed',{exact:true}).waitFor();
+      assert.equal(await page.getByText('正在读取最近播放…',{exact:true}).isVisible(),false);
+      assert.equal(await page.locator('#listening-history-empty').isVisible(),false);
+      await page.locator('#listening-history-refresh').click();await page.locator('.history-play').first().waitFor();
+      assert.equal(await page.locator('#listening-history-error').textContent(),'');
+      pass('A failed history read clears the loading message and Refresh loads the saved songs');
+      await recent.locator('#listening-history-open').click();await recent.locator('.history-play').first().waitFor();
       await page.locator('#listening-history-clear').press('Enter');await page.locator('#listening-history-empty').waitFor();preparedGeneration++;
       assert.equal(await page.evaluate(()=>document.activeElement.id),'listening-history-refresh',
         'Clearing history with the keyboard should keep focus inside the dialog');
