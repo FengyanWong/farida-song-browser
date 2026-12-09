@@ -57,6 +57,7 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
         {"id": 1, "song_title": "月亮代表我的心", "original_artist": "邓丽君",
          "language": "中文", "style": "流行", "bvid": video["bvid"]},
         missing, {**missing, "id": 3, "song_title": "别名"}, {**missing, "id": 4},
+        {**missing, "id": 5, "song_title": "旧歌单曲目", "bvid": "missing-id"},
     ])
     db.save_video(source, video, ["法里达", "直播切片", "翻唱"])
     db.save_video(curated_source, video, ["法里达", "直播切片", "翻唱"])
@@ -73,11 +74,16 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     clip = db.clip(f"{video['bvid']}:200")
     assert second_part["song_title"] == clip["display_song_title"] == f"{video['title']} · P2"
     assert second_part["url"] == clip["playback_url"]
-    assert "BV0000000000" in (output / "bilibili-links.txt").read_text()
+    assert (output / "bilibili-links.txt").read_text().splitlines() == [
+        f"https://www.bilibili.com/video/{bvid}/" for bvid in sorted((video["bvid"], missing["bvid"]))
+    ]
     target = tmp_path / "new-computer" / "catalog.sqlite3"
     assert seed_new_catalog(target, output / "catalog.json")
     restored = Database(target)
     restored.initialize()
+    song_query = "SELECT song_title,bvid FROM curated_songs WHERE source_id=? AND id=5"
+    assert restored.one(song_query, (curated_source["id"],)) == {"song_title": "旧歌单曲目", "bvid": None}
+    assert db.one(song_query, (curated_source["id"],))["bvid"] == "missing-id"
     clip = restored.clip(f"{video['bvid']}:200")
     assert clip["playback_url"].endswith("?p=2")
     assert clip["songlist_attribution"] == "CLANNADOR"

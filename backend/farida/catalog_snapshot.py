@@ -8,7 +8,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import numeric_id
+from .adapter import BVID, numeric_id
 from .db import Database, encode, now
 from .songlist import URL as SONGLIST_URL
 
@@ -92,7 +92,13 @@ def public_snapshot(database_path):
 
     active_ids = {part["id"] for part in tables["parts"] if part["active"]}
     videos = {video["bvid"] for video in tables["videos"]}
-    references = videos | {song["bvid"] for song in tables["curated_songs"] if song["bvid"]}
+    references = videos.copy()
+    for song in tables["curated_songs"]:
+        bvid = song["bvid"]
+        if isinstance(bvid, str) and BVID.fullmatch(bvid):
+            references.add(bvid)
+        else:
+            song["bvid"] = None
     return {
         "format": "farida-public-catalog", "format_version": 1, "exported_at": now(),
         "attribution": {"songlist_author": "CLANNADOR", "songlist_url": SONGLIST_URL},
