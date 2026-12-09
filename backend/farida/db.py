@@ -111,7 +111,7 @@ def encode(value):
 def catalog_matches(text, tags_json, query):
     if query in normalize_performer(text):
         return True
-    return query in normalize_performer(" ".join(json.loads(tags_json)))
+    return tags_json != "[]" and query in normalize_performer(" ".join(json.loads(tags_json)))
 
 
 def dict_rows(cursor):
