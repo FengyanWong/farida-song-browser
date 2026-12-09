@@ -13,6 +13,14 @@ class Cancelled(Exception):
     pass
 
 
+def _aware_timestamp(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+    return stamp if stamp.tzinfo is not None else None
+
+
 class Collector:
     """One worker globally. Every verified video and checkpoint is committed separately."""
     def __init__(self, db, settings, adapter_factory=BilibiliAdapter):
@@ -232,6 +240,7 @@ class Collector:
         page_number = max(1, cp["page"] - 1)
         seen = set(cp["seen"])
         other_sources_seen = None
+        started_at = _aware_timestamp(job["started_at"])
         enumerated = set()
         kind = source["source_type"]
         check_total = kind == "songlist" or (job["mode"] == "full" and kind in {"uploader", "season", "series", "favorites"})
@@ -271,14 +280,14 @@ class Collector:
                     "FROM videos WHERE bvid=?", (bvid,),
                 )
                 try:
-                    fresh = existing and existing["availability_status"] == "available" and (datetime.now(timezone.utc) - datetime.fromisoformat(existing["fetched_at"])).total_seconds() < self.settings.stale_hours * 3600
-                    if kind == 'songlist' and existing and existing['availability_status'] == 'available':
-                        # A refreshed public index can reuse verified BV/CID metadata;
-                        # only its new links need Bilibili calls during an update.
-                        fresh = True
-                    use_cached = job["mode"] == "incremental" and fresh
-                    if (not use_cached and existing and existing["availability_status"] == "available"
-                            and existing["fetched_at"] >= job["started_at"]):
+                    available = existing is not None and existing["availability_status"] == "available"
+                    fetched_at = _aware_timestamp(existing["fetched_at"]) if available else None
+                    fresh = fetched_at is not None and (
+                        datetime.now(timezone.utc) - fetched_at
+                    ).total_seconds() < self.settings.stale_hours * 3600
+                    # Song index updates can reuse verified part metadata regardless of age.
+                    use_cached = job["mode"] == "incremental" and available and (kind == "songlist" or fresh)
+                    if not use_cached and fetched_at is not None and started_at is not None and fetched_at >= started_at:
                         if other_sources_seen is None:
                             # Other checkpoints stay fixed while this source is being scanned.
                             other_sources_seen = {

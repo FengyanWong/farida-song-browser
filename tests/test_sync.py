@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from farida.adapter import BilibiliAdapter, Page, UpstreamError
+from farida.backup import export_backup, restore_backup
 from farida.classifier import VERSION, classify
 from farida.db import Database, encode, now
 from farida.sync import Collector
@@ -507,6 +508,26 @@ async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,
     after = db.clip(clip_id)
     for field in ("tags", "fetched_at", "stats_fetched_at", "provenance"):
         assert after[field] == before[field]
+
+
+@pytest.mark.parametrize("mode", ["full", "incremental"])
+@pytest.mark.parametrize("timestamp", ["unknown", "2026-01-01T12:00:00"])
+async def test_scan_refreshes_a_restored_video_with_an_unknown_cache_time(db, settings, video, source, mode, timestamp):
+    db.save_video(source, video, [])
+    clip_id = video["bvid"] + ":100"
+    db.bookmark(clip_id, True)
+    backup = export_backup(db)
+    backup["tables"]["videos"][0]["fetched_at"] = timestamp
+    restore_backup(db, backup)
+
+    adapter = FakeAdapter(video)
+    worker = Collector(db, settings, lambda _: adapter)
+    job = worker.start([source["id"]], mode)
+    await worker.task
+    assert db.job(job["id"])["state"] == "completed"
+    assert adapter.video_calls == [video["bvid"]]
+    clip = db.clip(clip_id)
+    assert clip["fetched_at"] != timestamp and clip["bookmarked"]
 
 
 @pytest.mark.parametrize("optional_text", [{}, {"desc": None}])
