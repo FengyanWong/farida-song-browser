@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-VERSION = "rules-7"
+VERSION = "rules-8"
 SINGING_COLLECTION_TYPES = frozenset({"season", "series", "favorites"})
 QUOTED_SONG = re.compile(r"《(?!\s{1,120}》)([^》]{1,120})》")
 # English labels can touch Chinese text, as in "现场cover版".
@@ -50,9 +50,12 @@ def song_title_and_quote(video_title, part_title, multipart, curated_song=None):
     return curated_song or title, bool(quote)
 
 
-def mentions_performer(video, tags):
-    text = normalize(" ".join([video["title"], video.get("desc") or "", *tags]))
+def _names_performer(text):
     return "法里达" in text or "法里達" in text or ENGLISH_PERFORMER.search(text) is not None
+
+
+def mentions_performer(video, tags):
+    return _names_performer(normalize(" ".join([video["title"], video.get("desc") or "", *tags])))
 
 
 def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None):
@@ -80,6 +83,9 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
         return curated_song, 'included', 'CLANNADOR 歌单收录；视频与分 P 已核对', VERSION
     if collection:
         return title_out, "included", "此片段属于已核对并标记为法里达歌唱合集的来源", VERSION
+    if multipart and not performer_mentioned:
+        # A caption can credit the singer outside the quoted song title.
+        performer_mentioned = _names_performer(QUOTED_SONG.sub(" ", local))
     if performer_mentioned and (singing_signal or (multipart and QUOTED_SONG.search(title))):
         return title_out, "included", "法里达身份信号与歌名／歌唱信号同时存在", VERSION
     if not performer_mentioned:

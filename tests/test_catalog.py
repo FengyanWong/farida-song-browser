@@ -342,6 +342,19 @@ def test_multipart_parent_song_does_not_replace_other_parts(db,source,video):
     assert clip['display_song_title']=='夜に駆ける'
 
 
+@pytest.mark.parametrize("credit", ["法里達", "Ｆａｒｅｅｄａ"])
+def test_multipart_performer_credit_applies_only_to_the_named_part(db, source, video, credit):
+    video.update(title="嘉宾音乐会实录", desc="")
+    video["pages"][0]["part"] = f"{credit} 翻唱《月亮》"
+    video["pages"][1]["part"] = "另一位歌手 翻唱《法里达》"
+    db.save_video(source, video, [])
+
+    first = db.clip(f"{video['bvid']}:100")
+    other = db.clip(f"{video['bvid']}:200")
+    assert (first["display_song_title"], first["inclusion_status"]) == ("月亮", "included")
+    assert (other["display_song_title"], other["inclusion_status"]) == ("法里达", "needs_review")
+
+
 def test_english_performer_alias_matches_both_scripts(db,source,video):
     video['title']='Farida acoustic cover';video['desc']=''
     db.save_video(source,video,[])
