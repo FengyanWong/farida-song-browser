@@ -682,7 +682,14 @@ class Database:
                 if part.get("part") is None:
                     part = {**part, "part": ""}
                 clip_id = f"{bvid}:{part['cid']}"
-                con.execute("INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET part_number=excluded.part_number,raw_part_title=excluded.raw_part_title,duration_seconds=excluded.duration_seconds,active=1", (clip_id,bvid,str(part["cid"]),part["page"],part.get("part", ""),duration_seconds(part.get("duration"))))
+                con.execute("""
+                    INSERT INTO parts(id,video_bvid,cid,part_number,raw_part_title,duration_seconds,active)
+                    VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET
+                        part_number=excluded.part_number, raw_part_title=excluded.raw_part_title,
+                        duration_seconds=excluded.duration_seconds, active=1
+                    WHERE (parts.part_number, parts.raw_part_title, parts.duration_seconds, parts.active)
+                       IS NOT (excluded.part_number, excluded.raw_part_title, excluded.duration_seconds, 1)
+                """, (clip_id, bvid, str(part["cid"]), part["page"], part["part"], duration_seconds(part.get("duration"))))
                 curated = match_curated(part.get("part", ""))
                 title,status,reason,version = classify(data,part,tags,classification_source,
                                                       curated_song=curated, performer_mentioned=performer_mentioned)

@@ -182,12 +182,12 @@ def test_refresh_writes_only_changed_annotations(db, source, video):
     assert db.all("SELECT clip_id FROM annotation_updates") == [{"clip_id": automatic}] * 2
 
 
-def test_refresh_changes_availability_only_for_removed_or_returning_parts(db, source, video):
+def test_refresh_updates_only_changed_or_returning_parts(db, source, video):
+    video["pages"][0]["duration"] = None
     db.save_video(source, video, [])
-    db.execute("CREATE TABLE availability_changes (cid TEXT, active INTEGER)")
-    db.execute("""CREATE TRIGGER track_availability AFTER UPDATE OF active ON parts
-                  WHEN OLD.active != NEW.active BEGIN
-                  INSERT INTO availability_changes VALUES (NEW.cid, NEW.active); END""")
+    db.execute("CREATE TABLE part_changes (cid TEXT, active INTEGER)")
+    db.execute("""CREATE TRIGGER track_parts AFTER UPDATE ON parts BEGIN
+                  INSERT INTO part_changes VALUES (NEW.cid, NEW.active); END""")
     shortened = {**video, "pages": video["pages"][:1]}
     clip_id = video["bvid"] + ":200"
     db.save_video(source, shortened, [])
@@ -196,8 +196,13 @@ def test_refresh_changes_availability_only_for_removed_or_returning_parts(db, so
     db.save_video(source, shortened, [])
     db.save_video(source, video, [])
     assert db.clip(clip_id)["playback_url"].endswith("?p=2")
-    assert db.all("SELECT cid,active FROM availability_changes ORDER BY rowid") == [
-        {"cid": "200", "active": 0}, {"cid": "200", "active": 1}]
+    for duration in (0, None):
+        video["pages"][0]["duration"] = duration
+        db.save_video(source, video, [])
+        assert db.clip(video["bvid"] + ":100")["duration_seconds"] == duration
+    assert db.all("SELECT cid,active FROM part_changes ORDER BY rowid") == [
+        {"cid": "200", "active": 0}, {"cid": "200", "active": 1},
+        {"cid": "100", "active": 1}, {"cid": "100", "active": 1}]
 
 
 @pytest.mark.parametrize("query,expected",[("月亮",1),("夜に",1),("ＦＡＲＩＤＡ",2),("离落",2),("' OR 1=1 --",0),("%",0),("_",0)])
