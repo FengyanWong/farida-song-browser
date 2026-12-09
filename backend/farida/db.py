@@ -285,20 +285,25 @@ def utc_timestamp(value):
 
 
 def repaired_video_tags(con):
-    # Only mixed arrays need rewriting. Other invalid shapes still go through restore validation.
-    mixed = con.execute("""
-        SELECT bvid, CAST((
-            SELECT json_group_array(value) FROM
-                (SELECT value FROM json_each(videos.tags) WHERE type='text' ORDER BY key)
-        ) AS BLOB) FROM videos WHERE CASE WHEN json_valid(tags) THEN
-            json_type(tags)='array' AND EXISTS (SELECT 1 FROM json_each(tags) WHERE type!='text')
+    candidates = con.execute("""
+        SELECT bvid,tags,EXISTS (SELECT 1 FROM json_each(tags) WHERE type!='text') AS mixed
+        FROM videos WHERE CASE WHEN json_valid(tags) THEN
+            json_type(tags)='array' AND (mixed OR tags GLOB ?)
         END
-    """)
+    """, (r"*\u[dD][89a-fA-F]???*",))
     repaired = {}
-    for bvid, raw in mixed:
-        # SQLite can emit lone surrogates as bytes. Keep them escaped in the stored JSON.
-        tags = raw.decode("utf-8", "surrogatepass")
-        repaired[bvid] = tags.encode("utf-8", "backslashreplace").decode("utf-8")
+    for bvid, raw, mixed in candidates:
+        if mixed:
+            # Extract strings without decoding potentially large, nested non-tag values.
+            raw = con.execute("""
+                SELECT CAST(json_group_array(value) AS BLOB) FROM
+                    (SELECT value FROM json_each(?) WHERE type='text' ORDER BY key)
+            """, (raw,)).fetchone()[0].decode("utf-8", "surrogatepass")
+        tags = json.loads(raw)
+        # Decode first so valid emoji pairs and literal backslash escapes retain their meaning.
+        cleaned = [re.sub(r"[\ud800-\udfff]", "\ufffd", tag) for tag in tags]
+        if mixed or cleaned != tags:
+            repaired[bvid] = encode(cleaned)
     return repaired
 
 

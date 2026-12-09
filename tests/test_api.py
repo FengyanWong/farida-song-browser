@@ -1,6 +1,27 @@
+import json
+
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
+from farida.backup import export_backup, restore_backup
+
+
+def test_restored_tags_with_unpaired_surrogates_render_in_detail_and_export(settings, video):
+    app = create_app(settings, scan_on_start=False)
+    with TestClient(app) as client:
+        db = app.state.db
+        db.save_video(db.source(1), video, [])
+        backup = export_backup(db)
+        backup["tables"]["videos"][0]["tags"] = json.dumps([
+            "前\ud800後", "低\udfff", "🎵", r"\uD800", "a\x00z", "🎵",
+        ])
+        restore_backup(db, backup)
+        expected = ["前�後", "低�", "🎵", r"\uD800", "a\x00z", "🎵"]
+        detail = client.get("/api/clips/" + video["bvid"] + ":100")
+        assert detail.status_code == 200 and detail.json()["tags"] == expected
+        exported = client.get("/api/export", params={"format": "json", "q": "前�後"})
+        assert exported.status_code == 200
+        assert [row["tags"] for row in exported.json()] == [expected, expected]
 
 
 def client_app(settings,video=None):
