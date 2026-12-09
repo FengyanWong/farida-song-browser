@@ -391,9 +391,11 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if page < 1 or not 1 <= page_size <= 100:
             raise ValueError("分页参数无效")
         query = db.grouped_clips if grouped else db.clips
-        return query(q=q, status=status, source_id=source_id, uploader=uploader, after=after, before=before,
-                     before_exclusive=before_exclusive, bookmarked=bookmarked, sort=sort, page=page,
-                     page_size=page_size, compact=compact)
+        result = query(q=q, status=status, source_id=source_id, uploader=uploader, after=after, before=before,
+                       before_exclusive=before_exclusive, bookmarked=bookmarked, sort=sort, page=page,
+                       page_size=page_size, compact=compact)
+        # Compact pages contain only fixed fields and JSON-native values.
+        return JSONResponse(result) if compact else result
 
     @app.get('/api/play-queue')
     def play_queue(q: str='', status: Literal['included','excluded','needs_review','all']='included', source_id: int | None=None,
