@@ -409,7 +409,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/listening-history')
     def listening_history():
-        return {'items': db.listening_history()}
+        return JSONResponse({'items': db.listening_history()})
 
     @app.post('/api/listening-history')
     def record_listening(body: ListeningEvent):
