@@ -388,8 +388,10 @@ function catalogFocus(nextPage) {
   const page=state.clips.page;
   if (action==='detail' || (action==='bookmark' && state.filter==='bookmarked')) {
     // A review or a removed favorite can erase the focused row or its entire page.
-    const index=$$(`#clip-rows [data-${action}]`).indexOf(control);
-    const group=state.clips.groups?.findIndex(group=>group.clip_ids.includes(control.dataset[action]));
+    const itemIndex=Number(row.querySelector('[data-select]').value);
+    const group=state.clips.groups?.findIndex(g=>itemIndex<g.startIndex+g.count);
+    // The table omits collapsed recordings but includes one header per group.
+    const index=row.sectionRowIndex-(group===undefined?0:group+1);
     return {selector, neighbor:{action,index,group,page}};
   }
   return nextPage===page ? {selector} : null;
