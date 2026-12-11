@@ -877,6 +877,7 @@ class Database:
             # A group's first recording determines its position. Count and select in
             # the same pass to avoid repeating expensive text filters and sorting.
             ordered = "SELECT p.id," + GROUP_KEY + CLIP_FROM + where + " ORDER BY " + clip_order(sort)
+            con.row_factory = None
             for clip_id, key in con.execute(ordered, args):
                 total_clips += 1
                 if key not in seen_groups:
