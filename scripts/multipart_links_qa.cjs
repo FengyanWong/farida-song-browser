@@ -105,8 +105,23 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
     assert.deepEqual(await editor.evaluate(()=>window.copies),[expected]);
     assert.deepEqual(await editor.evaluate(()=>window.clipboardCalls),[true]);
     assert.deepEqual(clipboardRequests[0],[300,100,200].map(cid=>bvid+':'+cid));
-    await detail.locator('[data-copy-clip]').click();
+    const copyClip=detail.locator('[data-copy-clip]');
+    const copyFocused=()=>copyClip.evaluate(button=>button===document.activeElement);
+    failNext=true;
+    await copyClip.press('Enter');
+    await detail.waitForFunction(()=>document.querySelector('#toast').textContent.includes('读取本机歌单失败'));
+    assert.equal(await copyFocused(),true,'Copy Link stays focused for retry');
+    const copying=new Promise(resolve=>holdNext=resolve);
+    await detail.keyboard.press('Enter');await copying;
+    try {
+      assert.equal(await copyFocused(),true);
+      assert.equal(await copyClip.getAttribute('aria-disabled'),'true');
+      await detail.keyboard.press('Enter');
+    } finally {release();}
     await detail.waitForFunction(()=>window.copies.length===1);
+    assert.equal(await copyFocused(),true);
+    assert.equal(await copyClip.getAttribute('aria-disabled'),null);
+    assert.equal(clipboardRequests.length,3);
     assert.equal(await detail.evaluate(()=>window.copies[0]),original(3));
     await archived.locator('[data-copy-clip]').click();
     await archived.waitForFunction(()=>document.querySelector('#toast').textContent.includes('当前不可用'));

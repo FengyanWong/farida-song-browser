@@ -874,8 +874,9 @@ document.addEventListener('click',async event=>{
       event.preventDefault();await playlistPlayer.fromResults(button.dataset.play);
     }
     if(button.dataset.copyClip) {
+      if (button.getAttribute('aria-disabled')==='true') return;
       const current=()=>detailDialog.open && button.isConnected;
-      button.disabled=true;
+      button.setAttribute('aria-disabled','true');
       try {
         const result=await copyClipLinks(api,[button.dataset.copyClip],current);
         if (result) {
@@ -884,7 +885,7 @@ document.addEventListener('click',async event=>{
           else window.prompt('复制原视频链接',result.text);
         }
       } catch(error) {if(current())toast(error.message);}
-      finally {button.disabled=false;}
+      finally {button.removeAttribute('aria-disabled');}
     }
     if(button.dataset.open && !(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)) {
       event.preventDefault();const result=await api(`/api/clips/${encodeURIComponent(button.dataset.open)}/open`,{method:'POST'});
