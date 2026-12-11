@@ -22,11 +22,14 @@ def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, 
     bvid = video["bvid"]
     db.execute("UPDATE parts SET active=0 WHERE id=?", (bvid + ":300",))
     db.bookmark(bvid + ":200", True)
-    for browse in (db.clips, db.grouped_clips):
+    filters = dict(q=f"https://www.bilibili.com/video/{bvid}/", bookmarked=True, source_id=source["id"])
+    for grouped, browse in ((False, db.clips), (True, db.grouped_clips)):
         page = browse(q=bvid, page=2, page_size=1, compact=True)
         assert page["total"] == 2 and page["items"][0]["part_count"] == 2
-        saved = browse(q=f"https://www.bilibili.com/video/{bvid}/", bookmarked=True)
+        saved = browse(**filters)
         assert [(row["id"], row["part_count"]) for row in saved["items"]] == [(bvid + ":200", 2)]
+        with db.export_rows("json", grouped=grouped, **filters) as rows:
+            assert list(rows) == saved["items"]
 
 
 @pytest.mark.parametrize("grouped", [False, True])

@@ -860,11 +860,14 @@ class Database:
 
     @contextmanager
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
-        where, args, _ = self.filters(**filters)
-        columns = DETAIL_COLUMNS if format == "json" else (
-            f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
-            "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT
-        )
+        where, args, reference = self.filters(**filters)
+        if format == "json":
+            columns, column_args = page_columns(False, reference)
+            # Grouped exports filter in the ranking query before selecting the detail columns.
+            args = (*args, *column_args) if grouped else (*column_args, *args)
+        else:
+            columns = (f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
+                       "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT)
         query = ordered_catalog_sql(columns, where, sort, grouped)
         with self.connect() as con:
             # The cursor holds one read snapshot until the export is completely spooled.
