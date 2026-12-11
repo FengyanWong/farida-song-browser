@@ -374,8 +374,9 @@ function clipRows(items,startIndex=0) {
     return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" value="${startIndex+index}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${clip.part_number}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small></td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
   }).join('');
 }
-function bookmarkButton(id) {
-  return $('#clip-rows').querySelector(`[data-bookmark="${CSS.escape(id)}"]`);
+function currentBookmarkButton(button) {
+  if (button.isConnected) return button;
+  return $('#clip-rows').querySelector(`[data-bookmark="${CSS.escape(button.dataset.bookmark)}"]`);
 }
 const catalogRowActions=['select','retry-cover','play','bookmark','detail','select-group','group','play-group'];
 function catalogFocus(nextPage) {
@@ -407,8 +408,9 @@ function restoreCatalogFocus(previous) {
   target?.focus({preventScroll:true});
 }
 async function toggleBookmark(button) {
-  const id=button.dataset.bookmark, clip=state.clips?.items.find(item=>item.id===id);
-  if (!clip || pendingBookmarks.has(id) || $('#clip-rows').inert) return;
+  const id=button.dataset.bookmark, index=Number(button.closest('tr').querySelector('[data-select]').value);
+  const clip=state.clips?.items[index];
+  if (clip?.id!==id || pendingBookmarks.has(id) || $('#clip-rows').inert) return;
   pendingBookmarks.add(id);
   // aria-disabled keeps the keyboard on this control while duplicate activation is ignored.
   button.setAttribute('aria-disabled','true');
@@ -416,9 +418,11 @@ async function toggleBookmark(button) {
     const result=await api('/api/clips/'+encodeURIComponent(id)+'/bookmark',{
       method:'PATCH',body:JSON.stringify({bookmarked:!clip.bookmarked})});
     bookmarksDuringRead?.set(id,result.bookmarked);
-    const current=state.clips?.items.find(item=>item.id===id);
+    // A refresh may have moved the recording while the request was pending.
+    let current=state.clips.items[index];
+    if (current?.id!==id) current=state.clips.items.find(item=>item.id===id);
     if (current) current.bookmarked=result.bookmarked;
-    const star=bookmarkButton(id);
+    const star=currentBookmarkButton(button);
     if (star) {
       star.classList.toggle('active',result.bookmarked);
       star.setAttribute('aria-pressed',String(result.bookmarked));
@@ -427,7 +431,7 @@ async function toggleBookmark(button) {
     if (!result.bookmarked && state.filter==='bookmarked' && state.selected.delete(id)) updateSelection();
   } finally {
     pendingBookmarks.delete(id);
-    bookmarkButton(id)?.removeAttribute('aria-disabled');
+    currentBookmarkButton(button)?.removeAttribute('aria-disabled');
   }
   if (state.view==='catalog' && state.filter==='bookmarked') await Promise.all([loadOverview(),loadClips()]);
   else await loadOverview();

@@ -34,9 +34,12 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   const focused=()=>page.evaluate(()=>document.activeElement.dataset.bookmark||document.activeElement.id);
   const activeStar=id=>page.locator('[data-bookmark="'+id+'"]');
   const patchURL='**/api/clips/*/bookmark';
-  async function holdPatch(){
+  async function holdPatch(fail=false){
    const started=gate(),pending=gate();
-   await page.route(patchURL,async route=>{started.release();await pending.wait;await route.continue();},{times:1});
+   await page.route(patchURL,async route=>{
+    started.release();await pending.wait;
+    return fail?route.fulfill({status:503,json:{detail:'收藏暂时失败'}}):route.continue();
+   },{times:1});
    return {started:started.wait,release:pending.release};
   }
   const firstId=await idOf(stars.first()),first=activeStar(firstId);touched.add(firstId);
@@ -80,6 +83,19 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   assert.equal(await group.getAttribute('aria-expanded'),'true');assert.equal(reads,groupReads);assert.equal(await focused(),groupId);
   assert.equal(await grouped.evaluate(el=>el.closest('tr')===window.groupedRow),true);
   console.log('Expanded song versions keep their rows, keyboard focus, and group expansion on a star change.');
+  const saved=await grouped.getAttribute('aria-pressed');
+  for(const fail of [true,false]){
+   const pending=await holdPatch(fail);
+   await grouped.press('Enter');await pending.started;
+   try{
+    await group.click();await group.click();
+    assert.equal(await grouped.getAttribute('aria-disabled'),'true');
+   }finally{pending.release();}
+   await until(async()=>await grouped.getAttribute('aria-disabled')===null);
+   assert.equal(await grouped.getAttribute('aria-pressed'),fail?saved:previous);
+   assert.equal(await group.evaluate(el=>el===document.activeElement),true);
+  }
+  console.log('Reopened groups keep pending stars disabled and reflect failure and retry on the replacement row.');
 
   await page.locator('#group-songs').uncheck();await until(async()=>!(await group.count())&&await stars.count()===40);
   for(const id of touched)await mark(id,false);
