@@ -168,14 +168,16 @@ function setView(view, rememberView=false) {
     renderSources();accountLogin.refresh();
   }else loadClips();
 }
-const filterOptionMarkup=new WeakMap();
+const filterOptions=new WeakMap();
 function optionList(selector, rows, getValue, getLabel, first) {
-  const el=$(selector);
-  const markup=`<option value="">${first}</option>`+rows.map(r=>`<option value="${e(getValue(r))}">${e(getLabel(r))}</option>`).join('');
-  if (filterOptionMarkup.get(el)===markup) return;
+  const el=$(selector), previous=filterOptions.get(el);
+  if (previous?.length===rows.length &&
+      rows.every((r,i)=>previous[i].value===getValue(r) && previous[i].label===getLabel(r))) return;
+  // Keep only the displayed fields. Source edits can change the overview between polls.
+  const options=rows.map(r=>({value:getValue(r),label:getLabel(r)}));
   const selected=el.value;
-  el.innerHTML=markup;
-  filterOptionMarkup.set(el,markup);
+  el.innerHTML=`<option value="">${first}</option>`+options.map(r=>`<option value="${e(r.value)}">${e(r.label)}</option>`).join('');
+  filterOptions.set(el,options);
   if (selected) {
     el.value=selected;
     if (el.selectedIndex<0) el.selectedIndex=0;

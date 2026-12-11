@@ -37,6 +37,7 @@ async function until(test) {
     let readLists=false,readPlayer=false,releaseLists;
     const delayedLists=new Promise(resolve=>{releaseLists=resolve;});
     const overview = await (await fetch(base+'/api/overview?compact=true')).json();
+    overview.uploaders=[{uid:'77',name:'歌手',submissions:1}];
     await page.route('**/*', async route => {
       const url=new URL(route.request().url());
       if (url.origin!==base) return route.abort();
@@ -127,10 +128,14 @@ async function until(test) {
     await page.evaluate(()=>{window.changeVisible(false);window.petTicks=0;});
     const before=overviews;
     await page.clock.runFor(10050);assert.equal(overviews,before);assert.equal(await page.evaluate(()=>window.petTicks),0);
+    const uploader=page.locator('#uploader-filter');
+    await uploader.evaluate(el=>{el.value='77';window.previousUploader=el.selectedOptions[0];});
+    overview.uploaders[0].submissions++;
     const beforeClips=clips;active=true;
     await page.evaluate(()=>window.changeVisible(true));await page.clock.runFor(20);
     await until(()=>overviews>before && clips>beforeClips);
     await until(async()=>await page.locator('#job-banner').isVisible());
+    assert.equal(await uploader.evaluate(el=>el.selectedOptions[0]===window.previousUploader),true);
     const unchangedRows=clips;
     await page.evaluate(()=>{window.firstCatalogRow=document.querySelector('#clip-rows tr');});
     const activePolls=overviews;
@@ -138,8 +143,11 @@ async function until(test) {
     assert.equal(clips,unchangedRows);
     assert.equal(await page.evaluate(()=>window.firstCatalogRow===document.querySelector('#clip-rows tr')),true);
     const during=overviews;active=false;
+    overview.uploaders[0].name='歌手 <新名> & 乐队';
     await page.clock.runFor(1700);await until(()=>overviews>during);
     await until(async()=>!(await page.locator('#job-banner').isVisible()));
+    assert.equal(await uploader.inputValue(),'77');
+    assert.equal(await uploader.evaluate(el=>el.selectedOptions[0].textContent),overview.uploaders[0].name);
     await page.evaluate(()=>{
       window.previousFilter=document.querySelector('#source-filter option');
       window.authChanges=0;
@@ -149,6 +157,10 @@ async function until(test) {
     await page.clock.runFor(10100);await until(()=>overviews>settled);await delay(150);
     assert.equal(await page.evaluate(()=>window.previousFilter===document.querySelector('#source-filter option')),true);
     assert.equal(await page.evaluate(()=>window.authChanges),0);
+    overview.uploaders[0].uid='78';
+    await page.clock.runFor(10100);
+    await until(async()=>await uploader.inputValue()==='');
+    assert.equal(await uploader.locator('option').last().getAttribute('value'),'78');
     await page.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.petTicks=0;});
     await page.clock.runFor(900);assert.equal(await page.evaluate(()=>window.petTicks),0);
     await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
