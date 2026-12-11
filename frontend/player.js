@@ -464,9 +464,10 @@ export class PlaylistPlayer {
     const allowed=index=>!(this.skipUnavailable&&this.unavailable.has(index));
     if(ended&&this.repeat==='one'&&!skipping&&allowed(this.index))return this.index;
     if(this.shuffle){
-      // Try one uniform draw before building the list of eligible songs.
+      // Independent draws avoid most scans. Fall back to the eligible list near the end.
       const hasUnvisited=this.visited.size<this.queue.length;
-      if(hasUnvisited){
+      const attempts=hasUnvisited?Math.min(32,this.queue.length):0;
+      for(let i=0;i<attempts;i++){
         const index=Math.floor(Math.random()*this.queue.length);
         if(!this.visited.has(index)&&allowed(index))return index;
       }
