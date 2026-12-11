@@ -438,14 +438,16 @@ function renderClips() {
     $('h2',empty).textContent=heading;$('p',empty).innerHTML=description;
     $('#first-scan').hidden=!!(filtered||o.entries||state.filter!=='included');
   }
-  $('#result-count').textContent=`${state.grouped?`${result.total.toLocaleString()} 首歌 · ${(result.total_clips??result.items.length).toLocaleString()} 个版本`:`${result.total.toLocaleString()} 个片段`}${result.total?` · 显示 ${(state.page-1)*state.pageSize+1}–${Math.min(state.page*state.pageSize,result.total)}`:''}`;
+  // Expanding a group can redraw the current rows while another page is loading.
+  const page=result.page;
+  $('#result-count').textContent=`${state.grouped?`${result.total.toLocaleString()} 首歌 · ${(result.total_clips??result.items.length).toLocaleString()} 个版本`:`${result.total.toLocaleString()} 个片段`}${result.total?` · 显示 ${(page-1)*state.pageSize+1}–${Math.min(page*state.pageSize,result.total)}`:''}`;
   const pages=Math.max(1,Math.ceil(result.total/state.pageSize));
-  $('#page-number').textContent=`${state.page} / ${pages}`;
-  $('#page-number').setAttribute('aria-label',`第 ${state.page} 页，共 ${pages} 页，跳到指定页`);
+  $('#page-number').textContent=`${page} / ${pages}`;
+  $('#page-number').setAttribute('aria-label',`第 ${page} 页，共 ${pages} 页，跳到指定页`);
   $('#page-number').disabled=pages===1;
   $('#page-target').max=String(pages);
   if(pages===1)closePageJump();
-  $('#prev-page').disabled=state.page===1;$('#next-page').disabled=state.page*state.pageSize>=result.total;
+  $('#prev-page').disabled=page===1;$('#next-page').disabled=page>=pages;
   updateSelection({syncClipCheckboxes:false});
 }
 function errorText(error) {
@@ -994,7 +996,7 @@ $('#page-number').onclick=()=>{
   $('#page-controls').hidden=true;
   $('#page-jump').hidden=false;
   const target=$('#page-target');
-  target.value=String(state.page);target.focus();target.select();
+  target.value=String(state.clips?.page ?? state.page);target.focus();target.select();
 };
 $('#page-jump').onsubmit=event=>{
   event.preventDefault();

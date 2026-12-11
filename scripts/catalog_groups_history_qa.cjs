@@ -655,8 +655,23 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.match(await page.locator('[data-group="0"]').textContent(),/同一首歌.*50 个版本/s);
     assert.equal(await page.locator('#clip-rows [data-select]').count(),0);
     assert.match(await page.locator('#clip-rows').textContent(),/手工分组.*2 个版本/s);
-    await page.locator('#next-page').click();await until(async()=>await page.locator('#page-number').textContent()==='2 / 2');
+    const groupedPage=await holdCatalogResponse(params=>params.get('grouped')==='true' && params.get('page')==='2');
+    await page.locator('#next-page').click();await groupedPage.started;
+    try {
+      await page.locator('[data-group="0"]').click();
+      assert.equal(await page.locator('#page-number').textContent(),'1 / 2');
+      assert.match(await page.locator('#result-count').textContent(),/显示 1–40/);
+      assert.equal(await page.locator('#prev-page').isDisabled(),true);
+      assert.equal(await page.locator('#next-page').isEnabled(),true);
+      await page.getByRole('button',{name:/^第 1 页，共 2 页/}).click();
+      assert.equal(await pageTarget.inputValue(),'1');
+      await pageTarget.press('Escape');
+      await page.locator('[data-group="0"]').click();
+    } finally {await groupedPage.finish();}
+    await until(async()=>await page.locator('#page-number').textContent()==='2 / 2');
     assert.equal(await page.locator('.song-group-row').count(),4);
+    assert.match(await page.locator('#result-count').textContent(),/显示 41–44/);
+    pass('Expanding groups during navigation keeps the page number and range aligned with the visible songs');
     await page.locator('#prev-page').click();await until(async()=>await page.locator('#page-number').textContent()==='1 / 2');
     pass('Grouping paginates complete groups: all 50 recordings stay together, all 94 clips appear once, and explicit song groups combine differently named recordings');
 
