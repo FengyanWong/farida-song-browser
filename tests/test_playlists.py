@@ -303,6 +303,8 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     assert result == {'invalid': 8, 'duplicates': 2, 'missing': 0, 'unavailable': 0}
     complete_share = f'【歌曲分享】 {url}?p=2#【现场】'
     assert db.resolve_playlist_links([complete_share, url]) == db.resolve_playlist_links([url + '?p=2', url])
+    rich_text_share = f'【歌曲分享】\u202f{mobile}?p=2'
+    assert db.resolve_playlist_links([rich_text_share, url + '?p=2']) == db.resolve_playlist_links([url + '?p=2'] * 2)
 
 
 def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, source, video):

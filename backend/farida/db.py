@@ -22,7 +22,9 @@ VIDEO_LINK = re.compile(
 )
 PART_NUMBER = re.compile(r"[0-9]{1,9}")
 
-SHARE_TEXT = re.compile(r"【([^\r\n]+)】[ \t　]*(?:\r?\n[ \t　]*)?((?ai:https?)://\S+)")
+# Rich-text clipboards can use any Unicode space separator between the caption and URL.
+SHARE_SPACING = r"[\t \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*"
+SHARE_TEXT = re.compile(rf"【([^\r\n]+)】{SHARE_SPACING}(?:\r?\n{SHARE_SPACING})?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
 
 
