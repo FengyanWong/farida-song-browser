@@ -1117,8 +1117,10 @@ class Database:
 
     @staticmethod
     def _playlist_clip_ids(con, playlist_id):
-        return [item[0] for item in con.execute(
-            'SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id', (playlist_id,))]
+        rows = con.execute(
+            'SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id', (playlist_id,))
+        rows.row_factory = None
+        return [clip_id for (clip_id,) in rows]
 
     @staticmethod
     def _check_playlist_revision(con, playlist_id, expected_revision):
