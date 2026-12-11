@@ -672,8 +672,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await fillRepeated(20001,'BV0000000000');await importButton.click();
     assert.match(await importStatus.textContent(),/20,000/);
-    await pasted.fill('x'.repeat(2049));await importButton.click();
-    assert.match(await importStatus.textContent(),/2,048/);assert.equal(lookups,0);
+    for(const line of ['x'.repeat(2049),'🎵'.repeat(2049),'🎵'.repeat(2047)+'ab']){
+      await pasted.fill(line);await importButton.click();
+      assert.match(await importStatus.textContent(),/2,048/);assert.equal(lookups,0);
+    }
     // Mark one unrelated video in the disposable catalog unavailable for this import.
     const usedVideos=new Set([fixtures[0],fixtures[4],fixtures[3],fixtures[5]].map(clip=>clip.id.split(':')[0]));
     const unavailable=all.find(clip=>!usedVideos.has(clip.id.split(':')[0]));
@@ -683,7 +685,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(changed.status,0,changed.stderr);
     // A separate heading must not absorb the first link. An adjacent caption still forms one share.
     const mixed=['【歌单 https://example.com/list】','  ','',copiedLinks[0],'【歌曲分享】',
-      ...copiedLinks.slice(1),'',copiedLinks[0],'invalid-line','BV0000000000',unavailable.playback_url].join('\n');
+      ...copiedLinks.slice(1),'',copiedLinks[0],'🎵'.repeat(2048),'BV0000000000',unavailable.playback_url].join('\n');
     await pasted.fill(mixed);
     assert.equal(await importStatus.textContent(),'','A corrected paste clears the old length warning');
     await importButton.press('Enter');

@@ -841,11 +841,19 @@ export class PlaylistPlayer {
     if (!edit || edit.resolving || edit.saving) return;
     // A failed retry must not let Save discard text left by an earlier partial import.
     edit.linksChecked=false;
-    const links=[], breakBefore=[];
-    let separated=false;
-    for (const raw of input.value.split(/\r?\n/)) {
-      const line=raw.trim();
+    const text=input.value, links=[], breakBefore=[], maxLineLength=2048;
+    let start=0, separated=false;
+    // Read one line at a time so an oversized paste can stop at the first limit.
+    while (start<text.length) {
+      const newline=text.indexOf('\n',start), end=newline<0?text.length:newline;
+      const line=text.slice(start,end).trim();
+      start=end+1;
       if (!line) {separated=true;continue;}
+      // A Unicode code point occupies at most two UTF-16 units.
+      if (links.length===maxPlaylistItems || line.length>2*maxLineLength ||
+          (line.length>maxLineLength && Array.from(line).length>maxLineLength)) {
+        status.textContent='每次最多添加 20,000 行，每行最多 2,048 个字符。';return;
+      }
       // Blank lines separate shares without counting towards the import limit.
       if (separated && links.length) breakBefore.push(links.length);
       separated=false;
@@ -853,9 +861,6 @@ export class PlaylistPlayer {
     }
     if (!links.length) {
       status.textContent='请先粘贴视频链接或 BV 号。';input.focus();return;
-    }
-    if (links.length>maxPlaylistItems || links.some(line=>line.length>2048 && [...line].length>2048)) {
-      status.textContent='每次最多添加 20,000 行，每行最多 2,048 个字符。';return;
     }
     edit.resolving='links';
     this.updateEditorActions();
