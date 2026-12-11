@@ -1003,6 +1003,12 @@ document.addEventListener('change',event=>{
   if (group!==undefined) {
     const {startIndex,count}=state.clips.groups[Number(group)];
     for (let i=startIndex;i<startIndex+count;i++) selectClip(state.clips.items[i],i,checked);
+    // Only expanded versions of this song need their checkboxes updated.
+    let row=input.closest('tr').nextElementSibling;
+    while (row?.matches('[data-row-key^="clip:"]')) {
+      row.querySelector('[data-select]').checked=checked;
+      row=row.nextElementSibling;
+    }
   } else if (clipId!==undefined) {
     const index=Number(input.value),clip=state.clips.items[index];
     if (clip?.id!==clipId) return;
@@ -1010,7 +1016,7 @@ document.addEventListener('change',event=>{
   } else {
     state.clips?.items.forEach((clip,index)=>selectClip(clip,index,checked));
   }
-  updateSelection({syncClipCheckboxes:clipId===undefined});
+  updateSelection({syncClipCheckboxes:input.id==='select-page'});
 });
 $('#clear-selection').onclick=clearSelection;
 try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}

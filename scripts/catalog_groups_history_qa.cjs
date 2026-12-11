@@ -768,9 +768,14 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.match(await otherGroup.getAttribute('aria-label'),expanded?/^收起/:/^展开/);
       assert.equal(await otherGroup.evaluate(button=>button===document.activeElement),true);
       assert.equal(await page.locator('#clip-rows [data-select]').count(),50+(expanded?first.groups[1].count:0));
+      const selectOther=page.locator('[data-select-group="1"]');
+      await selectOther.check();
+      assert.equal(await page.locator('#clip-rows [data-select]:checked').count(),50+(expanded?first.groups[1].count:0));
+      await selectOther.uncheck();
+      assert.equal(await page.locator('#clip-rows [data-select]:checked').count(),50);
       assert.ok(await firstVersion.evaluate(el=>el.isConnected && el.checked),'A neighboring group rebuilt a selected recording');
     }
-    pass('Opening and closing another song group keeps existing recordings, selections and keyboard focus');
+    pass('Opening, selecting and closing a neighboring group preserves the first group’s selected recordings');
     await page.locator('#clip-rows [data-select]').first().uncheck();
     assert.equal(await page.locator('[data-select-group="0"]').evaluate(input=>input.indeterminate),true);
     assert.match(await page.locator('#selected-count').textContent(),/49/);
