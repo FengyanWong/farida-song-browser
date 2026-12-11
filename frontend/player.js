@@ -149,6 +149,7 @@ export class PlaylistPlayer {
         this.resumePoint={segment:this.segment,position:this.video.currentTime};
     });
     this.video.addEventListener('play',()=>{
+      this.queueRequestedWhilePaused=false;
       if(!this.logicalPlay && this.segments.length)this.play(this.index,this.resumePoint);
     });
     this.video.addEventListener('playing',()=>{
@@ -157,7 +158,14 @@ export class PlaylistPlayer {
       if (this.logicalPlay) this.logicalPlay.playedAt ??= Date.now();
       this.status('正在播放');$('#player-resume').hidden=true;$('#player-toggle').textContent='暂停';this.recordHistory();
     });
-    this.video.addEventListener('pause',()=>{if(this.segments.length&&!this.video.ended&&!this.loading&&this.handlingFailure!==this.generation&&!this.failed)this.status('已暂停');$('#player-toggle').textContent='播放';});
+    this.video.addEventListener('pause',()=>{
+      if(this.segments.length && this.video.paused && !this.video.ended && !this.loading && this.handlingFailure!==this.generation && !this.failed){
+        // A pause event can arrive after the user has already requested a new queue.
+        if(!this.queueRequestedWhilePaused)this.beginQueueRequest();
+        this.status('已暂停');
+      }
+      $('#player-toggle').textContent='播放';
+    });
     this.video.addEventListener('waiting',()=>{if(this.segments.length&&!this.failed&&this.handlingFailure!==this.generation)this.status('正在缓冲…');});
     this.video.addEventListener('error',()=>{
       if(this.video.getAttribute('src')&&this.segments.length)this.mediaFailure(this.generation);
@@ -363,6 +371,7 @@ export class PlaylistPlayer {
   }
   beginQueueRequest() {
     this.cancelResumeLoad();$('#play-all').disabled=false;
+    this.queueRequestedWhilePaused=this.video.paused;
     return ++this.queueRequest;
   }
   updateResumeButton() {

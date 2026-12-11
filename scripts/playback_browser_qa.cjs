@@ -168,6 +168,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     const video=page.locator('#song-video');
     await video.evaluate(v=>{v.loop=true;});
+    await page.waitForFunction(()=>document.querySelector('#player-toggle').textContent==='暂停');
+    const beforeRestart=requests.length;
+    // The pause event is delivered after the newer playlist request starts.
+    await page.evaluate(()=>{
+      document.querySelector('#song-video').pause();
+      document.querySelector('#playlist-play').click();
+    });
+    await until(()=>requests.length>beforeRestart);
+    assert.equal(requests.at(-1),saved.items[0].id);
+    await page.waitForFunction(()=>document.querySelector('#player-toggle').textContent==='暂停');
+    const beforePause=requests.length;
+    await playAllDuring(()=>page.locator('#player-toggle').click());
+    assert.equal(await page.locator('#player-position').textContent(),'1 / 2');
+    assert.equal(await video.evaluate(v=>v.paused),true);
+    assert.equal(requests.length,beforePause);
+    assert.equal(await page.locator('#play-all').isEnabled(),true);
+    pass('Pause cancels an older Play All lookup and keeps a newer playlist request');
     for(const [control,index] of [['[data-queue-index="1"]',1],['#player-prev',0],['#player-next',1]]){
       const before=requests.length;
       await playAllDuring(()=>startClick(control));
