@@ -575,6 +575,25 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(await savedIds(),[...fixtures.slice(1),fixtures[0]].map(i=>i.id));
     pass('Saving waits for filtered songs to arrive. Enter retries a failed lookup and adds missing songs in order without duplicates');
 
+    await page.locator('#playlist-edit').click();
+    for(const [query,visible] of [['法里达',['4','5']],['moon',['4']]]){
+      await composingSearch.fill('');
+      await editor.locator('[data-remove="5"]').click();
+      await composingSearch.fill(query);
+      const down=editor.locator('[data-item="4"][data-move="1"]');
+      assert.equal(await down.isDisabled(),true);
+      const deliver=await holdResultLookup();
+      const remove=editor.locator('[data-remove="4"]');
+      await remove.focus();deliver();
+      await until(async()=>await saveButton.isEnabled());
+      assert.equal(await remove.evaluate(button=>button===document.activeElement),true);
+      assert.deepEqual(await visibleIndexes(),visible);
+      assert.equal(await down.isEnabled(),true);
+      assert.match(await page.locator('#playlist-item-count').textContent(),new RegExp('^'+visible.length+' / 6 '));
+    }
+    await close.last().click();
+    pass('Adding songs keeps the focused row and enables moving it down even when search hides the new song');
+
     await page.locator('#playlist-new').click();await nameInput.fill('放弃等待中的结果');
     const stale=await holdResultLookup();
     await Promise.all([respond('confirm',true),close.last().click()]);

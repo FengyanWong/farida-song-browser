@@ -137,7 +137,7 @@ export class PlaylistPlayer {
       }
     });
     this.queueSearch=this.bindSearch('player-queue-search','player-queue-clear',()=>this.renderQueue(true));
-    this.playlistSearch=this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing(true));
+    this.playlistSearch=this.bindSearch('playlist-search','playlist-search-clear',()=>this.renderEditing({searchOnly:true}));
     this.video.addEventListener('ended',()=>{
       if(!this.video.ended||!this.segments.length)return;
       if(this.segment+1<this.segments.length){this.segment++;this.resumePoint={segment:this.segment,position:0};this.loadSegment(this.generation);}
@@ -842,7 +842,7 @@ export class PlaylistPlayer {
       });
       if (edit!==this.editing || !$('#playlist-dialog').open) return;
       const {added,existing,overflow}=this.addItems(result.items);
-      if (added) this.renderEditing();
+      if (added) this.renderEditing({append:true});
       const counts=[`已加入 ${added} 首`];
       if (existing) counts.push(`歌单已有 ${existing} 首`);
       if (result.duplicates) counts.push(`重复输入 ${result.duplicates} 行`);
@@ -869,7 +869,7 @@ export class PlaylistPlayer {
       const items=await this.results();
       if (!this.currentEditor(edit)) return;
       const {added,overflow}=this.addItems(items);
-      if(added)this.renderEditing();
+      if (added) this.renderEditing({append:true});
       if(overflow) {
         const message=`歌单最多 20,000 首，另有 ${overflow} 首未加入。`;
         if(edit.conflict)toast(message);
@@ -917,7 +917,7 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) this.updateCopyButton();
     }
   }
-  renderEditing(searchOnly=false) {
+  renderEditing({searchOnly=false,append=false}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
       this.updateCopyButton();
@@ -927,11 +927,22 @@ export class PlaylistPlayer {
     }
     const query=this.playlistSearch.read(searchOnly);
     if(query===null)return;
-    const items=this.editing.items,rows=this.matchingItems(items,query);
+    const items=this.editing.items;
+    let rows=this.matchingItems(items,query);
     $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
     const list = $('#playlist-items');
     if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
-    list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
+    // A lookup can finish while a row has focus. Keep the existing buttons if the prefix still matches.
+    const down=append && list.lastElementChild?.querySelector('[data-move="1"]');
+    const keep=down && showsSearchResults(list,rows.slice(0,list.childElementCount),'dragIndex');
+    if (keep) {
+      down.disabled=false; // The new last song may be hidden by the search.
+      rows=rows.slice(list.childElementCount);
+      if (!rows.length) return;
+    }
+    const markup=rows.length?rows.map(({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
+    if (keep) list.insertAdjacentHTML('beforeend',markup);
+    else list.innerHTML=markup;
   }
   editItem(event) {
     const button=event.target.closest('button[data-move], button[data-remove]');
