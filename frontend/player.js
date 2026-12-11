@@ -751,8 +751,13 @@ export class PlaylistPlayer {
   updateEditorActions() {
     const edit=this.editing, busy=!!(edit.saving || edit.resolving);
     $('#playlist-import-text').readOnly=busy;
-    $('#playlist-import-add').disabled=busy;
-    $('#playlist-add-results').disabled=busy;
+    // Keep focus on the active lookup for keyboard retries. Both handlers guard against repeat clicks.
+    for (const [button,action] of [[$('#playlist-import-add'),'links'],[$('#playlist-add-results'),'results']]) {
+      const pending=edit.resolving===action;
+      button.disabled=busy && !pending;
+      if (pending) button.setAttribute('aria-disabled','true');
+      else button.removeAttribute('aria-disabled');
+    }
     $('#playlist-add-results').textContent=edit.resolving==='results'?'正在加入…':'加入当前筛选结果';
     $('#playlist-save-button').disabled=busy;
     $('#playlist-save-button').hidden=!!edit.conflict;

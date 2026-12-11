@@ -159,7 +159,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-new').click();await playlistDialog.waitFor();
     await page.keyboard.press('Escape');await playlistDialog.waitFor({state:'hidden'});
     await finishDetail();assert.equal(await details.isVisible(),false);
-    await page.unroute(heldURL);
     pass('A delayed Details reply yields to a newer playlist edit and stays closed after a new playlist is dismissed');
     await page.locator('#play-all').click();await until(()=>plays.length===1);
     assert.equal(await page.locator('#player-queue button').count(),6);
@@ -288,7 +287,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await copyText.evaluate(el=>document.activeElement===el && el.selectionStart===0 && el.selectionEnd===el.value.length));
     const finishCopy=await holdRead(base+'/api/playlists/copy-links',page.locator('#playlist-copy-links'));
     await nameInput.focus();await nameInput.evaluate(el=>el.setSelectionRange(1,1));
-    await finishCopy();await copyText.waitFor();
+    await finishCopy();await page.unroute(heldURL);await copyText.waitFor();
     assert.ok(await nameInput.evaluate(el=>document.activeElement===el && el.selectionStart===1 && el.selectionEnd===1));
     assert.equal(await copyText.inputValue(),links);
     await page.evaluate(()=>window.__denyClipboard=false);
@@ -565,14 +564,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await page.locator('#playlist-edit').click();await editor.locator('[data-remove="0"]').click();
     await page.route(queueURL,r=>r.fulfill({status:503,json:{detail:'筛选结果暂时无法读取'}}),{times:1});
-    await addFiltered.click();await until(async()=>(await page.locator('#playlist-error').textContent()).includes('暂时无法读取'));
+    await addFiltered.press('Enter');await until(async()=>(await page.locator('#playlist-error').textContent()).includes('暂时无法读取'));
     assert.equal(await editor.locator('[data-remove]').count(),fixtures.length-1);
     assert.equal(await saveButton.isEnabled(),true);assert.equal(await addFiltered.isEnabled(),true);
-    await addFiltered.click();await until(async()=>await editor.locator('[data-remove]').count()===fixtures.length);
+    assert.equal(await addFiltered.evaluate(button=>button===document.activeElement),true);
+    await page.keyboard.press('Enter');await until(async()=>await editor.locator('[data-remove]').count()===fixtures.length);
+    assert.equal(await addFiltered.evaluate(button=>button===document.activeElement),true);
     assert.equal(await page.locator('#playlist-error').textContent(),'');
     await saveButton.click();await editor.waitFor({state:'hidden'});
     assert.deepEqual(await savedIds(),[...fixtures.slice(1),fixtures[0]].map(i=>i.id));
-    pass('Saving waits for filtered songs to arrive; a failed lookup preserves the draft and retry adds missing songs in order without duplicates');
+    pass('Saving waits for filtered songs to arrive. Enter retries a failed lookup and adds missing songs in order without duplicates');
 
     await page.locator('#playlist-new').click();await nameInput.fill('放弃等待中的结果');
     const stale=await holdResultLookup();
@@ -616,8 +617,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       ...copiedLinks.slice(1),'',copiedLinks[0],'invalid-line','BV0000000000',unavailable.playback_url].join('\n');
     await pasted.fill(mixed);
     assert.equal(await importStatus.textContent(),'','A corrected paste clears the old length warning');
-    await importButton.click();
+    await importButton.press('Enter');
     await until(async()=>(await importStatus.textContent()).includes('已加入 4 首'));
+    assert.equal(await importButton.evaluate(button=>button===document.activeElement),true);
     assert.match(await importStatus.textContent(),/重复输入 1 行，格式无效 2 行，本机未找到 1 行，不可播放 1 行/);
     assert.equal(await pasted.inputValue(),mixed);
     assert.equal(lookups,1);assert.equal((await savedLists()).length,oldCount);
@@ -639,18 +641,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(imported.items.map(item=>item.id),[fixtures[0],fixtures[4],fixtures[3],fixtures[5]].map(item=>item.id));
     pass('Copied links round-trip in order through one local lookup per paste; unavailable, invalid, missing, duplicate and already-present lines are counted up to 20,000 lines; only Save writes a playlist');
 
+    const beforeLookup=lookups;
     let releaseLookup, lookupStarted;
     const pendingLookup=new Promise(resolve=>{lookupStarted=resolve;});
     const blockLookup=new Promise(resolve=>{releaseLookup=resolve;});
     await page.route(resolver,async route=>{lookupStarted();await blockLookup;await route.continue();},{times:1});
     await page.locator('#playlist-new').click();await page.locator('#playlist-import summary').click();
-    await pasted.fill(links);await importButton.click();await pendingLookup;
+    await pasted.fill(links);await importButton.press('Enter');await pendingLookup;
+    assert.equal(await importButton.isDisabled(),true);
+    assert.equal(await importButton.evaluate(button=>button===document.activeElement),true);
+    await page.keyboard.press('Enter');
     assert.equal(await page.locator('#playlist-save-button').isDisabled(),true);
     await Promise.all([respond('confirm',true),close.last().click()]);
     await page.locator('#playlist-new').click();await page.locator('#playlist-import summary').click();
     await pasted.fill('新草稿');const lateResponse=page.waitForResponse(resolver);
     releaseLookup();await (await lateResponse).finished();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(lookups,beforeLookup+1,'Repeated Enter during an import must not start a second lookup');
     assert.equal(await pasted.inputValue(),'新草稿');assert.equal(await importStatus.textContent(),'');
     assert.equal(await page.locator('#playlist-items [data-remove]').count(),0);
     assert.equal(await page.locator('#playlist-save-button').isDisabled(),false);
