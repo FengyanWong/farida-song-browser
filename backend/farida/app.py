@@ -439,7 +439,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
-        return with_exact_id(db.save_playlist(body.name, body.clip_ids, summary=summary))
+        saved = db.save_playlist(body.name, body.clip_ids, summary=summary)
+        return JSONResponse(with_exact_id(saved), status_code=201)
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
@@ -457,7 +458,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
                                  expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
-        return with_exact_id(saved)
+        return JSONResponse(with_exact_id(saved))
 
     @app.delete('/api/playlists/{playlist_id}')
     def remove_playlist(playlist_id: int, request: Request):
