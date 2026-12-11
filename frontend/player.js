@@ -5,6 +5,20 @@ const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
 const searchTextByItem = new WeakMap();
 
+function playlistNameForSave(edit,inputName) {
+  if (inputName!==edit.savedInputName) return inputName;
+  return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
+}
+
+function playlistNameError(name) {
+  if (name===null) return '';
+  if (!name) return '请输入歌单名称。';
+  // The API counts Unicode code points. A browser input's maxlength counts UTF-16 units.
+  if (name.length > 2 * maxPlaylistNameLength || Array.from(name).length > maxPlaylistNameLength)
+    return `歌单名称最多 ${maxPlaylistNameLength} 个字符。`;
+  return '';
+}
+
 function normalizeSearchText(value) {
   return String(value??'').normalize('NFKC').toLowerCase()
     .replace(/fareeda|farida|法里達/g,'法里达');
@@ -58,6 +72,12 @@ export class PlaylistPlayer {
     $('#playlist-import-text').oninput=()=>{
       if(this.editing)this.editing.linksChecked=false;
       $('#playlist-import-status').textContent='';
+    };
+    $('#playlist-name').oninput=event=>{
+      const error=$('#playlist-name-error');
+      if (!error.textContent) return;
+      const message=playlistNameError(playlistNameForSave(this.editing,event.target.value.trim()));
+      if (message!==error.textContent) error.textContent=message;
     };
     $('#playlist-save').onsubmit=event=>{event.preventDefault();this.save();};
     $('#playlist-delete').onclick=()=>this.remove();
@@ -785,6 +805,7 @@ export class PlaylistPlayer {
     const items=id===null && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
     const savedName=list?.name ?? '', nameInput=$('#playlist-name');
     nameInput.value=savedName;
+    $('#playlist-name-error').textContent='';
     // A single-line input can display a stored name differently, or even as an empty string.
     nameInput.required=id===null || !!nameInput.value;
     this.editing = {id, revision:list?.revision, savedName, savedInputName:nameInput.value.trim(),
@@ -1023,13 +1044,12 @@ export class PlaylistPlayer {
       $('#playlist-import-add').focus();
       return;
     }
-    const updating=edit.id!=null && !asCopy, renamed=inputName!==edit.savedInputName;
+    const updating=edit.id!=null && !asCopy, name=playlistNameForSave(edit,inputName);
     const data={};
-    if (!updating || renamed) {
-      const name=renamed?inputName:edit.savedName.trim();
-      // The API counts Unicode code points. A browser input's maxlength counts UTF-16 units.
-      if (!name || name.length > 2 * maxPlaylistNameLength || Array.from(name).length > maxPlaylistNameLength) {
-        $('#playlist-error').textContent=name?`歌单名称最多 ${maxPlaylistNameLength} 个字符。`:'请输入歌单名称。';
+    if (name!==null) {
+      const message=playlistNameError(name);
+      if (message) {
+        $('#playlist-name-error').textContent=message;
         $('#playlist-name').focus();return;
       }
       data.name=name;
