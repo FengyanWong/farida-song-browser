@@ -429,8 +429,10 @@ export class PlaylistPlayer {
     $('#player-repeat').textContent={off:'循环：关',all:'列表循环',one:'单曲循环'}[this.repeat];
     $('#player-skip-unavailable').textContent=this.skipUnavailable?'跳过失效：开':'跳过失效：关';
     $('#player-skip-unavailable').setAttribute('aria-pressed',String(this.skipUnavailable));
-    $('#player-prev').disabled=this.previousPosition()<0;
-    $('#player-next').disabled=!this.hasManualNext();
+    const prev=$('#player-prev'),next=$('#player-next'),focused=document.activeElement;
+    prev.disabled=this.previousPosition()<0;
+    next.disabled=!this.hasManualNext();
+    if ((focused===prev || focused===next) && focused.disabled) $('#player-toggle').focus({preventScroll:true});
   }
   hasManualNext() {
     const skipped=this.skipUnavailable?this.unavailable.size:0;

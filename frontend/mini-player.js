@@ -48,7 +48,7 @@ export class MiniPlayer {
     if(!show&&!this.element.hidden&&this.element.contains(document.activeElement)&&active){
       const ids={'mini-player-toggle':'player-toggle','mini-player-prev':'player-prev','mini-player-next':'player-next','mini-player-original':'player-original'};
       const control=$('#'+(ids[document.activeElement.id]||'player-compact'));
-      if(!outside)control.focus({preventScroll:true});
+      if(!outside)(control.disabled?$('#player-toggle'):control).focus({preventScroll:true});
     }
     if(this.element.hidden===show){
       this.element.hidden=!show;
@@ -63,8 +63,11 @@ export class MiniPlayer {
     $('#mini-player-status').textContent=$('#player-status').textContent;
     const toggle=$('#mini-player-toggle');toggle.textContent=this.player.failed?'重试':this.video.paused?'播放':'暂停';
     toggle.setAttribute('aria-label',this.player.failed?'重试播放':this.video.paused?'播放':'暂停');
+    const focused=document.activeElement;
     toggle.disabled=!!this.player.loading||$('#player-toggle').disabled;
     $('#mini-player-prev').disabled=$('#player-prev').disabled;$('#mini-player-next').disabled=$('#player-next').disabled;
+    // The pinned Play/Pause button may also be disabled while the next song loads.
+    if(focused?.disabled && this.element.contains(focused)) $('#mini-player-show').focus({preventScroll:true});
     const original=$('#mini-player-original'),mainOriginal=$('#player-original');
     original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
     const volume=Math.round(this.video.volume*100),muted=this.video.muted||this.video.volume===0;

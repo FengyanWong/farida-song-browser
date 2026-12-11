@@ -187,10 +187,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Pause cancels an older Play All lookup and keeps a newer playlist request');
     for(const [control,index] of [['[data-queue-index="1"]',1],['#player-prev',0],['#player-next',1]]){
       const before=requests.length;
-      await playAllDuring(()=>startClick(control));
+      await playAllDuring(async()=>{
+        await page.locator(control).press('Enter');
+        await until(()=>requests.length>before);
+      });
       assert.deepEqual(requests.slice(before),[saved.items[index].id]);
       assert.equal(await page.locator('#player-position').textContent(),(index+1)+' / 2');
+      const target=control.startsWith('#player-')?'#player-toggle':control;
+      assert.ok(await page.locator(target).evaluate(el=>document.activeElement===el),control+' lost keyboard focus');
     }
+    pass('Keyboard playback keeps focus on a chosen song and moves to Play/Pause when Previous or Next reaches the end');
     await startClick('#player-prev');
     await playAllDuring(async()=>{
       await video.evaluate(v=>{v.loop=false;});
