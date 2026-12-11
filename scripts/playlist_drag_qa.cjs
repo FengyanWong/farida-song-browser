@@ -128,6 +128,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await save();assert.deepEqual(await ids(),expected);
     pass('Keyboard reordering keeps the same song visible past both edges of the playlist');
 
+    await open();
+    const prefix=await list.locator('li').nth(500).elementHandle();
+    const nextSong=await list.locator('li b').nth(998).textContent();
+    await list.locator('[data-remove="997"]').press('Enter');expected.splice(997,1);
+    assert.ok(await prefix.evaluate(row=>row.isConnected),'Removing a song rebuilt an earlier row');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.remove),'997');
+    assert.equal(await list.locator('li b').nth(997).textContent(),nextSong);
+    assert.equal(await list.locator('li').nth(997).locator('[data-drag-index]').getAttribute('data-drag-index'),'997');
+    await list.locator('[data-remove="998"]').press('Enter');expected.pop();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.remove),'997');
+    assert.equal(await list.locator('[data-item="997"][data-move="1"]').isDisabled(),true);
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^998 首/);
+    await save();assert.deepEqual(await ids(),expected);
+    pass('Removing songs keeps earlier rows, shifts the next song into focus and disables Down at the end');
+
     await open();await page.locator('#playlist-search').fill('筛选');
     await page.evaluate(()=>window.addEventListener('pointerdown',event=>window.__qaPointer=event.pointerId,{capture:true}));
     await move(2,5,true,false);await page.keyboard.press('Escape');await page.mouse.up();

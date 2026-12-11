@@ -934,7 +934,7 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) this.updateCopyButton();
     }
   }
-  renderEditing({searchOnly=false,append=false,move}={}) {
+  renderEditing({searchOnly=false,append=false,move,removed}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
       this.updateCopyButton();
@@ -949,9 +949,10 @@ export class PlaylistPlayer {
       const title=e(item.display_song_title);
       return `<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${title} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${item.raw_title?e(item.raw_title):title}">${title}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${title}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${title}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${title}">${icon('x')}</button></li>`;
     };
-    // Only songs between the two positions change index. Filtered rows can have gaps.
-    if (move && !query && list.childElementCount===items.length) {
-      const [from,to]=move,first=Math.min(from,to),end=Math.max(from,to)+1;
+    const removing=removed!==undefined, count=`${items.length} 首 · 按此顺序播放`;
+    // Removal shifts every song through the old last row. Filtered rows can have gaps.
+    if ((move || removing) && !query && items.length && list.childElementCount===items.length+(removing?1:0)) {
+      const [from,to]=move ?? [removed,items.length],first=Math.min(from,to),end=Math.max(from,to)+1;
       const markup=items.slice(first,end).map((item,i)=>rowMarkup({item,index:first+i})).join('');
       // Remove the focused row first so dropping focus doesn't force layout midway through.
       let row=list.children[from];
@@ -960,10 +961,14 @@ export class PlaylistPlayer {
         row.remove();row=next;
       }
       row.outerHTML=markup;
+      if (removing) {
+        $('#playlist-item-count').textContent=count;
+        if (removed===items.length) list.lastElementChild.querySelector('[data-move="1"]').disabled=true;
+      }
       return;
     }
     let rows=this.matchingItems(items,query);
-    $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
+    $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:count;
     if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
     // A lookup can finish while a row has focus. Keep the existing buttons if the prefix still matches.
     const down=append && list.lastElementChild?.querySelector('[data-move="1"]');
@@ -1001,7 +1006,7 @@ export class PlaylistPlayer {
         targetSelector=`[data-remove="${previousIndex > index ? previousIndex-1 : previousIndex}"]`;
       }
       items.splice(index,1);
-      this.renderEditing();
+      this.renderEditing({removed:index});
     } else {
       const from=Number(button.dataset.item), to=from+Number(button.dataset.move);
       this.moveItem(from,to);
