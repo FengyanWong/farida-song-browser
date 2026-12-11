@@ -1326,6 +1326,10 @@ async function loadListeningHistory() {
     if(request!==historyRequest)return;
     if(awaitingFirstResult)count.textContent='';
     $('#listening-history-error').textContent=error.message;
+    if (pendingHistoryFocus && document.activeElement===document.body) {
+      $('#listening-history-refresh').focus({preventScroll:true});
+    }
+    pendingHistoryFocus=undefined;
   }
 }
 function reloadVisibleHistory() {

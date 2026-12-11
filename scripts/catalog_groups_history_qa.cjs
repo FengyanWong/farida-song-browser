@@ -132,6 +132,24 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await page.locator('#listening-history-refresh').click();await page.locator('.history-play').first().waitFor();
       assert.equal(await page.locator('#listening-history-error').textContent(),'');
       pass('A failed history read clears the loading message and Refresh loads the saved songs');
+      const refresh=page.locator('#listening-history-refresh');
+      const closeHistory=page.locator('#listening-history-dialog .close-dialog').first();
+      for (const moveFocus of [false,true]) {
+        await page.locator('.history-play').first().focus();
+        await page.route(url=>url.pathname===historyPath,async route=>{
+          if(moveFocus)await closeHistory.focus();
+          await route.fulfill({status:503,json:{detail:'History reload failed'}});
+        },{times:1});
+        await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+        await page.getByText('History reload failed',{exact:true}).waitFor();
+        assert.ok(await (moveFocus?closeHistory:refresh).evaluate(el=>el===document.activeElement),
+          'A failed history reload should focus Refresh only if the focused song disappeared');
+        if(moveFocus)await refresh.click();
+        else await page.keyboard.press('Enter');
+        await page.locator('.history-play').first().waitFor();
+        assert.equal(await page.locator('#listening-history-error').textContent(),'');
+      }
+      pass('After a failed history reload, Enter retries from Refresh and focus moved to Close stays there');
       await recent.locator('#listening-history-open').click();await recent.locator('.history-play').first().waitFor();
       await page.locator('#listening-history-clear').press('Enter');await page.locator('#listening-history-empty').waitFor();preparedGeneration++;
       assert.equal(await page.evaluate(()=>document.activeElement.id),'listening-history-refresh',
