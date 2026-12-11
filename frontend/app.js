@@ -244,7 +244,7 @@ for(const button of sortButtons){
   };
 }
 showColumnOrder(sortSelect.value);
-function guardCatalogResults(scope) {
+function guardCatalogResults(scope, {pendingSearch=false}={}) {
   // A background refresh of the same results keeps an outstanding Details click valid.
   if (scope!==requestedCatalogScope || state.page!==requestedCatalogPage) {
     cancelPendingDetail();
@@ -256,7 +256,7 @@ function guardCatalogResults(scope) {
   $('#select-page').inert=stale;
   $('.table-footer').inert=stale;
   $('#bulk-bar').inert=stale;
-  if (stale && state.selected.size) clearSelection();
+  if (stale && !pendingSearch && state.selected.size) clearSelection();
 }
 async function loadClips() {
   const request=++state.request, params=parameters(), scope=catalogScope(params);
@@ -960,8 +960,14 @@ function scheduleSearch() {
   const query=catalogSearchValue();
   if (query===catalogQuery) return;
   catalogQuery=query;
-  guardCatalogResults(catalogScope(parameters()));
+  const scope=catalogScope(parameters());
+  // Keep previous choices inert until the search runs, in case the user undoes the edit.
+  guardCatalogResults(scope,{pendingSearch:true});
   clearTimeout(searchTimer);
+  if (searchTimer!==undefined && scope===displayedCatalogScope && state.page===state.clips?.page && !catalogLoadError) {
+    searchTimer=undefined;
+    return;
+  }
   searchTimer = setTimeout(filtersChanged, 250);
 }
 searchInput.addEventListener('compositionstart', () => {

@@ -445,6 +445,20 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(queries.length,readsBeforeBlank);
     await search.fill('');
     pass('Whitespace alone preserves the current catalog page and selected songs without issuing another search');
+    const readsBeforeUndo=queries.length;
+    const blockedDuringEdit=await search.evaluate(input=>{
+      input.value='x';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const blocked=document.querySelector('#bulk-bar').inert;
+      input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+      return blocked;
+    });
+    assert.equal(blockedDuringEdit,true);
+    await delay(400);
+    assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
+    assert.equal(await selectedSong.isChecked(),true);
+    assert.equal(await page.locator('#bulk-bar').evaluate(bar=>bar.inert),false);
+    assert.equal(queries.length,readsBeforeUndo);
+    pass('Undoing a search before it runs keeps the current page and selection without another request');
     await search.focus();
     const ime=await context.newCDPSession(page);
     const compose=text=>ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
