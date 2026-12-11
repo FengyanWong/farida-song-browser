@@ -213,6 +213,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await save.click();await noteReply.received;await group.fill('正在编辑的分组');
     await noteReply.release();await until(async()=>await save.isEnabled());
     assert.equal(await group.inputValue(),'正在编辑的分组');
+    assert.equal(await group.evaluate(el=>el===document.activeElement),true,'A late save keeps focus in the edited field');
     assert.deepEqual(mutations,[{notes:'本地备注'}]);
     const groupReply=await holdDetailReply(clipB,'annotation');await save.click();await groupReply.received;
     await dialog.locator('.close-dialog').click();await openDetail(clipA);await expand();
@@ -220,7 +221,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.evaluate(()=>new Promise(requestAnimationFrame));
     assert.equal(await form.getAttribute('data-id'),clipA);assert.equal(await note.inputValue(),'另一个片段的草稿');
     assert.deepEqual(mutations[1],{song_group:'正在编辑的分组'});
-    await dialog.locator('[data-classify=included]').click();await until(async()=>await save.isEnabled());
+    const include=dialog.locator('[data-classify=included]');
+    await include.press('Enter');await until(async()=>await save.isEnabled());
+    assert.equal(await include.evaluate(el=>el===document.activeElement),true,'An open draft keeps the review button focused');
     assert.equal(await note.inputValue(),'另一个片段的草稿');assert.deepEqual(mutations[2],{inclusion_status:'included'});
     dismissNextDialog=true;
     await page.keyboard.press('Escape');
@@ -255,11 +258,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await note.press('Enter');await page.keyboard.insertText('第三段');
     const editedNote=multilineNote+'\n第三段';
     assert.equal(await note.inputValue(),editedNote);assert.equal(mutations.length,beforeNewline);
-    await save.click();await dialog.waitFor({state:'hidden'});
-    assert.deepEqual(mutations.slice(beforeNewline),[{notes:editedNote}]);
+    await page.route(url=>url.pathname===detailPath(clipB)+'/annotation',
+      route=>route.fulfill({status:503,json:{detail:'备注保存失败'}}),{times:1});
+    await save.press('Enter');await dialog.getByText('备注保存失败',{exact:true}).waitFor();
+    assert.equal(await save.evaluate(el=>el===document.activeElement),true);
+    await page.keyboard.press('Enter');await dialog.waitFor({state:'hidden'});
+    assert.deepEqual(mutations.slice(beforeNewline),[{notes:editedNote},{notes:editedNote}]);
     await openDetail(clipB);await expand();assert.equal(await note.inputValue(),editedNote);
     await dialog.locator('.close-dialog').click();
-    pass('Personal notes preserve leading and internal line breaks across editing, an explicit save and reopening');
+    pass('Enter retries a failed note save and preserves leading and internal line breaks when reopened');
     const manualA=await api(detailPath(clipA)),manualB=await api(detailPath(clipB));
     await openDetail(clipB);await expand();
     const beforeLimits=mutations.length,atLimit={};
@@ -289,11 +296,12 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(automaticWrites,0);assert.equal(await titleInput.inputValue(),'修改中的歌名');
     await page.route(url=>url.pathname===detailPath(clipA)+'/automatic-title',
       route=>route.fulfill({status:503,json:{detail:'测试请求暂时失败'}}),{times:1});
-    await autoTitle.click();await until(async()=>await dialog.locator('#detail-feedback').textContent()==='测试请求暂时失败');
+    await autoTitle.press('Enter');await until(async()=>await dialog.locator('#detail-feedback').textContent()==='测试请求暂时失败');
     assert.equal(await autoTitle.isEnabled(),true);assert.equal(await group.inputValue(),'未保存的分组');
+    assert.equal(await autoTitle.evaluate(el=>el===document.activeElement),true,'Enter can retry a failed title reset');
 
     const restored=await holdDetailReply(clipA,'automatic-title');
-    await autoTitle.click();await restored.received;assert.equal(await autoTitle.isEnabled(),false);
+    await page.keyboard.press('Enter');await restored.received;assert.equal(await autoTitle.isEnabled(),false);
     await titleInput.fill('请求发出后继续编辑');await restored.release();await until(async()=>await autoTitle.isHidden());
     const automaticA=await api(detailPath(clipA));
     assert.ok(!automaticA.manual_fields.includes('display_song_title'));

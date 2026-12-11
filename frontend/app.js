@@ -799,6 +799,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
   const editorOrder=detailRequest;
   const autoButton=$('#detail-auto-title');
   const buttons=detailDialog.querySelectorAll('[data-classify], #annotation-form button, #detail-auto-title');
+  const focusedButton=[...buttons].find(button=>button===document.activeElement);
   buttons.forEach(button=>button.disabled=true);
   const feedback=$('#detail-feedback');
   feedback.hidden=true;
@@ -852,6 +853,9 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
   } finally {
     editor.saving=false;
     buttons.forEach(button=>button.disabled=false);
+    // Disabling the action can drop focus while the dialog stays open for edits or a retry.
+    if (focusedButton && detailDialog.open && editor===detailEditor && document.activeElement===document.body)
+      focusedButton.focus({preventScroll:true});
   }
   await refresh();
 }
