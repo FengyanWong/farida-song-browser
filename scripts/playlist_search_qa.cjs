@@ -609,7 +609,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Saving waits for filtered songs to arrive. Enter retries a failed lookup and adds missing songs in order without duplicates');
 
     await page.locator('#playlist-edit').click();
-    for(const [query,visible] of [['法里达',['4','5']],['moon',['4']]]){
+    for(const [query,visible] of [['',['0','1','2','3','4','5']],['法里达',['4','5']],['moon',['4']]]){
       await composingSearch.fill('');
       await editor.locator('[data-remove="5"]').click();
       await composingSearch.fill(query);
@@ -622,7 +622,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await remove.evaluate(button=>button===document.activeElement),true);
       assert.deepEqual(await visibleIndexes(),visible);
       assert.equal(await down.isEnabled(),true);
-      assert.match(await page.locator('#playlist-item-count').textContent(),new RegExp('^'+visible.length+' / 6 '));
+      assert.match(await page.locator('#playlist-item-count').textContent(),query?new RegExp('^'+visible.length+' / 6 '):/^6 首/);
+      if(!query)assert.equal(await editor.locator('[data-item="5"][data-move="1"]').isDisabled(),true);
     }
     await close.last().click();
     pass('Adding songs keeps the focused row and enables moving it down even when search hides the new song');

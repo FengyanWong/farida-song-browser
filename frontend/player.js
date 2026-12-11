@@ -859,7 +859,7 @@ export class PlaylistPlayer {
       });
       if (edit!==this.editing || !$('#playlist-dialog').open) return;
       const {added,existing,overflow}=this.addItems(result.items);
-      if (added) this.renderEditing({append:true});
+      if (added) this.renderEditing({added});
       const counts=[`已加入 ${added} 首`];
       if (existing) counts.push(`歌单已有 ${existing} 首`);
       if (result.duplicates) counts.push(`重复输入 ${result.duplicates} 行`);
@@ -886,7 +886,7 @@ export class PlaylistPlayer {
       const items=await this.results();
       if (!this.currentEditor(edit)) return;
       const {added,overflow}=this.addItems(items);
-      if (added) this.renderEditing({append:true});
+      if (added) this.renderEditing({added});
       if(overflow) {
         const message=`歌单最多 20,000 首，另有 ${overflow} 首未加入。`;
         if(edit.conflict)toast(message);
@@ -934,7 +934,7 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) this.updateCopyButton();
     }
   }
-  renderEditing({searchOnly=false,append=false,move,removed}={}) {
+  renderEditing({searchOnly=false,added=0,move,removed}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
       this.updateCopyButton();
@@ -950,10 +950,19 @@ export class PlaylistPlayer {
       return `<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${title} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${item.raw_title?e(item.raw_title):title}">${title}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${title}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${title}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${title}">${icon('x')}</button></li>`;
     };
     const removing=removed!==undefined, count=`${items.length} 首 · 按此顺序播放`;
+    const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup({item,index:first+i})).join('');
+    const down=added && list.lastElementChild?.querySelector('[data-move="1"]');
+    // With every previous song visible, only the new rows need rendering.
+    if (down && !query && list.childElementCount===items.length-added) {
+      down.disabled=false;
+      list.insertAdjacentHTML('beforeend',rangeMarkup(items.length-added));
+      $('#playlist-item-count').textContent=count;
+      return;
+    }
     // Removal shifts every song through the old last row. Filtered rows can have gaps.
     if ((move || removing) && !query && items.length && list.childElementCount===items.length+(removing?1:0)) {
       const [from,to]=move ?? [removed,items.length],first=Math.min(from,to),end=Math.max(from,to)+1;
-      const markup=items.slice(first,end).map((item,i)=>rowMarkup({item,index:first+i})).join('');
+      const markup=rangeMarkup(first,end);
       // Remove the focused row first so dropping focus doesn't force layout midway through.
       let row=list.children[from];
       for (let i=first+1;i<end;i++) {
@@ -971,7 +980,6 @@ export class PlaylistPlayer {
     $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:count;
     if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
     // A lookup can finish while a row has focus. Keep the existing buttons if the prefix still matches.
-    const down=append && list.lastElementChild?.querySelector('[data-move="1"]');
     const keep=down && showsSearchResults(list,rows.slice(0,list.childElementCount),'dragIndex');
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
