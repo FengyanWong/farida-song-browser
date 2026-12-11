@@ -1105,6 +1105,7 @@ $('#source-form').onsubmit=async event=>{
     data.expected=expected;
   }
   if (!validFieldLengths(event.target,data,$('#source-form-error'))) return;
+  const focusedSave=event.submitter===document.activeElement ? event.submitter : null;
   draft.saving=true;
   setSourceSaving(true);
   $('#source-form-error').textContent='';
@@ -1119,7 +1120,10 @@ $('#source-form').onsubmit=async event=>{
     return;
   }finally{
     draft.saving=false;
-    if(state.editSource===draft)setSourceSaving(false);
+    if(state.editSource===draft){
+      setSourceSaving(false);
+      if(dialog.open && focusedSave && document.activeElement===document.body) focusedSave.focus({preventScroll:true});
+    }
   }
   toast('来源已保存。');
   try {await loadOverview();}

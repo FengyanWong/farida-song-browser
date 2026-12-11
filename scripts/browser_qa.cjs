@@ -298,9 +298,21 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.equal(await page.locator('#source-name').inputValue(),'新的草稿');
     assert.equal(await sourceUrl.inputValue(),'UID: 111333');
     await page.unroute(sourcesEndpoint);
-    await page.route(sourcesEndpoint,route=>route.fulfill({status:503,json:{detail:'来源暂时无法保存'}}),{times:1});
-    await saveSource.click();await page.getByText('来源暂时无法保存',{exact:true}).waitFor();
+    const failedSaves=[];
+    await page.route(sourcesEndpoint,async route=>{
+      failedSaves.push(route.request().postDataJSON());
+      const retry=failedSaves.length===2;
+      if(retry)await sourceUrl.focus();
+      await route.fulfill({status:503,json:{detail:retry?'重试保存失败':'来源暂时无法保存'}});
+    },{times:2});
+    await saveSource.focus();await page.keyboard.press('Enter');
+    await page.getByText('来源暂时无法保存',{exact:true}).waitFor();
     assert.equal(await saveSource.isEnabled(),true);assert.equal(await sourceUrl.inputValue(),'UID: 111333');
+    assert.equal(await saveSource.evaluate(el=>el===document.activeElement),true,'A failed save keeps Enter available for retry');
+    await page.keyboard.press('Enter');await page.getByText('重试保存失败',{exact:true}).waitFor();
+    assert.equal(failedSaves.length,2);assert.deepEqual(failedSaves[1],failedSaves[0]);
+    assert.equal(await sourceUrl.evaluate(el=>el===document.activeElement),true);
+    checks.push('Enter retries a failed source save and respects focus moved to another field during the retry');
     assert.equal(await unloadGuarded(),true);
     await form.getByRole('button',{name:'取消'}).click();
     assert.equal(await unloadGuarded(),false);
