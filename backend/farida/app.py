@@ -546,7 +546,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if cursor is not None and abs(cursor) >= 2**53:
             # Browsers round large JSON integers. Keep the numeric cursor for existing clients.
             page["next_after_id_text"] = str(cursor)
-        return page
+        return JSONResponse(page)
 
     @app.post("/api/sources",status_code=201)
     def add_source(body: SourceCreate):
