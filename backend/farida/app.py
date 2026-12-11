@@ -645,7 +645,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
             result = {**saved.model_dump(), "items": db.saved_queue(saved.clip_ids, compact=compact)}
         if writer:
             result["preference_writer"] = writer
-        return result
+        # Summaries and compact queues contain only fixed player fields and JSON-native values.
+        return JSONResponse(result) if compact or summary else result
 
     @app.put("/api/player-state")
     def save_player_state(body: PlayerState, request: Request):
