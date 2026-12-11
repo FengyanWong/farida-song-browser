@@ -742,6 +742,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const saved=await api('/api/playlists/'+playlistId);
     assert.deepEqual(saved.items.map(item=>item.id),first.groups[0].clip_ids);
     await page.locator('[data-group="0"]').click();assert.equal(await page.locator('#clip-rows [data-select]').count(),50);
+    const firstVersion=await page.locator('#clip-rows [data-select]').first().elementHandle();
+    const otherGroup=page.locator('[data-group="1"]');
+    for (const expanded of [true,false]) {
+      await otherGroup.press('Enter');
+      assert.equal(await otherGroup.getAttribute('aria-expanded'),String(expanded));
+      assert.match(await otherGroup.getAttribute('aria-label'),expanded?/^收起/:/^展开/);
+      assert.equal(await otherGroup.evaluate(button=>button===document.activeElement),true);
+      assert.equal(await page.locator('#clip-rows [data-select]').count(),50+(expanded?first.groups[1].count:0));
+      assert.ok(await firstVersion.evaluate(el=>el.isConnected && el.checked),'A neighboring group rebuilt a selected recording');
+    }
+    pass('Opening and closing another song group keeps existing recordings, selections and keyboard focus');
     await page.locator('#clip-rows [data-select]').first().uncheck();
     assert.equal(await page.locator('[data-select-group="0"]').evaluate(input=>input.indeterminate),true);
     assert.match(await page.locator('#selected-count').textContent(),/49/);

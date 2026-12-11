@@ -428,6 +428,26 @@ async function toggleBookmark(button) {
   if (state.view==='catalog' && state.filter==='bookmarked') await Promise.all([loadOverview(),loadClips()]);
   else await loadOverview();
 }
+function groupToggleLabel(group,expanded) {
+  return `${expanded?'收起':'展开'} ${group.title} 的 ${group.count} 个版本`;
+}
+function toggleCatalogGroup(button) {
+  const group=state.clips.groups[Number(button.dataset.group)],row=button.closest('tr');
+  // A pending refresh may have reset the saved expansion state before replacing the rows.
+  const expanded=button.getAttribute('aria-expanded')!=='true';
+  if (expanded) {
+    const members=state.clips.items.slice(group.startIndex,group.startIndex+group.count);
+    row.insertAdjacentHTML('afterend',members.map(clipRow).join(''));
+    state.expandedGroups.add(group.key);
+  } else {
+    while (row.nextElementSibling?.matches('[data-row-key^="clip:"]')) row.nextElementSibling.remove();
+    state.expandedGroups.delete(group.key);
+  }
+  button.setAttribute('aria-expanded',String(expanded));
+  button.setAttribute('aria-label',groupToggleLabel(group,expanded));
+  button.querySelector('svg').outerHTML=icon(expanded?'chevron-down':'chevron-right');
+  button.focus();
+}
 function renderClips() {
   const result=state.clips;
   let offset=0;
@@ -437,7 +457,7 @@ function renderClips() {
     const members=result.items.slice(offset,offset+group.count),expanded=state.expandedGroups.has(group.key);
     offset+=group.count;
     const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
-    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${expanded?'收起':'展开'} ${e(group.title)} 的 ${group.count} 个版本">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
+    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${e(groupToggleLabel(group,expanded))}">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
   }).join(''):result.items.map(clipRow).join('');
   const empty=$('#empty-state');empty.hidden=result.total>0;
   if(!result.total) {
@@ -447,7 +467,6 @@ function renderClips() {
     $('h2',empty).textContent=heading;$('p',empty).innerHTML=description;
     $('#first-scan').hidden=!!(filtered||o.entries||state.filter!=='included');
   }
-  // Expanding a group can redraw the current rows while another page is loading.
   const page=result.page;
   $('#result-count').textContent=`${state.grouped?`${result.total.toLocaleString()} 首歌 · ${(result.total_clips??result.items.length).toLocaleString()} 个版本`:`${result.total.toLocaleString()} 个片段`}${result.total?` · 显示 ${(page-1)*state.pageSize+1}–${Math.min(page*state.pageSize,result.total)}`:''}`;
   const pages=Math.max(1,Math.ceil(result.total/state.pageSize));
@@ -907,11 +926,7 @@ document.addEventListener('click',async event=>{
   try {
     if(button.matches('.close-dialog'))button.closest('dialog').close();
     if(button.dataset.view)setView(button.dataset.view,true);
-    if(button.dataset.group!==undefined){
-      const group=state.clips.groups[Number(button.dataset.group)];
-      state.expandedGroups.has(group.key)?state.expandedGroups.delete(group.key):state.expandedGroups.add(group.key);
-      renderClips();$(`[data-group="${button.dataset.group}"]`).focus();
-    }
+    if(button.dataset.group!==undefined)toggleCatalogGroup(button);
     if(button.dataset.playGroup!==undefined){
       const {startIndex,count,title}=state.clips.groups[Number(button.dataset.playGroup)];
       playlistPlayer.start(state.clips.items.slice(startIndex,startIndex+count),title+' · 不同版本');
