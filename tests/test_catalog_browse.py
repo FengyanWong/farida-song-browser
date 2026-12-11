@@ -16,6 +16,19 @@ BROWSE_FIELDS = set("""
 """.split())
 
 
+def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, source, video):
+    video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (bvid + ":300",))
+    db.bookmark(bvid + ":200", True)
+    for browse in (db.clips, db.grouped_clips):
+        page = browse(q=bvid, page=2, page_size=1, compact=True)
+        assert page["total"] == 2 and page["items"][0]["part_count"] == 2
+        saved = browse(q=f"https://www.bilibili.com/video/{bvid}/", bookmarked=True)
+        assert [(row["id"], row["part_count"]) for row in saved["items"]] == [(bvid + ":200", 2)]
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, video, grouped):
     with TestClient(create_app(settings, scan_on_start=False)) as client:

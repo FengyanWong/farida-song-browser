@@ -259,14 +259,15 @@ def songlist_credit(present):
 
 # Both catalog views display the original upload, membership credit, and bookmark.
 CATALOG_COLUMNS = f"""(SELECT COUNT(*) FROM parts siblings
- WHERE siblings.video_bvid=p.video_bvid AND siblings.active=1) AS part_count,
+ WHERE siblings.video_bvid={{video}} AND siblings.active=1) AS part_count,
  v.uploader_uid,v.uploader_name,v.raw_title,v.thumbnail_url,v.published_at,
  {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
  """ + CURATED_CREDIT + "," + PLAYBACK_URL
-BROWSE_COLUMNS = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUMNS
-DETAIL_COLUMNS = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
+BROWSE_COLUMNS_TEMPLATE = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUMNS
+DETAIL_COLUMNS_TEMPLATE = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
  v.stats_fetched_at,v.stats_scope,v.fetched_at,v.provenance,
  a.classification_reason,a.classification_version,a.manual_fields,COALESCE(u.notes,'') AS notes,""" + CATALOG_COLUMNS
+DETAIL_COLUMNS = DETAIL_COLUMNS_TEMPLATE.format(video="p.video_bvid")
 CLIP_SELECT = "SELECT " + DETAIL_COLUMNS + CLIP_FROM
 GROUP_KEY = """COALESCE(
     CASE WHEN a.song_group != '' THEN NULLIF(fold(a.song_group),'') END,
@@ -365,6 +366,14 @@ def ordered_catalog_sql(columns, where, sort, grouped):
     return ("WITH ranked AS (" + ranked + "), ordered AS ("
             "SELECT id,ordinal,MIN(ordinal) OVER (PARTITION BY group_key) AS first_ordinal FROM ranked) "
             + query + " JOIN ordered ON ordered.id=p.id ORDER BY ordered.first_ordinal,ordered.ordinal")
+
+
+def page_columns(compact, reference):
+    columns = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
+    if reference and reference[1] is None:
+        # A whole-video search shares one active part count across every matching song.
+        return columns.format(video="?"), (reference[0],)
+    return columns.format(video="p.video_bvid"), ()
 
 
 def page_rows_sql(columns, ids_json):
@@ -808,7 +817,7 @@ class Database:
                 "p.raw_part_title || ' ' || v.uploader_name, v.tags, ?)"
             )
             args.append(normalize_performer(q))
-        return " WHERE " + " AND ".join(clauses), args
+        return " WHERE " + " AND ".join(clauses), args, reference
 
     @staticmethod
     def clip_row(row):
@@ -820,13 +829,13 @@ class Database:
         return row
 
     def clips(self, page=1, page_size=40, sort="newest", *, compact=False, q="", **filters):
-        where, args = self.filters(q=q, **filters)
+        where, args, reference = self.filters(q=q, **filters)
         order = clip_order(sort)
-        columns = BROWSE_COLUMNS if compact else DETAIL_COLUMNS
+        columns, column_args = page_columns(compact, reference)
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
-            if q.strip() and video_reference(q) is None:
+            if q.strip() and reference is None:
                 items, total = text_search_page(con, columns, where, args, order, offset, page_size)
             else:
                 page_sql = CLIP_FROM + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
@@ -838,7 +847,7 @@ class Database:
                     query = "SELECT " + columns + page_sql
                 # Any offset beyond SQLite's signed integer range is already past the last row.
                 sql_offset = min(offset, 2**63 - 1)
-                items = list(dict_rows(con.execute(query, [*args, page_size, sql_offset])))
+                items = list(dict_rows(con.execute(query, [*column_args, *args, page_size, sql_offset])))
                 # An empty later page may be anywhere beyond the last match.
                 if len(items) < page_size and (page == 1 or items):
                     total = offset + len(items)
@@ -851,7 +860,7 @@ class Database:
 
     @contextmanager
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
-        where, args = self.filters(**filters)
+        where, args, _ = self.filters(**filters)
         columns = DETAIL_COLUMNS if format == "json" else (
             f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
             "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT
@@ -867,7 +876,7 @@ class Database:
 
     def grouped_clips(self, page=1, page_size=40, sort="newest", *, compact=False, **filters):
         """Page complete song groups, retaining every matching recording."""
-        where, args = self.filters(**filters)
+        where, args, reference = self.filters(**filters)
         start = (page - 1) * page_size
         stop = start + page_size
         seen_groups, selected = set(), {}
@@ -891,9 +900,9 @@ class Database:
             rows_by_id = {}
             if selected:
                 ids = [clip_id for group in selected.values() for clip_id in group]
-                columns = BROWSE_COLUMNS if compact else DETAIL_COLUMNS
+                columns, column_args = page_columns(compact, reference)
                 rows = con.execute("SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))",
-                                   (encode(ids),))
+                                   (*column_args, encode(ids)))
                 rows_by_id = {row["id"]: row for row in dict_rows(rows)}
         groups, items = [], []
         for key, ids in selected.items():
@@ -1012,7 +1021,7 @@ class Database:
         return [by_id[clip_id] for clip_id in clip_ids if clip_id in by_id]
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
-        where, args = self.filters(**filters)
+        where, args, _ = self.filters(**filters)
         sql = ordered_catalog_sql(QUEUE_COLUMNS, where, sort, grouped)
         with self.connect() as con:
             return list(dict_rows(con.execute(sql, args)))
