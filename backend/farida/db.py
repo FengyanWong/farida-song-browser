@@ -63,13 +63,13 @@ def video_reference(query):
     return bvid, part
 
 
-def pasted_video_references(links):
+def pasted_video_references(links, break_before=()):
     index = 0
     while index < len(links):
         line = links[index].strip()
         index += 1
         # The playlist textarea sends one item per line, including a separate share caption.
-        if line.startswith("【") and line.endswith("】") and index < len(links):
+        if line.startswith("【") and line.endswith("】") and index < len(links) and index not in break_before:
             next_line = links[index].strip()
             # A complete share can also end in 】 when its URL has a fragment.
             if next_line.lower().startswith(("https://", "http://")) and not SHARE_TEXT.fullmatch(line):
@@ -1027,10 +1027,10 @@ class Database:
             links = [row[0] for row in con.execute(sql, (encode(clip_ids),))]
         return {"links": links, "skipped": len(clip_ids) - len(links)}
 
-    def resolve_playlist_links(self, links):
+    def resolve_playlist_links(self, links, *, break_before=()):
         targets = {}
         invalid = duplicates = 0
-        for reference in pasted_video_references(links):
+        for reference in pasted_video_references(links, break_before):
             if reference is None or reference[1] == 0:
                 invalid += 1
                 continue

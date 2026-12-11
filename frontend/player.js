@@ -792,7 +792,16 @@ export class PlaylistPlayer {
   async importPlaylistLinks() {
     const edit=this.editing, input=$('#playlist-import-text'), status=$('#playlist-import-status');
     if (!edit || edit.resolving || edit.saving) return;
-    const links=input.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    const links=[], breakBefore=[];
+    let separated=false;
+    for (const raw of input.value.split(/\r?\n/)) {
+      const line=raw.trim();
+      if (!line) {separated=true;continue;}
+      // Blank lines separate shares without counting towards the import limit.
+      if (separated && links.length) breakBefore.push(links.length);
+      separated=false;
+      links.push(line);
+    }
     if (!links.length) {
       status.textContent='请先粘贴视频链接或 BV 号。';input.focus();return;
     }
@@ -803,7 +812,9 @@ export class PlaylistPlayer {
     this.updateEditorActions();
     status.textContent='正在查找本机片段…';
     try {
-      const result=await this.api('/api/playlists/resolve-links',{method:'POST',body:JSON.stringify({links})});
+      const result=await this.api('/api/playlists/resolve-links',{
+        method:'POST',body:JSON.stringify({links,break_before:breakBefore})
+      });
       if (edit!==this.editing || !$('#playlist-dialog').open) return;
       const {added,existing,overflow}=this.addItems(result.items);
       if (added) this.renderEditing();

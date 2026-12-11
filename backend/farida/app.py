@@ -123,6 +123,7 @@ class Bookmark(Model):
 
 class PlaylistLinks(Model):
     links: list[Annotated[str, Field(min_length=1, max_length=2048)]] = Field(min_length=1, max_length=20000)
+    break_before: set[Annotated[int, Field(ge=1, lt=20000)]] = Field(default_factory=set, max_length=19999)
 
 
 class PlaylistClipIds(Model):
@@ -446,7 +447,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists/resolve-links')
     def resolve_playlist_links(body: PlaylistLinks):
-        return db.resolve_playlist_links(body.links)
+        return db.resolve_playlist_links(body.links, break_before=body.break_before)
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):

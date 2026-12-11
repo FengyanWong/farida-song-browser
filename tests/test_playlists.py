@@ -272,6 +272,11 @@ def test_resolve_pasted_links_locally_without_changing_playlists(settings, video
         assert [item['id'] for item in items] == [bvid + ':200', bvid + ':100']
         assert items[0]['raw_part_title'] == video['pages'][1]['part']
         assert items[0]['playback_url'] == link + '?p=2'
+        separated = {'links': ['【歌单 https://example.com/list】', link + '?p=2', '【现场】', link],
+                     'break_before': [1]}
+        imported = client.post(endpoint, json=separated).json()
+        assert imported['invalid'] == 1
+        assert imported['items'] == items
         assert db.playlists() == []
         assert db.listening_history() == []
         assert client.post(endpoint, json={'links': []}).status_code == 422
