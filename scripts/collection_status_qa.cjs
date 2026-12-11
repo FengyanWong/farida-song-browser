@@ -278,9 +278,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     assert.equal(await dialog.getByRole('link',{name:/CLANNADOR/}).getAttribute('href'),real.source_url);
     assert.equal(await page.locator('nav [data-view]').count(),2);
+    songlist.submissions++;
+    await deliver(await holdPoll(),{json:overview});
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.ok(await action.evaluate(button=>button===document.activeElement),
+      'Closing missing links after a source refresh should focus the replacement opener');
     assert.deepEqual(missingRequests,['?limit=40']);
     pass('Only the curated Sources card opens missing BV entries, on demand, with the original songlist attribution and real local catalog links');
+    await action.press('Enter');await dialog.waitFor();
+    await deliver(await holdPoll(),{json:{...overview,sources:overview.sources.filter(source=>source!==songlist)}});
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement.id==='add-source');
+    await deliver(await holdPoll(),{json:overview});
+    pass('Closing missing links after a refresh returns focus to its source or Add Source if the card disappeared');
 
     const pattern='**'+missingPath+'?**';
     const pageEnds=[-9007199254740993n,0n,9007199254740993n];

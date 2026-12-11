@@ -659,8 +659,10 @@ missingLinksDialog.addEventListener('close',()=>{
   controller.abort();
   missingLinksView=null;
   $('#missing-links-list').replaceChildren();
-  if (state.view==='sources' && document.activeElement===document.body)
-    $(`[data-missing-links="${sourceId}"]`)?.focus({preventScroll:true});
+  const active=document.activeElement;
+  if (state.view!=='sources' || (active!==document.body && !missingLinksDialog.contains(active))) return;
+  // A source refresh can replace the opener while focus stays in the closed dialog.
+  ($(`[data-missing-links="${CSS.escape(sourceId)}"]`) || $('#add-source')).focus({preventScroll:true});
 });
 async function startSync(mode='incremental',sourceIds=[]) {
   try {notice('');await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});await loadOverview();toast('采集任务已启动，内容会逐条保存。');}
