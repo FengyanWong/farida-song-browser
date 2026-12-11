@@ -503,14 +503,25 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await page.locator('#playlist-save-button').click();await page.locator('#playlist-reload').click();
       await until(async()=>(await page.locator('#playlist-error').textContent()).includes('已被删除'));
       assert.equal(await page.locator('#playlist-reload').isVisible(),false);
-      assert.equal(await nameInput.inputValue(),'已删除原件的草稿');await page.locator('#playlist-save-copy').click();
-      await editor.waitFor({state:'hidden'});
+      assert.equal(await nameInput.inputValue(),'已删除原件的草稿');
+      await page.route(base+'/api/playlists?summary=true',async route=>{
+        await nameInput.fill('另存期间的新修改');await route.continue();
+      },{times:1});
+      await page.locator('#playlist-save-copy').click();await saveAction.waitFor();
       const recoveredId=await page.locator('#playlist-select').inputValue();
       assert.equal((await detail(recoveredId)).name,'已删除原件的草稿');
+      await second.reload();await openEditor(second,recoveredId);
+      await second.locator('#playlist-name').fill('另一页修改的副本');await saveEditor(second);
+      await saveAction.click();await page.locator('#playlist-save-copy').waitFor();
+      assert.equal(await nameInput.inputValue(),'另存期间的新修改');
+      assert.equal(await page.locator('#playlist-reload').isVisible(),true,'The recovered copy can be reloaded after a new conflict');
+      await Promise.all([respond('confirm',true),page.locator('#playlist-reload').click()]);
+      await until(async()=>await nameInput.inputValue()==='另一页修改的副本');
+      assert.equal(await unloadGuarded(),false);
+      pass('Edits during recovery of a deleted playlist stay open and a later conflict can reload the saved copy');
 
       let releaseDelete,announceDelete;
       const deleteHeld=new Promise(resolve=>{releaseDelete=resolve;}),deleteStarted=new Promise(resolve=>{announceDelete=resolve;});
-      await openEditor(page,recoveredId);
       await page.route('**/api/playlists/'+recoveredId,async route=>{
         const result=await route.fetch();announceDelete();await deleteHeld;await route.fulfill({response:result});
       },{times:1});

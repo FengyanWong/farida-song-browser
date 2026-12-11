@@ -1042,7 +1042,8 @@ export class PlaylistPlayer {
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
-      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;edit.conflict=false;
+      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;
+      edit.conflict=false;edit.deleted=false;
       edit.savedName=data.name ?? edit.savedName;edit.savedInputName=inputName;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
       try {
