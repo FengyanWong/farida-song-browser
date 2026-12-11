@@ -869,6 +869,12 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) this.updateEditorActions();
     }
   }
+  updateCopyButton() {
+    const button=$('#playlist-copy-links');
+    button.disabled=!this.editing.items.length;
+    if(this.editing.copying)button.setAttribute('aria-disabled','true');
+    else button.removeAttribute('aria-disabled');
+  }
   async copyPlaylistLinks() {
     const edit=this.editing;
     if (!edit || edit.copying || !edit.items.length) return;
@@ -876,7 +882,7 @@ export class PlaylistPlayer {
     const current=()=>this.currentEditor(edit) && edit.items.length===ids.length &&
       ids.every((id,index)=>id===edit.items[index].id);
     const button=$('#playlist-copy-links'),status=$('#playlist-copy-status'),fallback=$('#playlist-copy-text');
-    edit.copying=true;button.disabled=true;fallback.hidden=true;
+    edit.copying=true;this.updateCopyButton();fallback.hidden=true;
     status.textContent='正在读取当前链接…';
     try {
       const result=await copyClipLinks(this.api,ids,current);
@@ -888,7 +894,7 @@ export class PlaylistPlayer {
       else {
         status.textContent=`请手动复制以下 ${count} 个链接${suffix}。`;
         fallback.value=text;fallback.hidden=false;
-        // Disabling Copy can move focus to the body. Keep a cursor placed elsewhere during the lookup.
+        // Keep a cursor placed elsewhere during the lookup.
         if (document.activeElement===document.body || document.activeElement===button) {
           fallback.focus();fallback.select();
         }
@@ -896,13 +902,13 @@ export class PlaylistPlayer {
     } catch(error) {if(current())status.textContent=error.message;}
     finally {
       edit.copying=false;
-      if (this.currentEditor(edit)) button.disabled=!edit.items.length;
+      if (this.currentEditor(edit)) this.updateCopyButton();
     }
   }
   renderEditing(searchOnly=false) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
-      $('#playlist-copy-links').disabled = !!this.editing.copying || !this.editing.items.length;
+      this.updateCopyButton();
       $('#playlist-copy-status').textContent = '';
       $('#playlist-copy-text').hidden = true;
       $('#playlist-copy-text').value = '';
