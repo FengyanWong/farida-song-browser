@@ -70,7 +70,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(rowReads.stationary,0,'A stationary drag away from the edge should be idle');
     await page.keyboard.press('Escape');await page.mouse.up();await page.evaluate(()=>window.__restoreRect());
     pass('A 1,000-song drag measures only nearby rows and stays idle while held still');
-    await move(0,2);reorder(0,2);await save();assert.deepEqual(await ids(),expected);
+    const unaffected=await page.locator('#playlist-items li').nth(3).elementHandle();
+    await move(0,2);reorder(0,2);
+    assert.equal(await unaffected.evaluate(row=>row===document.querySelector('#playlist-items').children[3]),true,
+      'Dragging a song past two neighbors should keep the rest of the list intact');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'2');
+    await save();assert.deepEqual(await ids(),expected);
     await page.reload();await page.locator('#clip-rows tr').first().waitFor();await page.locator('#playlist-select').selectOption(String(playlist.id));await open();
     assert.match(await page.locator('#playlist-items li').nth(2).textContent(),/筛选 0/);
     pass('Mouse dragging changes playlist order and persists through save and reload');

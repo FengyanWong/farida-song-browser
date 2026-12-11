@@ -934,7 +934,7 @@ export class PlaylistPlayer {
       if (this.currentEditor(edit)) this.updateCopyButton();
     }
   }
-  renderEditing({searchOnly=false,append=false,swap}={}) {
+  renderEditing({searchOnly=false,append=false,move}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
       this.updateCopyButton();
@@ -946,9 +946,17 @@ export class PlaylistPlayer {
     if(query===null)return;
     const items=this.editing.items, list=$('#playlist-items');
     const rowMarkup=({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`;
-    // Without a filter the two swapped indexes are also their positions in the list.
-    if (swap && !query && list.childElementCount===items.length) {
-      for (const index of swap) list.children[index].outerHTML=rowMarkup({item:items[index],index});
+    // Only songs between the two positions change index. Filtered rows can have gaps.
+    if (move && !query && list.childElementCount===items.length) {
+      const [from,to]=move,first=Math.min(from,to),end=Math.max(from,to)+1;
+      const markup=items.slice(first,end).map((item,i)=>rowMarkup({item,index:first+i})).join('');
+      // Remove the focused row first so dropping focus doesn't force layout midway through.
+      let row=list.children[from];
+      for (let i=first+1;i<end;i++) {
+        const next=from<to?row.nextElementSibling:row.previousElementSibling;
+        row.remove();row=next;
+      }
+      row.outerHTML=markup;
       return;
     }
     let rows=this.matchingItems(items,query);
@@ -971,11 +979,10 @@ export class PlaylistPlayer {
     if(!items||from===to||from<0||to<0||from>=items.length||to>=items.length)return;
     if (Math.abs(from-to)===1) {
       [items[from],items[to]]=[items[to],items[from]];
-      this.renderEditing({swap:[from,to]});
     } else {
       items.splice(to,0,items.splice(from,1)[0]);
-      this.renderEditing();
     }
+    this.renderEditing({move:[from,to]});
   }
   editItem(event) {
     const button=event.target.closest('button[data-move], button[data-remove]');
