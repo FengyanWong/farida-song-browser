@@ -270,6 +270,7 @@ def test_resolve_pasted_links_locally_without_changing_playlists(settings, video
         items = result.pop('items')
         assert result == {'invalid': 2, 'duplicates': 2, 'missing': 2, 'unavailable': 0}
         assert [item['id'] for item in items] == [bvid + ':200', bvid + ':100']
+        assert items == db.saved_queue([bvid + ':200', bvid + ':100'], compact=True)
         assert items[0]['raw_part_title'] == video['pages'][1]['part']
         assert items[0]['playback_url'] == link + '?p=2'
         separated = {'links': ['【歌单 https://example.com/list】', link + '?p=2', '【现场】', link],

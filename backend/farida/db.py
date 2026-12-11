@@ -1055,17 +1055,17 @@ class Database:
             with self.connect() as con:
                 rows = con.execute(sql, (encode(list(targets)),))
                 del targets  # Release the lookup keys before accumulating queue items.
+                # Skip the internal ordinal when building queue items.
+                columns = [column[0] for column in rows.description[1:]]
                 for row in rows:
-                    ordinal = row["ordinal"]
+                    ordinal = row[0]
                     found[ordinal] = 1
                     if row["playback_url"]:
                         # Do not guess if an inconsistent catalog has two active CIDs.
                         if ordinal in playable:
                             playable[ordinal] = None
                         else:
-                            item = dict(row)
-                            del item["ordinal"]
-                            playable[ordinal] = item
+                            playable[ordinal] = dict(zip(columns, row[1:]))
         items = [playable[index] for index in range(target_count) if playable.get(index)]
         matched = found.count(1)
         return {"items": items, "invalid": invalid, "duplicates": duplicates,
