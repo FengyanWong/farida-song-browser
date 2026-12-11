@@ -30,11 +30,12 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-async function api(path, {asBlob=false, ...options}={}) {
+const invalidResponse='本地服务返回异常，请重新启动应用。';
+async function api(path, {asBlob=false, asText=false, ...options}={}) {
   if (state.exited) throw new Error('应用已退出。');
   const response=await fetch(path,{...options,headers:{'Content-Type':'application/json','X-Farida-Token':state.token || '',...options.headers}});
   if (asBlob && response.ok) return response.blob();
-  let data;try {data=await response.json();}catch {throw new Error('本地服务返回异常，请重新启动应用。');}
+  let data;try {data=asText && response.ok ? await response.text() : await response.json();}catch {throw new Error(invalidResponse);}
   if (!response.ok) {const error=new Error(typeof data.detail==='string'?data.detail:'请检查输入内容后重试。');error.status=response.status;error.category=response.headers.get('X-Farida-Error');throw error;}
   return data;
 }
@@ -183,21 +184,26 @@ function optionList(selector, rows, getValue, getLabel, first) {
 let overviewRequest = 0;
 async function loadOverview() {
   const request = ++overviewRequest;
-  let o;
+  let signature;
   try {
-    o = await api('/api/overview?compact=true');
+    signature = await api('/api/overview?compact=true',{asText:true});
   } catch (error) {
     if (request !== overviewRequest || state.stopping) return;
     throw error;
   }
   // A poll started before a manual update may finish after its newer snapshot.
   if (request !== overviewRequest || state.stopping) return;
+  // Compare the server's JSON directly so identical polls skip both parsing and re-encoding.
+  const changed=signature!==lastOverview;
+  let o=state.overview;
+  if (changed) {
+    try {o=JSON.parse(signature);} catch {throw new Error(invalidResponse);}
+  }
   schedulePoll(o.jobs.some(j=>['running','queued'].includes(j.state)) ? 1500 : 10000);
   $('#connection-label').textContent='本地运行 · 自动保存';$('.status-dot').style.background='var(--green)';
   if (startupOverviewError && $('#notice').textContent===startupOverviewError) notice('');
   startupOverviewError=null;
-  const signature = JSON.stringify(o);
-  if (signature === lastOverview) return;
+  if (!changed) return;
   lastOverview = signature;
   for (const source of o.sources) source.id=String(source.id_text ?? source.id);
   state.overview = o;
