@@ -447,7 +447,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists/resolve-links')
     def resolve_playlist_links(body: PlaylistLinks):
-        return db.resolve_playlist_links(body.links, break_before=body.break_before)
+        return JSONResponse(db.resolve_playlist_links(body.links, break_before=body.break_before))
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
