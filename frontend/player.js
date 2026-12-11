@@ -24,11 +24,11 @@ function normalizeSearchText(value) {
     .replace(/fareeda|farida|法里達/g,'法里达');
 }
 
-function showsSearchResults(list, rows, indexKey) {
+function showsSearchResults(list, indexes, indexKey) {
   let row = list.firstElementChild;
-  if (!rows.length) return row?.classList.contains('playlist-search-empty');
-  if (list.childElementCount !== rows.length) return false;
-  for (const {index} of rows) {
+  if (!indexes.length) return row?.classList.contains('playlist-search-empty');
+  if (list.childElementCount !== indexes.length) return false;
+  for (const index of indexes) {
     if (row.firstElementChild?.dataset[indexKey] !== String(index)) return false;
     row = row.nextElementSibling;
   }
@@ -260,8 +260,8 @@ export class PlaylistPlayer {
       }
     };
   }
-  matchingItems(items,query) {
-    if(!query)return items.map((item,index)=>({item,index}));
+  matchingIndexes(items,query) {
+    if(!query)return items.map((_,index)=>index);
     const terms=query.split(' ');
     const matches=[];
     items.forEach((item,index)=>{
@@ -271,7 +271,7 @@ export class PlaylistPlayer {
         text=normalizeSearchText([item.display_song_title,item.uploader_name,item.raw_title,item.raw_part_title].join(' '));
         searchTextByItem.set(item,text);
       }
-      if(terms.every(term=>text.includes(term)))matches.push({item,index});
+      if(terms.every(term=>text.includes(term)))matches.push(index);
     });
     return matches;
   }
@@ -296,11 +296,14 @@ export class PlaylistPlayer {
     if (this.compact) return;
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
-    const rows=this.matchingItems(this.queue,query);
-    $('#player-queue-count').textContent=query?`${rows.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
+    const indexes=this.matchingIndexes(this.queue,query);
+    $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
-    if (searchOnly && showsSearchResults(list, rows, 'queueIndex')) return;
-    list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
+    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex')) return;
+    list.innerHTML=indexes.length?indexes.map(index=>{
+      const item=this.queue[index];
+      return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
+    }).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
     this.setQueueTabStop(this.queueButton(list,this.index) || list.querySelector('button'));
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
   }
@@ -946,12 +949,12 @@ export class PlaylistPlayer {
     const query=this.playlistSearch.read(searchOnly);
     if(query===null)return;
     const items=this.editing.items, list=$('#playlist-items');
-    const rowMarkup=({item,index})=>{
+    const rowMarkup=(item,index)=>{
       const title=e(item.display_song_title);
       return `<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${title} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${item.raw_title?e(item.raw_title):title}">${title}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${title}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${title}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${title}">${icon('x')}</button></li>`;
     };
     const removing=removed!==undefined, count=`${items.length} 首 · 按此顺序播放`;
-    const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup({item,index:first+i})).join('');
+    const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup(item,first+i)).join('');
     const down=added && list.lastElementChild?.querySelector('[data-move="1"]');
     // With every previous song visible, only the new rows need rendering.
     if (down && !query && list.childElementCount===items.length-added) {
@@ -977,17 +980,17 @@ export class PlaylistPlayer {
       }
       return;
     }
-    let rows=this.matchingItems(items,query);
-    $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:count;
-    if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
+    let indexes=this.matchingIndexes(items,query);
+    $('#playlist-item-count').textContent=query?`${indexes.length} / ${items.length} 首 · 仅筛选显示`:count;
+    if (searchOnly && showsSearchResults(list, indexes, 'dragIndex')) return;
     // A lookup can finish while a row has focus. Keep the existing buttons if the prefix still matches.
-    const keep=down && showsSearchResults(list,rows.slice(0,list.childElementCount),'dragIndex');
+    const keep=down && showsSearchResults(list,indexes.slice(0,list.childElementCount),'dragIndex');
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
-      rows=rows.slice(list.childElementCount);
-      if (!rows.length) return;
+      indexes=indexes.slice(list.childElementCount);
+      if (!indexes.length) return;
     }
-    const markup=rows.length?rows.map(rowMarkup).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
+    const markup=indexes.length?indexes.map(index=>rowMarkup(items[index],index)).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
     if (keep) list.insertAdjacentHTML('beforeend',markup);
     else list.innerHTML=markup;
   }
