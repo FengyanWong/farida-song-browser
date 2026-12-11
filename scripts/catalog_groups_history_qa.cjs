@@ -281,6 +281,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.equal(mutations.length,beforeLimits);
       await field.press('End');await field.press('Backspace');
       assert.equal(await field.inputValue(),value);
+      assert.equal(await dialog.locator('#detail-feedback').textContent(),'','Correcting the field clears its length warning');
     }
     await save.click();await dialog.waitFor({state:'hidden'});
     assert.deepEqual(mutations.slice(beforeLimits),[atLimit]);

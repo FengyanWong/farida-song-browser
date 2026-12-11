@@ -223,12 +223,15 @@ async function checkCatalogRefreshFocus(browser, base) {
     const trackCreate=req=>{if(req.method()==='POST' && new URL(req.url()).pathname==='/api/sources')creates.push(req.postDataJSON());};
     page.on('request',trackCreate);
     await enterText(sourceName,name+'春');await enterText(sourceUrl,url+'#');
-    await sourceSave.click();assert.match(await page.locator('#source-form-error').innerText(),/120/);
+    const sourceError=page.locator('#source-form-error');
+    await sourceSave.click();assert.match(await sourceError.innerText(),/120/);
     assert.equal(await sourceName.inputValue(),name+'春');assert.equal(await sourceUrl.inputValue(),url+'#');
-    await enterText(sourceName,name);await sourceSave.click();
-    assert.match(await page.locator('#source-form-error').innerText(),/1000|1,000/);
+    await enterText(sourceName,name+'夏');assert.match(await sourceError.innerText(),/120/);
+    await enterText(sourceName,' '+name+' ');assert.equal(await sourceError.textContent(),'');
+    await sourceSave.click();assert.match(await sourceError.innerText(),/1000|1,000/);
     assert.equal(await sourceUrl.inputValue(),url+'#');assert.deepEqual(creates,[]);
-    await enterText(sourceUrl,url);await singing.check();await sourceSave.click();
+    await enterText(sourceUrl,url);assert.equal(await sourceError.textContent(),'');
+    await singing.check();await sourceSave.click();
     const newSource=page.locator('.source-card').filter({has:page.locator('h3',{hasText:'测试来源'})});
     await newSource.locator('[data-edit-source]').click();
     await page.getByRole('dialog',{name:'编辑来源',exact:true}).waitFor();
@@ -321,6 +324,7 @@ async function checkCatalogRefreshFocus(browser, base) {
       await secondTab.locator('#source-dialog').waitFor({state:'hidden'});
       await save(page);await page.locator('#source-form-error').filter({hasText:/其他页面更改/}).waitFor();
       assert.equal(await sourceUrl.inputValue(),'UID: 987650001');
+      await sourceUrl.fill('UID: 987650003');assert.match(await sourceError.textContent(),/其他页面更改/);
       await editor(page).getByRole('button',{name:'取消'}).click();
       await sourceCard(page,newName).locator('[data-edit-source]').click();
       assert.match(await sourceUrl.inputValue(),/987650002$/);

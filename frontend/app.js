@@ -690,10 +690,18 @@ function resetCatalogPage() {
 function filtersChanged() {resetCatalogPage();loadClips();}
 function validFieldLengths(form,values,feedback) {
   for (const field of form.querySelectorAll('[data-max-chars]')) {
-    const value=values[field.name] ?? '',limit=Number(field.dataset.maxChars);
+    const limit=Number(field.dataset.maxChars);
     // The API counts Unicode code points, including supplementary characters as one.
-    if (value.length>limit && (value.length>2*limit || Array.from(value).length>limit)) {
-      feedback.textContent=`${field.labels[0].textContent}最多 ${limit} 个字符。`;
+    const tooLong=value=>value.length>limit && (value.length>2*limit || Array.from(value).length>limit);
+    if (tooLong(values[field.name] ?? '')) {
+      const warning=document.createTextNode(`${field.labels[0].textContent}最多 ${limit} 个字符。`);
+      feedback.replaceChildren(warning);
+      field.oninput=()=>{
+        if (warning.isConnected && tooLong(form.id==='source-form'?field.value.trim():field.value)) return;
+        // Remove only this warning, leaving later save or conflict messages intact.
+        warning.remove();
+        field.oninput=null;
+      };
       feedback.hidden=false;field.focus();return false;
     }
   }
