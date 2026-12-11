@@ -124,8 +124,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-dialog').isVisible(),true);assert.equal(await page.locator('.playlist-drag-preview').count(),0);
     await move(2,5,true,false);await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:window.__qaPointer})));await page.mouse.up();
     assert.equal(await page.locator('.playlist-drag-preview').count(),0);
-    await move(2,5,true,false);await page.locator('#playlist-search').fill('歌曲');await page.mouse.up();assert.equal(await page.locator('.playlist-drag-preview').count(),0);
-    await save();assert.deepEqual(await ids(),expected);pass('Escape, pointer cancellation, and search rerender cancel dragging without changing song order');
+    for(const query of [' 筛选 ','歌曲']){
+      await move(2,5,true,false);await page.locator('#playlist-search').fill(query);
+      assert.equal(await page.locator('.playlist-drag-preview').count(),0);await page.mouse.up();
+    }
+    await save();assert.deepEqual(await ids(),expected);pass('Escape, pointer cancellation, and search edits cancel dragging even if the matching songs stay the same');
 
     await open();const start=await point(0),bounds=await page.locator('#playlist-items').boundingBox();
     await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x,bounds.y+bounds.height-5,{steps:8});

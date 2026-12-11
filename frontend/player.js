@@ -218,7 +218,7 @@ export class PlaylistPlayer {
     let composing=false,appliedQuery='';
     const update=()=>{
       clear.hidden=!input.value;
-      if(appliedQuery!==input.value)render();
+      render();
     };
     input.addEventListener('compositionstart',()=>{composing=true;});
     input.addEventListener('compositionend',()=>{composing=false;update();});
@@ -230,8 +230,11 @@ export class PlaylistPlayer {
     };
     clear.onclick=()=>{input.value='';update();input.focus();};
     return {
-      read() {
-        if(!composing)appliedQuery=input.value;
+      read(searchOnly) {
+        // Equivalent edits can skip the scan. A changed list still needs the current filter.
+        const query=composing?appliedQuery:normalizeSearchText(input.value).trim().replace(/\s+/g,' ');
+        if(searchOnly && query===appliedQuery)return null;
+        appliedQuery=query;
         return appliedQuery;
       },
       reset() {
@@ -242,8 +245,8 @@ export class PlaylistPlayer {
     };
   }
   matchingItems(items,query) {
-    const terms=normalizeSearchText(query).trim().split(/\s+/).filter(Boolean);
-    if(!terms.length)return items.map((item,index)=>({item,index}));
+    if(!query)return items.map((item,index)=>({item,index}));
+    const terms=query.split(' ');
     const matches=[];
     items.forEach((item,index)=>{
       // Refreshed metadata arrives on a new item object, even for the same clip ID.
@@ -275,8 +278,10 @@ export class PlaylistPlayer {
   }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
-    const query=this.queueSearch.read(),rows=this.matchingItems(this.queue,query);
-    $('#player-queue-count').textContent=query.trim()?`${rows.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
+    const query=this.queueSearch.read(searchOnly);
+    if(query===null)return;
+    const rows=this.matchingItems(this.queue,query);
+    $('#player-queue-count').textContent=query?`${rows.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     if (searchOnly && showsSearchResults(list, rows, 'queueIndex')) return;
     list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
@@ -913,8 +918,10 @@ export class PlaylistPlayer {
       $('#playlist-copy-text').hidden = true;
       $('#playlist-copy-text').value = '';
     }
-    const query=this.playlistSearch.read(),items=this.editing.items,rows=this.matchingItems(items,query);
-    $('#playlist-item-count').textContent=query.trim()?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
+    const query=this.playlistSearch.read(searchOnly);
+    if(query===null)return;
+    const items=this.editing.items,rows=this.matchingItems(items,query);
+    $('#playlist-item-count').textContent=query?`${rows.length} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
     const list = $('#playlist-items');
     if (searchOnly && showsSearchResults(list, rows, 'dragIndex')) return;
     list.innerHTML=rows.length?rows.map(({item,index})=>`<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${e(item.display_song_title)} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${e(item.raw_title||item.display_song_title)}">${e(item.display_song_title)}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${e(item.display_song_title)}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${e(item.display_song_title)}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${e(item.display_song_title)}">${icon('x')}</button></li>`).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
