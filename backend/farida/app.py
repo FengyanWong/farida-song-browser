@@ -450,7 +450,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
-        return with_exact_id(db.playlist(playlist_id))
+        return JSONResponse(with_exact_id(db.playlist(playlist_id)))
 
     @app.patch('/api/playlists/{playlist_id}')
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
