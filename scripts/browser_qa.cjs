@@ -187,8 +187,12 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.equal(await page.evaluate(async()=>(await(await fetch('/api/sync')).json()).length),1);checks.push('Bookmark/filter survives reload without repeating startup scan');
     await page.locator('#clip-filter').selectOption('needs_review');await page.waitForTimeout(300);
     assert.equal(await page.locator('#clip-rows tr').count(),1);
-    await page.locator('#select-page').check();await page.locator('[data-bulk=included]').click();await page.waitForTimeout(300);
-    assert.equal(await page.locator('#clip-rows tr').count(),0);checks.push('Review filter and explicit selected-row bulk review');
+    await page.locator('#select-page').check();await page.locator('[data-bulk=included]').press('Enter');
+    await page.locator('#empty-state').waitFor();
+    assert.equal(await page.locator('#clip-rows tr').count(),0);
+    assert.equal(await page.locator('#select-page').isDisabled(),true,'An empty review page has no clips to select');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'clip-filter');
+    checks.push('Reviewing the last clip disables Select page and moves keyboard focus to the filter');
     await page.locator('[data-view=sources]').click();
     const version=(await (await page.request.get(new URL('/api/session',page.url()).href)).json()).version;
     assert.match(version,/^\d+\.\d+\.\d+$/);

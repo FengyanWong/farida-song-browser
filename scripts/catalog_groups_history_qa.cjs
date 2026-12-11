@@ -641,7 +641,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await oldBox.isChecked(),false);
     await delayedFilter.finish();await until(async()=>await page.locator('#clip-rows tr').count()===0);
     assert.equal(await page.locator('#bulk-bar').isVisible(),false);
+    assert.equal(await page.locator('#select-page').isDisabled(),true);
     await page.locator('#clip-filter').selectOption('included');await onPage(1);
+    assert.equal(await page.locator('#select-page').isEnabled(),true);
     await page.locator('[data-view=sources]').click();
     const sameFilter=await holdCatalogResponse(params=>params.get('page')==='1');
     await page.locator('[data-view=catalog]').click();await sameFilter.started;

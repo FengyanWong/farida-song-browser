@@ -666,11 +666,12 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
   const items=state.clips?.items || [], totalSelected=state.selected.size;
   const selected=totalSelected ? items.filter(i=>state.selected.has(i.id)).length : 0;
-  if (!totalSelected && (bar.contains(focused) || (!items.length && focused===selectPage))) {
+  if ((!totalSelected && bar.contains(focused)) || (!items.length && focused===selectPage)) {
     (items.length ? selectPage : $('#clip-filter')).focus({preventScroll:true});
   }
   bar.hidden=!totalSelected;
   $('#selected-count').textContent = `已选择 ${totalSelected} 项` + (selected < totalSelected ? `（本页 ${selected} 项）` : '');
+  selectPage.disabled=!items.length;
   selectPage.checked=items.length>0 && selected===items.length;
   selectPage.indeterminate=selected>0 && selected<items.length;
   $$('[data-select-group]').forEach(input=>{
