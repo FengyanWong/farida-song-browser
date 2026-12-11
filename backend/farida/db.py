@@ -875,7 +875,8 @@ class Database:
             if format == "json":
                 yield (self.clip_row(row) for row in dict_rows(rows))
             else:
-                yield ((*row[:-1], *songlist_credit(row[-1])) for row in rows)
+                rows.row_factory = None
+                yield (row[:-1] + songlist_credit(row[-1]) for row in rows)
 
     def grouped_clips(self, page=1, page_size=40, sort="newest", *, compact=False, **filters):
         """Page complete song groups, retaining every matching recording."""
