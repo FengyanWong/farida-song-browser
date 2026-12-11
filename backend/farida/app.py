@@ -628,7 +628,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.get("/api/player-state")
     def player_state(compact: bool = False, summary: bool = False, resume: bool = False):
         if resume and not summary:
-            return db.resume_state(summary=False)
+            return JSONResponse(db.resume_state(summary=False))
         with preference_lock:
             if summary:
                 result = db.resume_state(summary=True)
