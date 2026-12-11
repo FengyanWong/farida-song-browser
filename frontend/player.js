@@ -474,12 +474,13 @@ export class PlaylistPlayer {
     return this.play(target);
   }
   previousPosition() {
-    // In shuffle mode, walk back through the user's actual play order.
-    let position=this.shuffle?this.history.length-1:this.index-1;
-    while(position>=0 && this.skipUnavailable && this.unavailable.has(this.shuffle?this.history[position]:position)){
-      position--;
+    // Skipping unavailable songs can bring shuffle back to the current track.
+    const end=this.shuffle?this.history.length:this.index;
+    for(let position=end-1;position>=0;position--){
+      const index=this.shuffle?this.history[position]:position;
+      if(index!==this.index && (!this.skipUnavailable || !this.unavailable.has(index)))return position;
     }
-    return position;
+    return -1;
   }
   previous() {
     if (!this.canPlay()) return;

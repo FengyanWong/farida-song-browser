@@ -133,6 +133,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     pass('Previous bypasses a known unavailable song in both ordered and shuffled playback');
 
+    lookup=id=>id===all[0].id?null:{category:'unavailable'};
+    await start();await pause();await page.locator('#player-shuffle').click();
+    const beforeWrap=requests.length;
+    await page.locator('[data-queue-index="1"]').click();
+    await until(()=>requests.length>=beforeWrap+3);await pause();
+    assert.deepEqual(requests.slice(beforeWrap),[all[1].id,all[2].id,all[0].id]);
+    assert.equal(await page.locator('#player-prev').isDisabled(),true);
+    await skip(false);assert.equal(await page.locator('#player-prev').isEnabled(),true);
+    await skip(true);await page.locator('#player-shuffle').click();await stop();
+    pass('Shuffled Previous skips the current song after unavailable tracks wrap back to it');
+
     lookup=()=>({category:'unsupported'});const allFailed=requests.length;
     await start();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);
     assert.equal(requests.length,allFailed+3);assert.ok((await page.locator('#player-status').textContent()).includes('没有可继续'));
