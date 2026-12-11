@@ -111,6 +111,11 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def decode_manual_fields(value):
+    # Most clips still have the empty list stored by default.
+    return [] if value == "[]" else json.loads(value)
+
+
 def catalog_matches(text, tags_json, query):
     if query in normalize_performer(text):
         return True
@@ -720,7 +725,7 @@ class Database:
                     added_clips += 1
                     added_included += int(status == "included")
                 if previous is not None and previous["manual_fields"] is not None:
-                    manual = json.loads(previous["manual_fields"])
+                    manual = decode_manual_fields(previous["manual_fields"])
                     if "display_song_title" in manual:
                         title = previous["display_song_title"]
                     if "inclusion_status" in manual:
@@ -823,8 +828,7 @@ class Database:
     def clip_row(row):
         for key in ("tags", "statistics", "provenance"):
             row[key] = json.loads(row[key])
-        manual_fields = row["manual_fields"]
-        row["manual_fields"] = [] if manual_fields == "[]" else json.loads(manual_fields)
+        row["manual_fields"] = decode_manual_fields(row["manual_fields"])
         row['songlist_attribution'], row['songlist_url'] = songlist_credit(row['has_curated_credit'])
         return row
 
@@ -1242,7 +1246,7 @@ class Database:
                 raise KeyError(clip_id)
             values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
             if values:
-                fields = {field for field in json.loads(previous["manual_fields"]) if isinstance(field, str)}
+                fields = {field for field in decode_manual_fields(previous["manual_fields"]) if isinstance(field, str)}
                 fields.update(values)
                 if "inclusion_status" in values:
                     values["classification_reason"] = "用户手动确认"
