@@ -264,7 +264,8 @@ export class PlaylistPlayer {
     if(!query)return items.map((_,index)=>index);
     const terms=query.split(' ');
     const matches=[];
-    items.forEach((item,index)=>{
+    for (let index=0;index<items.length;index++) {
+      const item=items[index];
       // Refreshed metadata arrives on a new item object, even for the same clip ID.
       let text=searchTextByItem.get(item);
       if(text===undefined){
@@ -272,7 +273,7 @@ export class PlaylistPlayer {
         searchTextByItem.set(item,text);
       }
       if(terms.every(term=>text.includes(term)))matches.push(index);
-    });
+    }
     return matches;
   }
   setQueueTabStop(button) {
