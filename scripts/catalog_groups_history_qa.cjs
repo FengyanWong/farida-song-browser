@@ -726,6 +726,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
 
     await page.locator('[data-select-group="0"]').check();
     assert.match(await page.locator('#selected-count').textContent(),/50/);
+    assert.equal(await page.locator('#select-page').evaluate(el=>el.indeterminate),true);
+    await page.locator('#next-page').click();await until(async()=>await page.locator('#page-number').textContent()==='2 / 2');
+    assert.equal(await page.locator('#selected-count').textContent(),'已选择 50 项（本页 0 项）');
+    await page.locator('#select-page').check();
+    assert.equal(await page.locator('#selected-count').textContent(),`已选择 ${50+second.items.length} 项（本页 ${second.items.length} 项）`);
+    await page.locator('#select-page').uncheck();
+    await page.locator('#prev-page').click();await until(async()=>await page.locator('#page-number').textContent()==='1 / 2');
+    assert.equal(await page.locator('[data-select-group="0"]').isChecked(),true);
+    pass('Grouped page counts include collapsed versions and distinguish selections on other pages');
     await page.locator('#playlist-add-selected').click();assert.equal(await page.locator('#playlist-items li').count(),50);
     await page.locator('#playlist-name').fill('隐藏版本完整歌单');await page.locator('#playlist-save-button').click();
     await page.locator('#playlist-dialog').waitFor({state:'hidden'});
