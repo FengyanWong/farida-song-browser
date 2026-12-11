@@ -55,7 +55,10 @@ export class PlaylistPlayer {
     $('#playlist-add-results').onclick=()=>this.addResults();
     $('#playlist-copy-links').onclick=()=>this.copyPlaylistLinks();
     $('#playlist-import-add').onclick=()=>this.importPlaylistLinks();
-    $('#playlist-import-text').oninput=()=>{if(this.editing)this.editing.linksChecked=false;};
+    $('#playlist-import-text').oninput=()=>{
+      if(this.editing)this.editing.linksChecked=false;
+      $('#playlist-import-status').textContent='';
+    };
     $('#playlist-save').onsubmit=event=>{event.preventDefault();this.save();};
     $('#playlist-delete').onclick=()=>this.remove();
     $('#playlist-save-copy').onclick=()=>this.save(true);

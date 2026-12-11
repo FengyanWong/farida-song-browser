@@ -614,14 +614,19 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     // A separate heading must not absorb the first link. An adjacent caption still forms one share.
     const mixed=['【歌单 https://example.com/list】','  ','',copiedLinks[0],'【歌曲分享】',
       ...copiedLinks.slice(1),'',copiedLinks[0],'invalid-line','BV0000000000',unavailable.playback_url].join('\n');
-    await pasted.fill(mixed);await importButton.click();
+    await pasted.fill(mixed);
+    assert.equal(await importStatus.textContent(),'','A corrected paste clears the old length warning');
+    await importButton.click();
     await until(async()=>(await importStatus.textContent()).includes('已加入 4 首'));
     assert.match(await importStatus.textContent(),/重复输入 1 行，格式无效 2 行，本机未找到 1 行，不可播放 1 行/);
     assert.equal(await pasted.inputValue(),mixed);
     assert.equal(lookups,1);assert.equal((await savedLists()).length,oldCount);
     await page.evaluate(()=>window.__copied=null);await page.locator('#playlist-copy-links').click();
     await until(async()=>await page.evaluate(()=>window.__copied)===links);
-    await pasted.fill(links);await importButton.click();
+    await pasted.fill(links);
+    assert.equal(await importStatus.textContent(),'','A new paste clears the previous import counts');
+    assert.equal(lookups,1);
+    await importButton.click();
     await until(async()=>(await importStatus.textContent()).includes('已加入 0 首，歌单已有 4 首'));
     assert.equal(await pasted.inputValue(),'');assert.equal(await page.locator('#playlist-items li').count(),4);
     assert.equal(lookups,2);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
