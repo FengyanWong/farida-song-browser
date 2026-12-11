@@ -259,6 +259,8 @@ function guardCatalogResults(scope, {pendingSearch=false}={}) {
   if (stale && !pendingSearch && state.selected.size) clearSelection();
 }
 async function loadClips() {
+  // An immediate load (e.g. Export) runs the pending search before its timer can supersede it.
+  if (searchTimer!==undefined) resetCatalogPage();
   const request=++state.request, params=parameters(), scope=catalogScope(params);
   const newerBookmarks=new Map();bookmarksDuringRead=newerBookmarks;
   guardCatalogResults(scope);

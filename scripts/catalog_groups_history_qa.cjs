@@ -584,6 +584,30 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         release();await (await response).finished();await page.unroute(catalogPattern,handler);
       }};
     }
+    await page.locator('#next-page').click();await onPage(2);
+    const exportQuery='独立歌曲 02', exportPages=[];
+    const slowSearch=async route=>{
+      const params=new URL(route.request().url()).searchParams;
+      if(params.get('q')===exportQuery){
+        exportPages.push(params.get('page'));
+        await delay(400); // Keep each read pending beyond the search timer.
+      }
+      await route.continue();
+    };
+    await page.route(catalogPattern,slowSearch);
+    const filteredDownload=page.waitForEvent('download',{timeout:8000});
+    await search.evaluate((input,query)=>{
+      input.value=query;input.dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('#export-button').click();
+    },exportQuery);
+    const filteredFile=await filteredDownload;
+    const csv=fs.readFileSync(await filteredFile.path(),'utf8');
+    await page.unroute(catalogPattern,slowSearch);
+    assert.deepEqual(exportPages,['1']);
+    assert.ok(csv.includes(exportQuery) && !csv.includes('独立歌曲 01'));
+    await search.fill('');await onPage(1);
+    pass('Export immediately after typing runs one search from page one and downloads the matching songs');
+
     await page.route(catalogPattern,route=>route.fulfill({status:503,json:{detail:'分页读取失败测试'}}),{times:1});
     await page.locator('#next-page').click();await until(async()=>await page.locator('#notice').textContent()==='分页读取失败测试');
     await onPage(1);await page.locator('#next-page').click();await onPage(2);
