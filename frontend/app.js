@@ -728,9 +728,22 @@ function setSourceSaving(saving) {
   if(saving)$('#singing-collection').disabled=true;
   else updateSingingCollectionControl();
 }
+function sourceFormValues() {
+  return {display_name:$('#source-name').value.trim(),url:$('#source-url').value.trim(),singing_collection:$('#singing-collection').checked};
+}
+function guardSourceUnload(event) {
+  if (!$('#source-dialog').open) return;
+  const draft=state.editSource,values=sourceFormValues();
+  if (draft.saving || Object.keys(values).some(key=>values[key]!==draft.original[key])) {
+    event.preventDefault();
+    event.returnValue=true;
+  }
+}
 $('#source-dialog').addEventListener('close',event=>{
   const dialog=event.currentTarget, active=document.activeElement;
-  if (dialog.open || state.view!=='sources' || (active!==document.body && !dialog.contains(active))) return;
+  if (dialog.open) return;
+  window.removeEventListener('beforeunload',guardSourceUnload);
+  if (state.view!=='sources' || (active!==document.body && !dialog.contains(active))) return;
   // A collection update can replace the button that opened the editor.
   const id=state.editSource?.source?.id;
   const edit=id==null ? null : $(`[data-edit-source="${CSS.escape(id)}"]:enabled`);
@@ -741,9 +754,11 @@ function showSource(source) {
   $('#source-name').value=source?.display_name || '';
   $('#source-url').value=source?.canonical_url || '';
   setSourceSaving(false);
+  state.editSource.original=sourceFormValues();
   $('#source-form-error').textContent='';
   $('#source-dialog-title').textContent=source?'编辑来源':'添加来源';
   $('#source-dialog').showModal();
+  window.addEventListener('beforeunload',guardSourceUnload);
 }
 const detailDialog = $('#detail-dialog');
 let detailEditor=null;
@@ -1068,7 +1083,7 @@ $('#source-form').onsubmit=async event=>{
   const draft=state.editSource,dialog=$('#source-dialog');
   if(!dialog.open || !draft || draft.saving)return;
   const {source}=draft;
-  const data={display_name:$('#source-name').value.trim(),url:$('#source-url').value.trim(),singing_collection:$('#singing-collection').checked};
+  const data=sourceFormValues();
   if(!data.display_name && source)data.display_name=source.display_name;
   if(source){
     const expected={canonical_url:source.canonical_url};

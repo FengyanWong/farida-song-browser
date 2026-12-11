@@ -202,6 +202,18 @@ async function checkCatalogRefreshFocus(browser, base) {
     await page.locator('#add-source').click();
     const sourceName=page.locator('#source-name'),sourceSave=page.locator('#source-form button[type=submit]');
     const sourceUrl=page.locator('#source-url'),singing=page.locator('#singing-collection');
+    const unloadGuarded=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    assert.equal(await unloadGuarded(),false);
+    await sourceName.fill('未保存的来源');
+    assert.equal(await unloadGuarded(),true,'An unsaved source name must guard reload');
+    const warning=page.waitForEvent('dialog',{timeout:5000});
+    await page.evaluate(()=>{setTimeout(()=>location.reload(),0);});
+    const prompt=await warning;
+    await prompt.dismiss();assert.equal(prompt.type(),'beforeunload');
+    assert.equal(await sourceName.inputValue(),'未保存的来源');
+    await sourceName.fill('');assert.equal(await unloadGuarded(),false);
+    await sourceUrl.fill('123456');assert.equal(await unloadGuarded(),true);
+    await sourceUrl.fill('');assert.equal(await unloadGuarded(),false);
     const modifier=process.platform==='darwin'?'Meta':'Control';
     const enterText=async(field,value)=>{await field.press(modifier+'+a');await page.keyboard.insertText(value);};
     const name='测试来源'+'歌'.repeat(114)+'𠮷🎵';
@@ -229,8 +241,12 @@ async function checkCatalogRefreshFocus(browser, base) {
     const nextSourcePatch=()=>page.waitForRequest(req=>new URL(req.url()).pathname===sourcePath && req.method()==='PATCH');
     await sourceUrl.press(modifier+'+a');await sourceUrl.press('Backspace');
     assert.equal(await sourceUrl.inputValue(),'');assert.equal(await singing.isDisabled(),true);
+    assert.equal(await unloadGuarded(),true);
     await sourceUrl.press(modifier+'+z');
     assert.equal(await sourceUrl.inputValue(),collectionUrl);assert.equal(await singing.isChecked(),true);
+    assert.equal(await unloadGuarded(),false);
+    await singing.uncheck();assert.equal(await unloadGuarded(),true);
+    await singing.check();assert.equal(await unloadGuarded(),false);
     await page.locator('#source-name').fill('测试来源 · 改名');
     const rename=nextSourcePatch();await sourceSave.click();
     assert.deepEqual((await rename).postDataJSON(),{display_name:'测试来源 · 改名',expected:{canonical_url:collectionUrl,display_name:name}});
@@ -246,6 +262,7 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.equal(await singing.isEnabled(),true);
     await sourceUrl.fill('99887766');assert.equal(await singing.isDisabled(),true);
     const retarget=nextSourcePatch();await sourceSave.click();await page.waitForSelector('#source-dialog',{state:'hidden'});
+    assert.equal(await unloadGuarded(),false);
     assert.equal((await retarget).postDataJSON().singing_collection,false);
     assert.equal(await page.locator('.source-card').count(),7);checks.push('Source editing clears collection-only evidence when the URL changes to an uploader');
     let sourcePosts=0, releaseSource;
@@ -262,7 +279,9 @@ async function checkCatalogRefreshFocus(browser, base) {
     const pending=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/sources' && req.method()==='POST');
     await form.evaluate(el=>{el.requestSubmit();el.requestSubmit();});await pending;
     assert.equal(await saveSource.isDisabled(),true);
+    assert.equal(await unloadGuarded(),true);
     await form.getByRole('button',{name:'取消'}).click();
+    assert.equal(await unloadGuarded(),false);
     await page.locator('#add-source').click();
     await page.locator('#source-name').fill('新的草稿');
     await sourceUrl.fill('UID: 111333');
@@ -275,7 +294,10 @@ async function checkCatalogRefreshFocus(browser, base) {
     await page.route(sourcesEndpoint,route=>route.fulfill({status:503,json:{detail:'来源暂时无法保存'}}),{times:1});
     await saveSource.click();await page.getByText('来源暂时无法保存',{exact:true}).waitFor();
     assert.equal(await saveSource.isEnabled(),true);assert.equal(await sourceUrl.inputValue(),'UID: 111333');
+    assert.equal(await unloadGuarded(),true);
     await form.getByRole('button',{name:'取消'}).click();
+    assert.equal(await unloadGuarded(),false);
+    checks.push('Reload warns about source drafts and pending saves, then stays quiet after undo, save or cancel');
     checks.push('A labelled full-width UID saves once; a delayed save leaves a second source draft intact and a failed save keeps it editable');
     const secondTab=await page.context().newPage();
     try{
