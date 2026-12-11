@@ -108,6 +108,24 @@ async function checkCatalogRefreshFocus(browser, base) {
       await checkReorderedControl(control, '.row-title');
     }
     await checkReorderedControl('detail', '.row-title', true);
+    const details = page.locator('#clip-rows [data-detail]');
+    const dialog = page.locator('#detail-dialog');
+    for (const moveFocus of [false, true]) {
+      const id = await details.first().getAttribute('data-detail');
+      await details.first().press('Enter');
+      await dialog.waitFor();
+      reversed = !reversed;
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.waitForFunction(id => [...document.querySelectorAll('#clip-rows [data-detail]')].at(-1)?.dataset.detail === id, id);
+      if (moveFocus) {
+        await dialog.evaluate(el => {el.close();document.querySelector('#search').focus();});
+      } else await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const expected = moveFocus ? page.locator('#search') : details.last();
+      assert.ok(await expected.evaluate(el => el === document.activeElement),
+        'Closing Details after a refresh should return to the same recording unless focus moved');
+    }
     await page.locator('#group-songs').check();
     for (const control of ['group', 'select-group', 'play-group']) {
       await checkReorderedControl(control, '.song-group-toggle b');
