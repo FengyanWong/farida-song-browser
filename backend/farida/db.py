@@ -629,9 +629,10 @@ class Database:
             if source["source_type"] != "songlist":
                 raise ValueError("此来源不是整理歌单。")
             cursor_clause = "AND c.id>?" if after_id is not None else ""
+            # Restored composite keys may contain text or fractions that cannot be integer cursors.
             rows = con.execute(
                 "SELECT c.id,c.song_title,c.original_artist,c.bvid FROM curated_songs c "
-                f"WHERE c.source_id=? {cursor_clause} AND c.bvid IS NOT NULL "
+                f"WHERE c.source_id=? {cursor_clause} AND typeof(c.id)='integer' AND c.bvid IS NOT NULL "
                 "AND NOT EXISTS(SELECT 1 FROM videos v WHERE v.bvid=c.bvid) ORDER BY c.id",
                 (source_id, after_id) if after_id is not None else (source_id,),
             )

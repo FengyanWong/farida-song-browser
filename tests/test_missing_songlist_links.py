@@ -42,14 +42,16 @@ def test_missing_links_paginate_index_entries_and_omit_loaded_videos(settings, v
         assert db.jobs() == []
 
 
-def test_restored_missing_links_page_through_signed_ids(settings):
+def test_restored_missing_links_page_through_signed_ids_and_skip_invalid_keys(settings):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         backup = client.get("/api/backup").json()
         sid = next(s["id"] for s in backup["tables"]["sources"] if s["source_type"] == "songlist")
         ids = [-(2**63), -(2**53 + 1), -1, 0, 2**53 + 1, 2**63 - 1]
+        # Decimal strings can be exact integer keys. Fractions and text cannot be page cursors.
+        stored_ids = [*ids[:-1], str(ids[-1]), 0.5, str(2**63), "bad", "other"]
         backup["tables"]["curated_songs"] = [
             {"source_id": sid, "id": row_id, "song_title": "歌曲", "original_artist": "", "language": "",
-             "style": "", "bvid": "BV0000000001", "fetched_at": "2026-01-01"} for row_id in ids
+             "style": "", "bvid": "BV0000000001", "fetched_at": "2026-01-01"} for row_id in stored_ids
         ]
         token = client.get("/api/session").json()["token"]
         assert client.post("/api/restore", json=backup, headers={"X-Farida-Token": token}).status_code == 200
@@ -64,6 +66,7 @@ def test_restored_missing_links_page_through_signed_ids(settings):
                 assert page["next_after_id_text"] == str(cursor)
             params["after_id"] = page.get("next_after_id_text", cursor)
         assert client.get(path, params={"after_id": ids[-1]}).json()["items"] == []
+        assert len(client.get("/api/backup").json()["tables"]["curated_songs"]) == len(stored_ids)
 
 
 def test_missing_links_reject_other_sources_and_invalid_pagination(settings):
