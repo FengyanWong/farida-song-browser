@@ -435,7 +435,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists')
     def playlists():
-        return {'items': [with_exact_id(row) for row in db.playlists()]}
+        return JSONResponse({'items': [with_exact_id(row) for row in db.playlists()]})
 
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
