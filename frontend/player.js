@@ -893,18 +893,14 @@ export class PlaylistPlayer {
     const edit=this.editing;
     if (!edit || edit.resolving || edit.saving) return;
     edit.resolving='results';this.updateEditorActions();
-    if (!edit.conflict) $('#playlist-error').textContent='';
+    this.showEditorMessage(edit);
     try {
       const items=await this.results();
       if (!this.currentEditor(edit)) return;
       const {added,overflow}=this.addItems(items);
       if (added) this.renderEditing({added});
-      if(overflow) {
-        const message=`歌单最多 20,000 首，另有 ${overflow} 首未加入。`;
-        if(edit.conflict)toast(message);
-        else $('#playlist-error').textContent=message;
-      }
-    } catch(error) {if(this.currentEditor(edit))$('#playlist-error').textContent=error.message;}
+      if(overflow) this.showEditorMessage(edit,`歌单最多 20,000 首，另有 ${overflow} 首未加入。`);
+    } catch(error) {if(this.currentEditor(edit))this.showEditorMessage(edit,error.message);}
     finally {
       edit.resolving=false;
       if (this.currentEditor(edit)) this.updateEditorActions();
@@ -1039,13 +1035,18 @@ export class PlaylistPlayer {
       (next || $('#playlist-search')).focus({preventScroll:event.detail!==0});
     }
   }
+  showEditorMessage(edit,message) {
+    // Recovery instructions remain valid across failed lookups, reloads and copy attempts.
+    const alert=$('#playlist-error'), text=[edit.conflict,message].filter(Boolean).join(' ');
+    if (alert.textContent!==text) alert.textContent=text;
+  }
   showEditorError(edit,error) {
     if (!this.currentEditor(edit)) return;
     if (error.status===409 && error.category==='playlist_conflict') {
-      edit.conflict=true;
-      $('#playlist-error').textContent='原歌单已被其他页面修改或删除。本页修改已保留，可另存为新歌单或载入已保存版本。';
+      edit.conflict='原歌单已被其他页面修改或删除。本页修改已保留，可另存为新歌单或载入已保存版本。';
+      this.showEditorMessage(edit);
       $('#playlist-error').focus();
-    } else $('#playlist-error').textContent=error.message;
+    } else this.showEditorMessage(edit,error.message);
   }
   revisionHeaders(edit) {
     if (!edit.revision) throw Error('无法确认歌单版本，请重新打开歌单。');
@@ -1053,6 +1054,7 @@ export class PlaylistPlayer {
   }
   beginEditorAction(edit,selector) {
     const button=$(selector), hadFocus=document.activeElement===button;
+    if (edit.conflict) this.showEditorMessage(edit);
     edit.saving=true;this.updateEditorActions();
     return ()=>{
       edit.saving=false;
@@ -1077,7 +1079,8 @@ export class PlaylistPlayer {
       if (!this.currentEditor(edit)) return;
       if (error.status===404) {
         edit.deleted=true;this.refreshListsOnClose={};
-        $('#playlist-error').textContent='原歌单已被删除。本页修改已保留，可另存为新歌单。';
+        edit.conflict='原歌单已被删除。本页修改已保留，可另存为新歌单。';
+        this.showEditorMessage(edit);
       } else this.showEditorError(edit,error);
     } finally {finish();}
   }
@@ -1108,7 +1111,7 @@ export class PlaylistPlayer {
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
       edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;
-      edit.conflict=false;edit.deleted=false;
+      edit.conflict='';edit.deleted=false;
       edit.savedName=data.name ?? edit.savedName;edit.savedInputName=inputName;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
       try {
@@ -1144,8 +1147,9 @@ export class PlaylistPlayer {
       this.updatePlaylistButtons();
       if (this.currentEditor(edit)) {
         if (name!==$('#playlist-name').value || ids.length!==edit.items.length || ids.some((id,i)=>id!==edit.items[i].id)) {
-          edit.conflict=true;edit.deleted=true;
-          $('#playlist-error').textContent='原歌单已删除。删除期间的修改已保留，可另存为新歌单。';
+          edit.deleted=true;
+          edit.conflict='原歌单已删除。删除期间的修改已保留，可另存为新歌单。';
+          this.showEditorMessage(edit);
         } else $('#playlist-dialog').close();
       }
       toast('歌单已删除，片段仍然保留。');

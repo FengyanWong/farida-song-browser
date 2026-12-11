@@ -501,6 +501,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.match(await page.locator('#playlist-error').textContent(),/本页修改已保留/);
       assert.equal(await page.locator('#playlist-reload').isVisible(),true);
       pass('Correcting an invalid playlist name clears its warning without hiding the save conflict');
+      const feedback=page.locator('#playlist-error'), conflict=await feedback.textContent();
+      const addResults=page.locator('#playlist-add-results');
+      await page.route('**/api/play-queue?*',r=>r.fulfill({status:503,json:{detail:'读取筛选结果失败'}}),{times:1});
+      await addResults.click();
+      await feedback.filter({hasText:'读取筛选结果失败'}).waitFor();
+      assert.ok((await feedback.textContent()).includes(conflict));
+      await page.route('**/api/play-queue?*',r=>r.fulfill({json:{items:[]}}),{times:1});
+      await addResults.click();
+      await until(()=>addResults.isEnabled());
+      assert.equal(await feedback.textContent(),conflict);
+      pass('Adding results during a save conflict keeps recovery instructions and clears only the lookup error on retry');
       await page.locator('#playlist-save-copy').click();await editor.waitFor({state:'hidden'});
       const copyId=await page.locator('#playlist-select').inputValue();assert.notEqual(copyId,savedId);
       const copy=await detail(copyId);assert.equal(copy.name,'我保留的草稿');assert.deepEqual(readIds(copy),draftOrder);
@@ -521,9 +532,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await page.route(target,r=>r.fulfill({status:503,json:{detail:'暂时无法载入'}}),{times:1});
       await reloadAction.press('Enter');
       await page.locator('#playlist-error').filter({hasText:'暂时无法载入'}).waitFor();
+      assert.equal(await feedback.textContent(),conflict+' 暂时无法载入');
       assert.equal(await hasFocus(reloadAction),true,'Reload retains focus after a temporary failure');
       await Promise.all([respond('confirm',false),page.keyboard.press('Enter')]);
       await until(()=>reloadAction.isEnabled());
+      assert.equal(await feedback.textContent(),conflict);
       assert.equal(await hasFocus(reloadAction),true,'Declining Reload keeps focus on the button');
       assert.equal(await nameInput.inputValue(),'待放弃的草稿');
       await Promise.all([respond('confirm',true),page.keyboard.press('Enter')]);
@@ -542,6 +555,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await page.locator('#playlist-reload').isVisible(),false);
       assert.equal(await hasFocus(page.locator('#playlist-error')),true,'A missing original directs focus to the recovery message');
       assert.equal(await nameInput.inputValue(),'已删除原件的草稿');
+      const deletedMessage=await feedback.textContent();
+      await page.route(base+'/api/playlists?summary=true',r=>r.fulfill({status:503,json:{detail:'暂时无法另存'}}),{times:1});
+      await page.locator('#playlist-save-copy').click();
+      await feedback.filter({hasText:'暂时无法另存'}).waitFor();
+      assert.equal(await feedback.textContent(),deletedMessage+' 暂时无法另存');
       await page.route(base+'/api/playlists?summary=true',async route=>{
         await nameInput.fill('另存期间的新修改');await route.continue();
       },{times:1});
