@@ -443,7 +443,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
-        return db.playlist_copy_links(body.clip_ids)
+        return JSONResponse(db.playlist_copy_links(body.clip_ids))
 
     @app.post('/api/playlists/resolve-links')
     def resolve_playlist_links(body: PlaylistLinks):
