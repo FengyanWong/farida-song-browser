@@ -839,6 +839,8 @@ export class PlaylistPlayer {
   async importPlaylistLinks() {
     const edit=this.editing, input=$('#playlist-import-text'), status=$('#playlist-import-status');
     if (!edit || edit.resolving || edit.saving) return;
+    // A failed retry must not let Save discard text left by an earlier partial import.
+    edit.linksChecked=false;
     const links=[], breakBefore=[];
     let separated=false;
     for (const raw of input.value.split(/\r?\n/)) {
