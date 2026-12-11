@@ -1230,6 +1230,14 @@ class Database:
         if "display_song_title" in patch and not patch["display_song_title"].strip():
             raise ValueError("歌名不能只包含空白字符。")
         conflicts = []
+        values = {k: v for k, v in patch.items() if k in {"display_song_title", "inclusion_status", "song_group"}}
+        if values:
+            manual_keys = tuple(values)
+            if "inclusion_status" in values:
+                values["classification_reason"] = "用户手动确认"
+            assignments = ",".join(key + "=?" for key in values)
+            update = f"UPDATE annotations SET {assignments},manual_fields=? WHERE clip_id=?"
+            merged_fields = {}
         # Reset and edit must read the same manual fields they are about to update.
         con.execute("BEGIN IMMEDIATE")
         for clip_id in ids:
@@ -1244,14 +1252,14 @@ class Database:
                 continue
             if not previous:
                 raise KeyError(clip_id)
-            values = {k:v for k,v in patch.items() if k in {"display_song_title","inclusion_status","song_group"}}
             if values:
-                fields = {field for field in decode_manual_fields(previous["manual_fields"]) if isinstance(field, str)}
-                fields.update(values)
-                if "inclusion_status" in values:
-                    values["classification_reason"] = "用户手动确认"
-                values["manual_fields"] = encode(sorted(fields))
-                con.execute("UPDATE annotations SET " + ",".join(k + "=?" for k in values) + " WHERE clip_id=?", [*values.values(),clip_id])
+                # All clips in this edit get the same patch, often on the same set of overrides.
+                raw = previous["manual_fields"]
+                if raw not in merged_fields:
+                    fields = {field for field in decode_manual_fields(raw) if isinstance(field, str)}
+                    fields.update(manual_keys)
+                    merged_fields[raw] = encode(sorted(fields))
+                con.execute(update, (*values.values(), merged_fields[raw], clip_id))
             if "notes" in patch:
                 con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
         return conflicts

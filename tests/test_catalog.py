@@ -416,6 +416,19 @@ def test_bulk_is_atomic(db,source,video):
     assert db.clip(video["bvid"]+":100")["inclusion_status"]=="included"
 
 
+def test_bulk_review_preserves_each_clips_manual_fields(db, source, video):
+    video["pages"].append({"cid": 300, "page": 3, "part": "第三首", "duration": 60})
+    db.save_video(source, video, [])
+    ids = [f"{video['bvid']}:{part['cid']}" for part in video["pages"]]
+    db.annotate([ids[1]], {"display_song_title": "手动歌名"})
+    db.annotate(ids, {"inclusion_status": "excluded"})
+    clips = [db.clip(clip_id) for clip_id in ids]
+    assert [clip["manual_fields"] for clip in clips] == [
+        ["inclusion_status"], ["display_song_title", "inclusion_status"], ["inclusion_status"]]
+    assert all(clip["classification_reason"] == "用户手动确认" for clip in clips)
+    assert clips[1]["display_song_title"] == "手动歌名"
+
+
 def test_multipart_parent_song_does_not_replace_other_parts(db,source,video):
     video['title']='法里达《月亮代表我的心》'
     db.save_video(source,video,[])
