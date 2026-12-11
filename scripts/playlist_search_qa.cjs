@@ -28,6 +28,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(Object.hasOwn(all[0],'raw_title'),'Queue must include original video title');
     assert.ok(Object.hasOwn(all[0],'raw_part_title'),'Queue must include original part title');
     const fixtures=all.slice(0,6).map((clip,index)=>({...clip,display_song_title:['第一首','月亮 Café','第三首','第四首','月亮之上','<夜色> ＭＯＯＮ'][index],uploader_name:index===4?'阿见':'CLANNADOR',raw_title:index===3?'隐藏标题 古典 2026':index===0?'Fareeda 歌切':index===5?'法里達 歌切':'原始标题 '+index,raw_part_title:index===2?'独特分P名称':'分P '+index}));
+    fixtures[2].display_song_title='第三首 "星星" & 月光';fixtures[2].raw_title='';
     const fixtureById=new Map(fixtures.map(item=>[item.id,item]));
     let useFullQueue=false;
     await context.route('**/*',async route=>{
@@ -229,6 +230,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Queue search handles Chinese, uploader, original video/part titles, Unicode width/case and empty results while preserving real playback indexes');
     await page.locator('#player-queue-search').fill('月亮');await page.locator('#player-save').click();
     assert.equal(await page.locator('#playlist-items li').count(),6);
+    for (const index of [2,5]) {
+      const row=page.locator('#playlist-items li').nth(index),title=fixtures[index].display_song_title;
+      assert.equal(await row.locator('b').evaluate(el=>el.firstChild.textContent),title);
+      assert.equal(await row.locator('b').getAttribute('title'),fixtures[index].raw_title||title);
+      assert.deepEqual(await row.locator('button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label'))),
+        ['拖动调整 '+title+' 的顺序','上移 '+title,'下移 '+title,'移除 '+title]);
+    }
+    pass('Playlist titles with quotes, ampersands and angle brackets appear unchanged in text, tooltips and button labels');
     const editor=page.locator('#playlist-dialog'),nameInput=page.locator('#playlist-name');
     const listMethods=[];
     const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
