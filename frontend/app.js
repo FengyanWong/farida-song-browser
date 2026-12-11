@@ -362,7 +362,8 @@ function retryCoversOnReconnect() {
   retryCovers();
 }
 window.addEventListener('online', retryCoversOnReconnect);
-function clipRow(clip) {
+function clipRows(items,startIndex=0) {
+  return items.map((clip,index)=>{
     const dates=dateTime(clip.published_at).split(' ');
     const target=clip.playback_url;
     const escapedId=e(clip.id);
@@ -370,7 +371,8 @@ function clipRow(clip) {
     const escapedRawTitle=e(clip.raw_title);
     const title=target?`<a class="row-title" href="${e(target)}" target="_blank" rel="noopener noreferrer" data-play="${escapedId}" title="在此页面播放">${escapedSongTitle}</a>`:`<span class="row-title">${escapedSongTitle}</span>`;
     const status=clip.inclusion_status!=='included'?`<span class="badge ${clip.inclusion_status==='needs_review'?'warn':'muted'}">${clip.inclusion_status==='needs_review'?'待确认':'已排除'}</span>`:'';
-    return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${clip.part_number}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small></td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
+    return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" value="${startIndex+index}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${clip.part_number}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small></td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
+  }).join('');
 }
 function bookmarkButton(id) {
   return $('#clip-rows').querySelector(`[data-bookmark="${CSS.escape(id)}"]`);
@@ -437,7 +439,7 @@ function toggleCatalogGroup(button) {
   const expanded=button.getAttribute('aria-expanded')!=='true';
   if (expanded) {
     const members=state.clips.items.slice(group.startIndex,group.startIndex+group.count);
-    row.insertAdjacentHTML('afterend',members.map(clipRow).join(''));
+    row.insertAdjacentHTML('afterend',clipRows(members,group.startIndex));
     state.expandedGroups.add(group.key);
   } else {
     while (row.nextElementSibling?.matches('[data-row-key^="clip:"]')) row.nextElementSibling.remove();
@@ -457,8 +459,8 @@ function renderClips() {
     const members=result.items.slice(offset,offset+group.count),expanded=state.expandedGroups.has(group.key);
     offset+=group.count;
     const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
-    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${e(groupToggleLabel(group,expanded))}">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?members.map(clipRow).join(''):''}`;
-  }).join(''):result.items.map(clipRow).join('');
+    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${e(groupToggleLabel(group,expanded))}">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?clipRows(members,group.startIndex):''}`;
+  }).join(''):clipRows(result.items);
   const empty=$('#empty-state');empty.hidden=result.total>0;
   if(!result.total) {
     const o=state.overview || {}, filtered=catalogQuery||$('#source-filter').value||$('#after').value||$('#before').value||$('#uploader-filter').value;
@@ -997,14 +999,16 @@ document.addEventListener('submit',async event=>{
 document.addEventListener('change',event=>{
   const input=event.target;
   if (!input.matches('[data-select-group],[data-select],#select-page')) return;
-  const group=input.dataset.selectGroup,clipId=input.dataset.select;
+  const group=input.dataset.selectGroup,clipId=input.dataset.select,checked=input.checked;
   if (group!==undefined) {
     const {startIndex,count}=state.clips.groups[Number(group)];
-    for (let i=startIndex;i<startIndex+count;i++) selectClip(state.clips.items[i],i,input.checked);
+    for (let i=startIndex;i<startIndex+count;i++) selectClip(state.clips.items[i],i,checked);
+  } else if (clipId!==undefined) {
+    const index=Number(input.value),clip=state.clips.items[index];
+    if (clip?.id!==clipId) return;
+    selectClip(clip,index,checked);
   } else {
-    state.clips?.items.forEach((clip,index)=>{
-      if (input.id==='select-page' || clip.id===clipId) selectClip(clip,index,input.checked);
-    });
+    state.clips?.items.forEach((clip,index)=>selectClip(clip,index,checked));
   }
   updateSelection({syncClipCheckboxes:clipId===undefined});
 });
