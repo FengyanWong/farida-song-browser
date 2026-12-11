@@ -109,12 +109,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       },selector);
       assert.deepEqual(state,{matches:true,song,visible:true});
     }
+    const untouched=await list.locator('li').nth(500).elementHandle();
     await list.locator('[data-drag-index="0"]').focus();
     for(let i=0;i<10;i++)await page.keyboard.press('ArrowDown');
     await checkFocusedSong('[data-drag-index="10"]');
+    assert.ok(await untouched.evaluate(row=>row.isConnected),'Moving a handle rebuilt an unrelated song');
     await list.locator('[data-item="10"][data-move="-1"]').focus();
     for(let i=0;i<10;i++)await page.keyboard.press('Enter');
     await checkFocusedSong('[data-item="0"][data-move="1"]');
+    assert.ok(await untouched.evaluate(row=>row.isConnected),'Moving with a button rebuilt an unrelated song');
+    assert.equal(await list.locator('[data-item="0"][data-move="-1"]').isDisabled(),true);
+    assert.equal(await list.locator('[data-item="1"][data-move="-1"]').isEnabled(),true);
     await save();assert.deepEqual(await ids(),expected);
     pass('Keyboard reordering keeps the same song visible past both edges of the playlist');
 
