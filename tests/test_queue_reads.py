@@ -106,11 +106,13 @@ def test_player_summary_requires_a_playable_member_and_handles_legacy_restore(se
         a, b = [item['id'] for item in db.clips()['items']]
         uri = '/api/player-state'
         client.headers['X-Farida-Token'] = client.get('/api/session').json()['token']
-        for ids, current in [([], None), ([], a), ([b], a), (['missing'], 'missing')]:
-            client.put(uri, json={'clip_ids': ids, 'current_id': current})
+        for ids, current in [([], None), ([], a), ([b], a), (['missing'], 'missing'), ([''], a), ([a], None)]:
+            assert client.put(uri, json={'clip_ids': ids, 'current_id': current}).status_code == 200
             summary = client.get(uri + '?summary=true').json()
             assert summary['current_item'] is None
-            if not ids:
+            if ids:
+                assert summary['resume_queue_key']
+            else:
                 assert summary['resume_queue_key'] is None
         client.put(uri, json={'clip_ids': [a, b], 'current_id': b})
         live = client.get(uri + '?summary=true').json()

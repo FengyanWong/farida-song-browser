@@ -991,7 +991,7 @@ class Database:
             con.execute("BEGIN")
             row = con.execute(f"""
                 SELECT json_patch({value},COALESCE(p.value,'{{}}')) AS value,
-                       CASE WHEN json_array_length(s.value,'$.clip_ids')>0 THEN
+                       CASE WHEN json_type(s.value,'$.clip_ids[0]') IS NOT NULL THEN
                          COALESCE(p.queue_key,json_array(json_extract(s.value,'$.name'),json_extract(s.value,'$.clip_ids')))
                        END AS queue_identity
                 FROM playback_state s LEFT JOIN playback_progress p ON p.id=s.id WHERE s.id=1
@@ -1004,11 +1004,12 @@ class Database:
             result["resume_queue_key"] = hashlib.sha256(identity.encode("utf-8")).hexdigest() if identity else None
             if summary:
                 current = None
-                if saved.current_id is not None:
+                if identity is not None and saved.current_id is not None:
+                    # Bind the same ID in both checks so the queue scan is independent of the clip row.
                     current = con.execute(f"SELECT p.id,{DISPLAY_TITLE} AS display_song_title" + CLIP_FROM + f"""
-                        WHERE p.id=? AND {PLAYABLE} AND EXISTS(
+                        WHERE p.id=?1 AND {PLAYABLE} AND EXISTS(
                             SELECT 1 FROM playback_state s,json_each(s.value,'$.clip_ids') i
-                            WHERE s.id=1 AND i.value=p.id)
+                            WHERE s.id=1 AND i.value=?1)
                     """, (saved.current_id,)).fetchone()
                 result["current_item"] = dict(current) if current else None
             else:
