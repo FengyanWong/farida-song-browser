@@ -509,12 +509,27 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
       await openEditor(page,savedId);await nameInput.fill('待放弃的草稿');await openEditor(second,savedId);
       await second.locator('#playlist-name').fill('载入这一版');await saveEditor(second);
-      await Promise.all([respond('confirm',true),page.locator('#playlist-delete').click()]);
+      const deleteAction=page.locator('#playlist-delete'), reloadAction=page.locator('#playlist-reload');
+      const hasFocus=locator=>locator.evaluate(el=>el===document.activeElement);
+      await page.route(target,r=>r.fulfill({status:503,json:{detail:'暂时无法删除'}}),{times:1});
+      await Promise.all([respond('confirm',true),deleteAction.press('Enter')]);
+      await page.locator('#playlist-error').filter({hasText:'暂时无法删除'}).waitFor();
+      assert.equal(await hasFocus(deleteAction),true,'Delete retains focus after a temporary failure');
+      await Promise.all([respond('confirm',true),page.keyboard.press('Enter')]);
       await page.locator('#playlist-reload').waitFor();assert.equal((await detail(savedId)).name,'载入这一版');
-      await Promise.all([respond('confirm',false),page.locator('#playlist-reload').click()]);
+      assert.equal(await hasFocus(page.locator('#playlist-error')),true);
+      await page.route(target,r=>r.fulfill({status:503,json:{detail:'暂时无法载入'}}),{times:1});
+      await reloadAction.press('Enter');
+      await page.locator('#playlist-error').filter({hasText:'暂时无法载入'}).waitFor();
+      assert.equal(await hasFocus(reloadAction),true,'Reload retains focus after a temporary failure');
+      await Promise.all([respond('confirm',false),page.keyboard.press('Enter')]);
+      await until(()=>reloadAction.isEnabled());
+      assert.equal(await hasFocus(reloadAction),true,'Declining Reload keeps focus on the button');
       assert.equal(await nameInput.inputValue(),'待放弃的草稿');
-      await Promise.all([respond('confirm',true),page.locator('#playlist-reload').click()]);
+      await Promise.all([respond('confirm',true),page.keyboard.press('Enter')]);
       await until(async()=>await nameInput.inputValue()==='载入这一版');
+      assert.equal(await hasFocus(nameInput),true);
+      pass('Enter retries a failed Delete or Reload and declining a reload leaves the draft and keyboard focus intact');
       assert.equal(await unloadGuarded(),false);assert.equal(await page.locator('#playlist-save-copy').isVisible(),false);
       await nameInput.fill('载入后保存');await saveEditor(page);assert.equal((await detail(savedId)).name,'载入后保存');
       pass('A stale Delete preserves the stored playlist; reloading requires explicit confirmation and adopts the current revision for the next Save');
@@ -522,9 +537,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await openEditor(page,savedId);await openEditor(second,savedId);await nameInput.fill('已删除原件的草稿');
       second.once('dialog',dialog=>dialog.accept());await second.locator('#playlist-delete').click();
       await second.locator('#playlist-dialog').waitFor({state:'hidden'});
-      await page.locator('#playlist-save-button').click();await page.locator('#playlist-reload').click();
+      await page.locator('#playlist-save-button').click();await reloadAction.waitFor();await reloadAction.press('Enter');
       await until(async()=>(await page.locator('#playlist-error').textContent()).includes('已被删除'));
       assert.equal(await page.locator('#playlist-reload').isVisible(),false);
+      assert.equal(await hasFocus(page.locator('#playlist-error')),true,'A missing original directs focus to the recovery message');
       assert.equal(await nameInput.inputValue(),'已删除原件的草稿');
       await page.route(base+'/api/playlists?summary=true',async route=>{
         await nameInput.fill('另存期间的新修改');await route.continue();

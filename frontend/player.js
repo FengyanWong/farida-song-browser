@@ -1039,10 +1039,23 @@ export class PlaylistPlayer {
     if (!edit.revision) throw Error('无法确认歌单版本，请重新打开歌单。');
     return {'X-Farida-Playlist-Revision':edit.revision};
   }
+  beginEditorAction(edit,selector) {
+    const button=$(selector), hadFocus=document.activeElement===button;
+    edit.saving=true;this.updateEditorActions();
+    return ()=>{
+      edit.saving=false;
+      if (!this.currentEditor(edit)) return;
+      this.updateEditorActions();
+      // Disabling a focused button drops focus to the body. Respect any newer focus.
+      if (!hadFocus || document.activeElement!==document.body) return;
+      const target=button.hidden ? $(edit.conflict?'#playlist-error':'#playlist-save-button') : button;
+      target.focus({preventScroll:true});
+    };
+  }
   async reloadPlaylist() {
     const edit=this.editing;
     if (!edit?.conflict || edit.saving || edit.resolving) return;
-    edit.saving=true;this.updateEditorActions();
+    const finish=this.beginEditorAction(edit,'#playlist-reload');
     try {
       const result=await this.api('/api/playlists/'+edit.id);
       if (this.currentEditor(edit) && confirm('放弃本页歌单修改，载入已保存版本？')) {
@@ -1054,9 +1067,7 @@ export class PlaylistPlayer {
         edit.deleted=true;this.refreshListsOnClose={};
         $('#playlist-error').textContent='原歌单已被删除。本页修改已保留，可另存为新歌单。';
       } else this.showEditorError(edit,error);
-    } finally {
-      edit.saving=false;if(this.currentEditor(edit))this.updateEditorActions();
-    }
+    } finally {finish();}
   }
   async save(asCopy=false) {
     const edit=this.editing,inputName=$('#playlist-name').value.trim();
@@ -1078,8 +1089,7 @@ export class PlaylistPlayer {
       data.name=name;
     }
     const ids=edit.items.map(item=>item.id);
-    const saveHadFocus=document.activeElement===$(asCopy?'#playlist-save-copy':'#playlist-save-button');
-    edit.saving=true;this.updateEditorActions();
+    const finish=this.beginEditorAction(edit,asCopy?'#playlist-save-copy':'#playlist-save-button');
     try {
       if (!updating || ids.length!==edit.savedIds.length || ids.some((id,index)=>id!==edit.savedIds[index])) data.clip_ids=ids;
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
@@ -1107,20 +1117,13 @@ export class PlaylistPlayer {
       if (!hasPendingChanges) $('#playlist-dialog').close();
       toast(hasPendingChanges?'已保存。之后的修改请再次保存。':asCopy?'已另存为新歌单。':'歌单已保存在此电脑。');
     } catch(error) {this.showEditorError(edit,error);}
-    finally {
-      edit.saving=false;
-      if(this.currentEditor(edit)){
-        this.updateEditorActions();
-        if(saveHadFocus && document.activeElement===document.body)
-          $(edit.conflict?'#playlist-save-copy':'#playlist-save-button').focus({preventScroll:true});
-      }
-    }
+    finally {finish();}
   }
   async remove() {
     const edit=this.editing;
     if (edit?.id==null || edit.conflict || edit.saving || edit.resolving || !confirm('删除这个歌单并放弃本页修改？已采集的片段和收藏会保留。')) return;
     const name=$('#playlist-name').value, ids=edit.items.map(item=>item.id);
-    edit.saving=true;this.updateEditorActions();
+    const finish=this.beginEditorAction(edit,'#playlist-delete');
     try {
       await this.api('/api/playlists/'+edit.id,{method:'DELETE',headers:this.revisionHeaders(edit)});
       // A list read started before the deletion can still contain this option.
@@ -1137,8 +1140,6 @@ export class PlaylistPlayer {
       try {await this.refreshAfterPlaylistChange(edit);}
       catch {if (this.currentEditor(edit)) this.refreshListsOnClose={};}
     } catch(error) {this.showEditorError(edit,error);}
-    finally {
-      edit.saving=false;if(this.currentEditor(edit))this.updateEditorActions();
-    }
+    finally {finish();}
   }
 }
