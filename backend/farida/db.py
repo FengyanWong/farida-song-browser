@@ -1041,7 +1041,9 @@ class Database:
             else:
                 targets[target] = None
 
-        found = set()
+        # json_each assigns a dense, zero-based ordinal to each distinct target.
+        target_count = len(targets)
+        found = bytearray(target_count)
         playable = {}
         if targets:
             # Look up each requested (video, part number) pair directly.
@@ -1051,9 +1053,11 @@ class Database:
                    + " ON p.video_bvid=json_extract(requested.value,'$[0]')"
                    + " AND p.part_number=json_extract(requested.value,'$[1]')" + CLIP_JOINS)
             with self.connect() as con:
-                for row in con.execute(sql, (encode(list(targets)),)):
+                rows = con.execute(sql, (encode(list(targets)),))
+                del targets  # Release the lookup keys before accumulating queue items.
+                for row in rows:
                     ordinal = row["ordinal"]
-                    found.add(ordinal)
+                    found[ordinal] = 1
                     if row["playback_url"]:
                         # Do not guess if an inconsistent catalog has two active CIDs.
                         if ordinal in playable:
@@ -1062,9 +1066,10 @@ class Database:
                             item = dict(row)
                             del item["ordinal"]
                             playable[ordinal] = item
-        items = [playable[index] for index in range(len(targets)) if playable.get(index)]
+        items = [playable[index] for index in range(target_count) if playable.get(index)]
+        matched = found.count(1)
         return {"items": items, "invalid": invalid, "duplicates": duplicates,
-                "missing": len(targets) - len(found), "unavailable": len(found) - len(items)}
+                "missing": target_count - matched, "unavailable": matched - len(items)}
 
     def playlists(self):
         rows = self.all('SELECT l.*,(SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id) AS count '
