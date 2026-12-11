@@ -433,6 +433,7 @@ function renderClips() {
   let offset=0;
   $('#clip-rows').innerHTML=state.grouped?(result.groups||[]).map((group,index)=>{
     // The catalog returns each group's recordings together, in display order.
+    group.startIndex=offset;
     const members=result.items.slice(offset,offset+group.count),expanded=state.expandedGroups.has(group.key);
     offset+=group.count;
     const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
@@ -912,8 +913,8 @@ document.addEventListener('click',async event=>{
       renderClips();$(`[data-group="${button.dataset.group}"]`).focus();
     }
     if(button.dataset.playGroup!==undefined){
-      const group=state.clips.groups[Number(button.dataset.playGroup)],ids=new Set(group.clip_ids);
-      playlistPlayer.start(state.clips.items.filter(item=>ids.has(item.id)),group.title+' · 不同版本');
+      const {startIndex,count,title}=state.clips.groups[Number(button.dataset.playGroup)];
+      playlistPlayer.start(state.clips.items.slice(startIndex,startIndex+count),title+' · 不同版本');
     }
     if(button.dataset.play && !(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)) {
       event.preventDefault();await playlistPlayer.fromResults(button.dataset.play);
@@ -982,12 +983,14 @@ document.addEventListener('change',event=>{
   const input=event.target;
   if (!input.matches('[data-select-group],[data-select],#select-page')) return;
   const group=input.dataset.selectGroup,clipId=input.dataset.select;
-  const ids=group===undefined ? null : new Set(state.clips.groups[Number(group)].clip_ids);
-  state.clips?.items.forEach((clip,index)=>{
-    if (input.id==='select-page' || clip.id===clipId || ids?.has(clip.id)) {
-      selectClip(clip,index,input.checked);
-    }
-  });
+  if (group!==undefined) {
+    const {startIndex,count}=state.clips.groups[Number(group)];
+    for (let i=startIndex;i<startIndex+count;i++) selectClip(state.clips.items[i],i,input.checked);
+  } else {
+    state.clips?.items.forEach((clip,index)=>{
+      if (input.id==='select-page' || clip.id===clipId) selectClip(clip,index,input.checked);
+    });
+  }
   updateSelection({syncClipCheckboxes:clipId===undefined});
 });
 $('#clear-selection').onclick=clearSelection;

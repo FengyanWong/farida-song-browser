@@ -784,6 +784,18 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await until(async()=>await link.getAttribute('href')===grouped.items[0].playback_url);
       assert.equal(await position.innerText(),'1 / '+ids.length);
       await orderedView.locator('#player-close').click();
+      const later=grouped.groups[1];
+      await orderedView.locator('[data-play-group="1"]').click();
+      await until(async()=>await link.getAttribute('href')===grouped.items[grouped.groups[0].count].playback_url);
+      assert.equal(await position.innerText(),'1 / '+later.count);
+      await orderedView.locator('#player-close').click();
+      for(const i of [1,0]) await orderedView.locator('[data-select-group="'+i+'"]').check();
+      await orderedView.locator('#play-selected').click();
+      await until(async()=>await link.getAttribute('href')===grouped.items[0].playback_url);
+      assert.equal(await position.innerText(),'1 / '+(grouped.groups[0].count+later.count));
+      await orderedView.locator('#player-close').click();
+      await orderedView.locator('#clear-selection').click();
+      pass('A later collapsed group plays its own recordings and groups selected in reverse still start in catalog order');
       const index=ids.findIndex((id,i)=>i>0 && id!==flat.items[i].id && i+1<ids.length);
       assert.ok(index>0);
       const group=grouped.groups.findIndex(g=>g.clip_ids.includes(ids[index]));
