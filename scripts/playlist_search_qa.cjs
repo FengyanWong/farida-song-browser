@@ -813,9 +813,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-save-button').isDisabled(),false);
     await Promise.all([respond('confirm',true),close.last().click()]);
     pass('Closing during a lookup guards the draft; late results leave a newly opened editor untouched');
+    const sharedTitle='𠮷'.repeat(499);
+    all[2].display_song_title=sharedTitle+'🎵';
+    all[3].display_song_title=sharedTitle+'🎶';
+    async function searchFullTitle(input,rows,attribute) {
+      await input.focus();await page.keyboard.insertText(all[2].display_song_title);
+      assert.equal(Array.from(await input.inputValue()).length,500);
+      assert.equal(await rows.count(),1);
+      assert.equal(await rows.getAttribute(attribute),'2');
+      await input.press('Escape');
+    }
     useFullQueue=true;
     await page.locator('#play-all').click();await until(async()=>await page.locator('#player-queue button').count()===all.length);
     assert.ok(all.length>=1000);
+    await searchFullTitle(page.locator('#player-queue-search'),page.locator('#player-queue button'),'data-queue-index');
     assert.equal(await page.locator('#player-queue button[tabindex="0"]').count(),1);
     await page.locator('#player-queue-search').focus();await page.keyboard.press('Tab');
     assert.equal(await focusedQueueIndex(),'0');
@@ -840,6 +851,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const queueElements=await queue.locator('*').count();
     assert.ok(queueElements>=5*all.length);
     await page.locator('#player-save').click();await editor.waitFor();
+    await searchFullTitle(composingSearch,draftRows.locator('[data-remove]'),'data-remove');
+    pass('Queue and playlist search distinguish 500-character titles that differ only in their final emoji');
     const draftElements=await draftRows.locator('*').count();
     assert.ok(draftElements>queueElements);
     await close.last().click();await editor.waitFor({state:'hidden'});
