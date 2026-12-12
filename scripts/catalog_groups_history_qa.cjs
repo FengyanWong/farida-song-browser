@@ -113,6 +113,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.goto(base+'/#catalog');await page.locator('#clip-rows tr').first().waitFor();
     assert.equal(await page.locator('nav [data-view]').count(),2);
     const historyPath='/api/listening-history', recent=await context.newPage();
+    // An exact URL keeps concurrent catalog polls out of the one-shot history routes.
+    const historyURL=base+historyPath;
     const localQueue=(await api('/api/play-queue')).items.slice(0,2);
     let preparedGeneration=0;
     try {
@@ -122,7 +124,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }));
       await api(historyPath,'POST',{clip_id:localQueue[1].id});
       await recent.goto(base);
-      await page.route(url=>url.pathname===historyPath,route=>route.fulfill({
+      await page.route(historyURL,route=>route.fulfill({
         status:503,json:{detail:'History read failed'}
       }),{times:1});
       await page.locator('#listening-history-open').click();
@@ -136,7 +138,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       const closeHistory=page.locator('#listening-history-dialog .close-dialog').first();
       for (const moveFocus of [false,true]) {
         await page.locator('.history-play').first().focus();
-        await page.route(url=>url.pathname===historyPath,async route=>{
+        await page.route(historyURL,async route=>{
           if(moveFocus)await closeHistory.focus();
           await route.fulfill({status:503,json:{detail:'History reload failed'}});
         },{times:1});
@@ -161,7 +163,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       let releaseHistory, captured;
       const gate=new Promise(resolve=>{releaseHistory=resolve;});
       const held=new Promise(resolve=>{captured=resolve;});
-      await recent.route(url=>url.pathname===historyPath,async route=>{
+      await recent.route(historyURL,async route=>{
         if(route.request().method()!=='POST')return route.fallback();
         captured(route.request().postDataJSON());await gate;await route.continue();
       },{times:1});
@@ -960,7 +962,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.waitForFunction(id=>document.querySelector('.history-play')?.dataset.historyPlay===id,focusedClip);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.historyPlay),focusedClip);
     const refreshHistory=page.locator('#listening-history-refresh');
-    await page.route(url=>url.pathname===historyPath, async route=>{
+    await page.route(historyURL, async route=>{
       await refreshHistory.focus();
       await route.continue();
     },{times:1});
