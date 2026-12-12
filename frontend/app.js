@@ -1293,10 +1293,16 @@ $('#source-form').onsubmit=async event=>{
   try {await loadOverview();}
   catch(error){notice('来源已保存，列表暂时未能刷新。'+error.message,true);}
 };
+let searchShortcutHeld=false;
 document.addEventListener('keydown',event=>{
-  if(event.key!=='/' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)return;
+  if(event.key!=='/')return;
+  // Repeats follow focus into Search. A fresh press there should type normally.
+  if(!event.repeat)searchShortcutHeld=false;
+  if(event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)return;
+  if(searchShortcutHeld){event.preventDefault();return;}
   if(document.activeElement?.matches('input:not([type="checkbox"]), textarea, select') || document.querySelector('dialog[open]'))return;
   event.preventDefault();
+  searchShortcutHeld=true;
   if(state.view==='sources')setView('catalog',true);
   searchInput.focus();
 });

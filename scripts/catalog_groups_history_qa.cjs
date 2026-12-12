@@ -494,11 +494,18 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const selectedSong=checkRow(page,selectedId);
     await page.keyboard.press('Space');await page.keyboard.press('Control+/');
     assert.equal(await selectedSong.evaluate(el=>el===document.activeElement),true);
-    await page.keyboard.press('/');
+    const holdSlash=async()=>{
+      await page.keyboard.down('/');await page.keyboard.down('/');await page.keyboard.up('/');
+    };
+    const readsBeforeShortcut=queries.length;
+    await holdSlash();
+    await delay(400);
     assert.equal(await search.evaluate(el=>el===document.activeElement),true);
-    assert.equal(await search.inputValue(),'');
+    assert.equal(await search.inputValue(),'','Holding the shortcut must not type into Search');
+    assert.equal(queries.length,readsBeforeShortcut);
+    assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
     assert.equal(await selectedSong.isChecked(),true);
-    pass('Slash focuses search from a selected song after keyboard paging and preserves the selection');
+    pass('Holding Slash focuses search without starting a query or losing the current page and selection');
     const readsBeforeBlank=queries.length;
     await search.fill(' \u3000');
     await delay(400);
@@ -541,8 +548,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('#bulk-bar').isVisible(),false);
     assert.equal(queries.filter(q=>q==='同一首歌').length,1);
     pass('Canceling Chinese input keeps the page and selection. Confirming a new query clears the selection and searches once.');
-    await search.press('End');await page.keyboard.press('/');
-    assert.equal(await search.inputValue(),'同一首歌/');
+    await search.press('End');await holdSlash();
+    assert.equal(await search.inputValue(),'同一首歌//');
     const wanted=fixture.ids[0],bvid=wanted.split(':')[0];
     const longLink='【分享歌曲】 https://m.bilibili.com/video/'+bvid+'/?tracking='+'x'.repeat(600)+'&p=2';
     await search.focus();await search.press(selectAll);await page.keyboard.insertText(longLink);
