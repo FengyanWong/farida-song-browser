@@ -520,6 +520,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await addResults.click();
       await until(()=>addResults.isEnabled());
       assert.equal(await feedback.textContent(),conflict);
+      assert.match(await page.locator('#playlist-item-count').textContent(),/当前筛选没有匹配的歌曲/);
       pass('Adding results during a save conflict keeps recovery instructions and clears only the lookup error on retry');
       await page.locator('#playlist-save-copy').click();await editor.waitFor({state:'hidden'});
       const copyId=await page.locator('#playlist-select').inputValue();assert.notEqual(copyId,savedId);
@@ -677,7 +678,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(await savedIds(),[...fixtures.slice(1),fixtures[0]].map(i=>i.id));
     pass('Saving waits for filtered songs to arrive. Enter retries a failed lookup and adds missing songs in order without duplicates');
 
-    await page.locator('#playlist-edit').click();
+    await page.locator('#playlist-edit').click();await editor.waitFor();
+    const originalCount=await page.locator('#playlist-item-count').textContent();
+    for(let attempt=0;attempt<2;attempt++){
+      await addFiltered.press('Enter');await until(()=>addFiltered.isEnabled());
+      assert.equal(await page.locator('#playlist-item-count').textContent(),originalCount+' · 筛选出的 6 首歌已全部在歌单中');
+      assert.ok(await addFiltered.evaluate(button=>button===document.activeElement));
+    }
+    assert.equal(await unloadGuarded(),false);
+    pass('Adding the same results reports duplicates once without changing the playlist or moving focus');
     for(const [query,visible] of [['',['0','1','2','3','4','5']],['法里达',['4','5']],['moon',['4']]]){
       await composingSearch.fill('');
       await editor.locator('[data-remove="5"]').click();

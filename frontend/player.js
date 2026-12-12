@@ -966,13 +966,20 @@ export class PlaylistPlayer {
     const edit=this.editing;
     if (!edit || edit.resolving || edit.saving) return;
     edit.resolving='results';this.updateEditorActions();
+    $('#playlist-item-count span')?.remove();
     this.showEditorMessage(edit);
     try {
       const items=await this.results();
       if (!this.currentEditor(edit)) return;
-      const {added,overflow}=this.addItems(items);
+      const {added,existing,overflow}=this.addItems(items);
       if (added) this.renderEditing({added});
       if(overflow) this.showEditorMessage(edit,`歌单最多 20,000 首，另有 ${overflow} 首未加入。`);
+      else if (!added) {
+        // Keep the count and any save conflict visible until the next lookup or list update.
+        const status=document.createElement('span');
+        status.textContent=existing ? ` · 筛选出的 ${existing} 首歌已全部在歌单中` : ' · 当前筛选没有匹配的歌曲';
+        $('#playlist-item-count').append(status);
+      }
     } catch(error) {if(this.currentEditor(edit))this.showEditorMessage(edit,error.message);}
     finally {
       edit.resolving=false;
