@@ -264,7 +264,11 @@ export class PlaylistPlayer {
     input.onkeydown=event=>{
       if(composing||event.isComposing||event.keyCode===229)return;
       if(event.key==='Enter')event.preventDefault();
-      if(event.key==='Escape'&&input.value){event.preventDefault();event.stopPropagation();input.value='';update();}
+      // Holding Escape to clear search must not also dismiss the playlist editor.
+      if(event.key==='Escape' && (input.value || event.repeat)){
+        event.preventDefault();event.stopPropagation();
+        if(input.value){input.value='';update();}
+      }
     };
     clear.onclick=()=>{input.value='';update();input.focus();};
     return {

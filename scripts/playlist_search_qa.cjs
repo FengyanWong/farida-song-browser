@@ -340,7 +340,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-copy-links').isDisabled(),true);
     await page.locator('#playlist-search').fill('任意');
     assert.match(await page.locator('#playlist-item-count').textContent(),/^0 \/ 0 首/);
-    await page.locator('#playlist-dialog .close-dialog').first().click();
+    await page.keyboard.down('Escape');await page.keyboard.down('Escape');await page.keyboard.up('Escape');
+    assert.equal(await page.locator('#playlist-search').inputValue(),'');
+    assert.ok(await playlistDialog.isVisible(),'Holding Escape to clear search should leave the editor open');
+    await page.keyboard.press('Escape');await playlistDialog.waitFor({state:'hidden'});
     const previousPlays=plays.length;await page.locator('#play-all').click();await until(()=>plays.length>previousPlays);
     assert.equal(await page.locator('#player-queue-search').inputValue(),'');
     assert.equal(await page.locator('#player-queue button').count(),6);
