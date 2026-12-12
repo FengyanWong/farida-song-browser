@@ -1,5 +1,5 @@
 import { $, escape as e, icon, toast, copyClipLinks } from './ui.js';
-import { bindPlaylistDrag } from './playlist-drag.js';
+import { bindPlaylistDrag, playlistControl } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
@@ -1038,13 +1038,14 @@ export class PlaylistPlayer {
     if (!button || button.disabled) return;
     const list=$('#playlist-items'), items=this.editing.items;
     const keepFocus=document.activeElement===button, scroll=list.scrollTop;
-    let targetSelector;
+    let targetIndex, targetSelector;
     if (button.dataset.remove!==undefined) {
       const index=Number(button.dataset.remove), row=button.closest('li');
       const neighbor=row.nextElementSibling || row.previousElementSibling;
       if (neighbor) {
         const previousIndex=Number(neighbor.querySelector('[data-remove]').dataset.remove);
-        targetSelector=`[data-remove="${previousIndex > index ? previousIndex-1 : previousIndex}"]`;
+        targetIndex=previousIndex > index ? previousIndex-1 : previousIndex;
+        targetSelector=`[data-remove="${targetIndex}"]`;
       }
       items.splice(index,1);
       this.renderEditing({removed:index});
@@ -1052,11 +1053,12 @@ export class PlaylistPlayer {
       const from=Number(button.dataset.item), to=from+Number(button.dataset.move);
       this.moveItem(from,to);
       const direction=(to===0 || to===items.length-1) ? -Number(button.dataset.move) : Number(button.dataset.move);
+      targetIndex=to;
       targetSelector=`[data-item="${to}"][data-move="${direction}"]`;
     }
     list.scrollTop=scroll;
     if (keepFocus) {
-      const next=targetSelector && list.querySelector(targetSelector);
+      const next=targetSelector && playlistControl(list,targetIndex,targetSelector);
       (next || $('#playlist-search')).focus({preventScroll:event.detail!==0});
     }
   }

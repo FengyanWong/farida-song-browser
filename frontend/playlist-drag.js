@@ -1,10 +1,15 @@
+export function playlistControl(list,index,selector) {
+  // A search can hide earlier songs, so verify the full index even on the expected row.
+  return list.children[index]?.querySelector(selector) ?? list.querySelector(selector);
+}
+
 // Pointer reordering keeps full playlist indices, including rows hidden by search.
 export function bindPlaylistDrag(list,{getItems,onMove}) {
   const dialog=list.closest('dialog');
   const status=document.createElement('span');status.className='sr-only';status.setAttribute('role','status');
   (dialog||list.parentElement).append(status);
   let drag=null,frame=0,suppressClick=false,clickTimer;
-  const focusIndex=(index,options)=>list.querySelector(`[data-drag-index="${index}"]`)?.focus(options);
+  const focusIndex=(index,options)=>playlistControl(list,index,`[data-drag-index="${index}"]`)?.focus(options);
   const announce=index=>{status.textContent=`已移到第 ${index+1} 首`;};
   function orderUnchanged(snapshot) {
     const items=getItems();

@@ -96,6 +96,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await open();await page.locator('#playlist-search').fill('筛选');
     const handle=page.locator('#playlist-items [data-drag-index="5"]');
     const unsaved=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    // Hidden songs put full index 1 in the first visible row after this move.
+    await page.locator('#playlist-items [data-drag-index="2"]').press('ArrowUp');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'1');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'2');
+    assert.equal(await unsaved(),false);
     for(const chord of ['Meta+ArrowDown','Control+ArrowUp','Shift+ArrowDown','Alt+ArrowUp']){
       await handle.press(chord);
       assert.equal(await unsaved(),false,chord+' must leave the saved playlist order intact');
