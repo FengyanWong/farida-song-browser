@@ -196,6 +196,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(requests.length,beforePause);
     assert.equal(await page.locator('#play-all').isEnabled(),true);
     pass('Pause cancels an older Play All lookup and keeps a newer playlist request');
+    await playAllDuring(async()=>{
+      await page.locator('#player-toggle').press('Enter');
+      await page.waitForFunction(()=>!document.querySelector('#song-video').paused);
+    });
+    assert.equal(await page.locator('#player-position').textContent(),'1 / 2','An older Play All must not replace the resumed song');
+    await video.evaluate(v=>v.pause());
+    await page.waitForFunction(()=>document.querySelector('#player-status').textContent==='已暂停');
+    await playAllDuring(()=>video.evaluate(v=>v.play()));
+    assert.equal(await page.locator('#player-position').textContent(),'1 / 2','Native Play should keep the resumed queue');
+    assert.equal(requests.length,beforePause);
+    assert.equal(await page.locator('#play-all').isEnabled(),true);
+    pass('Resuming a paused song overrides an earlier Play All lookup without restarting the song');
     for(const [control,index] of [['[data-queue-index="1"]',1],['#player-prev',0],['#player-next',1]]){
       const before=requests.length;
       await playAllDuring(async()=>{

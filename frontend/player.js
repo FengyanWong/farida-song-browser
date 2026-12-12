@@ -170,6 +170,9 @@ export class PlaylistPlayer {
         this.resumePoint={segment:this.segment,position:this.video.currentTime};
     });
     this.video.addEventListener('play',()=>{
+      if(this.video.paused)return;
+      // Native video controls can resume without going through the page's Play button.
+      if(this.queueRequestedWhilePaused)this.beginQueueRequest();
       this.queueRequestedWhilePaused=false;
       if(!this.logicalPlay && this.segments.length)this.play(this.index,this.resumePoint);
     });
@@ -699,10 +702,13 @@ export class PlaylistPlayer {
       this.resumePoint=null;this.remember();
     };
     this.video.src=this.segments[this.segment].url;
-    this.resume(generation);
+    this.resume(generation,true);
   }
-  async resume(generation) {
+  async resume(generation,automatic=false) {
     if (generation!==this.generation || !this.canPlay()) return;
+    // Manual Play supersedes a pending queue. Loading the next segment does not.
+    if (!automatic) this.beginQueueRequest();
+    this.queueRequestedWhilePaused=false;
     if (!this.logicalPlay && this.segments.length) return this.play(this.index,this.resumePoint);
     try {await this.video.play();}
     catch(error) {
