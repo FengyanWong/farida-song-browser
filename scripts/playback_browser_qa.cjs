@@ -262,6 +262,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(deleted.ok);
     await page.locator('#playlist-play').click();
     await page.locator(`#playlist-select option[value="${savedId}"]`).waitFor({state:'detached',timeout:5000});
+    assert.equal(await page.locator('#playlist-select').evaluate(el=>el.selectedIndex),0,'A removed playlist falls back to the chooser prompt');
     assert.equal(await page.locator('#playlist-play').isDisabled(),true);
     assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
     assert.equal(await page.locator('#player-queue-name').textContent(),saved.name);

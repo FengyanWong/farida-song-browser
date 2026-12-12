@@ -726,7 +726,10 @@ export class PlaylistPlayer {
     if (request!==this.playlistListRequest) return;
     const previous=id!=null && (editor ? this.currentEditor(editor) : !$('#playlist-dialog').open) && initial===select.value ? id : select.value;
     select.innerHTML='<option value="">我的歌单</option>'+result.items.map(list=>`<option value="${e(list.id_text ?? list.id)}">${e(list.name)} (${list.count})</option>`).join('');
-    if([...$('#playlist-select').options].some(option=>option.value===String(previous)))$('#playlist-select').value=String(previous);
+    if (previous!=='') {
+      select.value=String(previous);
+      if (select.selectedIndex<0) select.selectedIndex=0;
+    }
     this.updatePlaylistButtons();
   }
   updatePlaylistButtons() {
