@@ -67,14 +67,14 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await first.focus();await first.press('Enter');await until(async()=>await first.getAttribute('aria-pressed')==='true');
   deliverOld.release();await until(async()=>await first.evaluate(el=>el!==window.originalStar));
   assert.equal(await first.getAttribute('aria-pressed'),'true');assert.equal(await focused(),firstId);
-  async function refreshFocusedRow(control){
+  async function refreshFocusedRow(control,expected=control){
    const previous=await control.elementHandle();
    await page.evaluate(()=>{
     const peer=new BroadcastChannel('farida-catalog');
     peer.postMessage({reviewed:true});peer.close();
    });
    await until(()=>previous.evaluate(button=>!button.isConnected));
-   assert.ok(await control.evaluate(el=>el===document.activeElement));
+   assert.ok(await expected.evaluate(el=>el===document.activeElement));
   }
   const beforeSpace=patches;
   await page.keyboard.down('Space');
@@ -171,6 +171,24 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   assert.ok(await page.locator('[data-select="'+clips[2]+'"]').isChecked());
   await peer.close();
   console.log('Favorites reflects swapped stars in another window and drops only the unstarred selection.');
+  const details=id=>page.locator('[data-detail="'+id+'"]'),dialog=page.locator('#detail-dialog');
+  const opened=[];
+  page.on('request',request=>{
+   const path=new URL(request.url()).pathname;
+   if(/^\/api\/clips\/[^/]+$/.test(path))opened.push(decodeURIComponent(path.split('/').pop()));
+  });
+  const original=details(clips[1]),neighbor=details(clips[2]);
+  await original.focus();await page.keyboard.down('Space');await refreshFocusedRow(original);
+  assert.deepEqual(opened,[]);
+  await page.keyboard.up('Space');await dialog.waitFor({timeout:3000});
+  assert.deepEqual(opened,[clips[1]]);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await original.focus();await page.keyboard.down('Space');await mark(clips[1],false);
+  await refreshFocusedRow(original,neighbor);await page.keyboard.up('Space');
+  assert.ok(await dialog.isHidden());assert.deepEqual(opened,[clips[1]]);
+  await neighbor.press('Space');await dialog.waitFor({timeout:3000});
+  assert.deepEqual(opened,[clips[1],clips[2]]);
+  console.log('Space opens Details once after refresh and a removed song never forwards the press to its neighbor.');
   assert.deepEqual(errors,[]);await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
  }finally{if(browser)await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore'});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -453,14 +453,15 @@ function restoreCatalogFocus(previous) {
   }
   target?.focus({preventScroll:true});
 }
-// Replacing a focused checkbox or star between Space down and up cancels its native click.
+// Replacing a focused control between Space down and up cancels its native click.
 let heldClipControl;
 function sameClipControl(a,b) {
-  return a.dataset.select===b.dataset.select && a.dataset.bookmark===b.dataset.bookmark;
+  return a.dataset.select===b.dataset.select && a.dataset.bookmark===b.dataset.bookmark &&
+    a.dataset.detail===b.dataset.detail;
 }
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
-  heldClipControl=event.target.closest('input[data-select],button[data-bookmark]:not([aria-disabled="true"])');
+  heldClipControl=event.target.closest('input[data-select],button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
 });
 window.addEventListener('blur',()=>{heldClipControl=null;});
 document.addEventListener('focusin',event=>{
@@ -473,9 +474,9 @@ document.addEventListener('keyup',event=>{
   if (!original || original.isConnected || event.defaultPrevented || control!==document.activeElement ||
       !sameClipControl(original,control)) return;
   event.preventDefault();
-  const unchanged=original.dataset.select!==undefined ? control.checked===original.checked :
-    control.getAttribute('aria-pressed')===original.getAttribute('aria-pressed');
-  if (unchanged) control.click();
+  if (original.dataset.select!==undefined && control.checked!==original.checked) return;
+  if (original.dataset.bookmark!==undefined && control.getAttribute('aria-pressed')!==original.getAttribute('aria-pressed')) return;
+  control.click();
 });
 async function toggleBookmark(button) {
   const id=button.dataset.bookmark, index=Number(button.closest('tr').querySelector('[data-select]').value);
