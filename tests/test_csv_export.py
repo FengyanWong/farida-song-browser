@@ -90,8 +90,9 @@ def test_grouped_downloads_and_queue_match_all_catalog_pages_in_display_order(se
                 if sort == "newest" and not scope:
                     assert [item["id"] for item in expected] == [ids[5], ids[4], ids[2], ids[3], ids[1]]
                 queue = client.get("/api/play-queue", params=query).json()["items"]
-                assert [item["id"] for item in queue] == [item["id"] for item in expected]
                 flat = client.get("/api/play-queue", params={**scope, "sort": sort}).json()["items"]
+                by_id = {item["id"]: item for item in flat}
+                assert queue == [by_id[item["id"]] for item in expected]
                 flat_catalog = client.get("/api/clips", params={**scope, "sort": sort}).json()["items"]
                 assert [item["id"] for item in flat] == [item["id"] for item in flat_catalog]
                 as_json = client.get("/api/export", params={**query, "format": "json"})

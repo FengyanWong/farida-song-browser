@@ -1050,9 +1050,20 @@ class Database:
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
         where, args, _ = self.filters(**filters)
-        sql = ordered_catalog_sql(QUEUE_COLUMNS, where, sort, grouped)
+        columns = QUEUE_COLUMNS + ("," + GROUP_KEY + " AS group_key" if grouped else "")
+        sql = ordered_catalog_sql(columns, where, sort, grouped=False)
         with self.connect() as con:
-            return list(dict_rows(con.execute(sql, args)))
+            rows = con.execute(sql, args)
+            if not grouped:
+                return list(dict_rows(rows))
+            # Build groups in first-seen order as the queue loads. Exclude the final
+            # grouping key from each playback item by zipping only the queue fields.
+            rows.row_factory = None
+            fields = [column[0] for column in rows.description[:-1]]
+            groups = {}
+            for row in rows:
+                groups.setdefault(row[-1], []).append(dict(zip(fields, row)))
+        return [item for group in groups.values() for item in group]
 
     def playlist_copy_links(self, clip_ids):
         # A saved CID stays the same when a multipart video is reordered.
