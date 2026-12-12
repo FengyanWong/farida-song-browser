@@ -257,8 +257,10 @@ PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
 DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
 
 # The catalog includes details and annotations; a queue needs only the player fields.
-QUEUE_COLUMNS = (f"p.id,p.video_bvid,p.cid,p.part_number,{DISPLAY_TITLE} AS display_song_title,v.uploader_name,"
-                 "p.duration_seconds,v.raw_title,p.raw_part_title," + PLAYBACK_URL)
+QUEUE_FIELDS = (f"p.id,p.video_bvid,p.cid,p.part_number,{DISPLAY_TITLE} AS display_song_title,v.uploader_name,"
+                "p.duration_seconds,v.raw_title,p.raw_part_title")
+QUEUE_COLUMNS = QUEUE_FIELDS + "," + PLAYBACK_URL
+PLAYABLE_QUEUE_COLUMNS = QUEUE_FIELDS + "," + PART_URL + " AS playback_url"
 QUEUE_SELECT = "SELECT " + QUEUE_COLUMNS + CLIP_FROM
 
 # Only combine a long queue with its small checkpoint when a caller reads it.
@@ -1089,11 +1091,13 @@ class Database:
                     con.execute("BEGIN")
                 columns, params = selected_page_columns(con, False, ids)
             else:
-                columns = QUEUE_COLUMNS if compact else DETAIL_COLUMNS
+                # The WHERE clause already excludes unavailable recordings.
+                columns = PLAYABLE_QUEUE_COLUMNS if compact else DETAIL_COLUMNS
                 params = (encode(ids),)
             # A direct join avoids building a second ID set in SQLite.
+            joins = CLIP_METADATA_JOINS if compact else CLIP_JOINS
             sql = ("SELECT " + columns + " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
-                   + CLIP_JOINS + " WHERE " + PLAYABLE)
+                   + joins + " WHERE " + PLAYABLE)
             for row in dict_rows(con.execute(sql, params)):
                 by_id[row['id']] = row if compact else self.clip_row(row)
         return [item for clip_id in clip_ids if (item := by_id[clip_id]) is not None]
