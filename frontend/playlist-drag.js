@@ -6,17 +6,22 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
   let drag=null,frame=0,suppressClick=false,clickTimer;
   const focusIndex=(index,options)=>list.querySelector(`[data-drag-index="${index}"]`)?.focus(options);
   const announce=index=>{status.textContent=`已移到第 ${index+1} 首`;};
+  function orderUnchanged(snapshot) {
+    const items=getItems();
+    return items.length===snapshot.length&&items.every((item,index)=>item===snapshot[index]);
+  }
   function finish(commit=false) {
     const current=drag;if(!current)return;
     setMarker(null);drag=null;cancelAnimationFrame(frame);frame=0;list.classList.remove('playlist-drag-active');
     current.row.classList.remove('playlist-dragging');current.preview?.remove();
     try {if(current.handle.hasPointerCapture(current.pointerId))current.handle.releasePointerCapture(current.pointerId);}catch{}
     if(current.started){suppressClick=true;clearTimeout(clickTimer);clickTimer=setTimeout(()=>suppressClick=false,0);}
-    const items=getItems();
-    const unchanged=items.length===current.items.length&&items.every((item,index)=>item===current.items[index]);
-    if(commit&&current.started&&current.target!==null&&current.target!==current.from&&unchanged){
+    if(commit&&current.started&&current.target!==null&&current.target!==current.from&&orderUnchanged(current.items)){
       onMove(current.from,current.target);focusIndex(current.target,{preventScroll:true});announce(current.target);
-    } else {focusIndex(current.from,{preventScroll:true});if(current.started)status.textContent='已取消调整顺序';}
+    } else {
+      if(document.activeElement!==current.handle)focusIndex(current.from,{preventScroll:true});
+      if(current.started)status.textContent='已取消调整顺序';
+    }
   }
   function setMarker(row, side) {
     if (row === drag.marker && side === drag.side) return;
@@ -78,6 +83,10 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
     if (drag?.started && !frame) frame = requestAnimationFrame(updateDrag);
   }
   function begin() {
+    // A tap can focus the handle without dragging. Snapshot the order only after movement.
+    const items=getItems();
+    if(items.length!==drag.count || items[drag.from]!==drag.item)return finish();
+    drag.items=items.slice();
     drag.started=true;
     const rect=drag.row.getBoundingClientRect(),preview=drag.row.cloneNode(true);
     preview.classList.add('playlist-drag-preview');preview.setAttribute('aria-hidden','true');
@@ -93,7 +102,7 @@ export function bindPlaylistDrag(list,{getItems,onMove}) {
     const items=getItems(),from=Number(handle.dataset.dragIndex);
     if(!Number.isInteger(from)||from<0||from>=items.length)return;
     event.preventDefault();handle.focus({preventScroll:true});
-    drag={handle,row:handle.closest('li'),pointerId:event.pointerId,from,items:[...items],startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,target:null,started:false};
+    drag={handle,row:handle.closest('li'),pointerId:event.pointerId,from,item:items[from],count:items.length,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,target:null,started:false};
     try {handle.setPointerCapture(event.pointerId);}catch{}
   }
   function move(event) {

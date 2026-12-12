@@ -46,6 +46,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const expected=all.map(item=>item.id);function reorder(from,to){expected.splice(to,0,expected.splice(from,1)[0]);}
     await open();
     const firstHandle=await point(0),listBounds=await page.locator('#playlist-items').boundingBox();
+    await page.mouse.move(firstHandle.x,firstHandle.y);await page.mouse.down();
+    await page.mouse.move(firstHandle.x+3,firstHandle.y+2);await page.mouse.up();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'0');
+    assert.equal(await page.locator('.playlist-drag-preview').count(),0);
+    await move(1,1);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'1');
+    assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true);
+    pass('A short tap and a drop on the same row keep focus without editing the playlist');
     await page.evaluate(()=>{
       const list=document.querySelector('#playlist-items'),original=Element.prototype.getBoundingClientRect;
       window.__dragRowReads=0;
