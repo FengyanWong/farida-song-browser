@@ -655,13 +655,13 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         return JSONResponse(result) if compact or summary else result
 
     @app.put("/api/player-state")
-    def save_player_state(body: PlayerState, request: Request):
+    def save_player_state(body: PlayerState, request: Request, preserve_preferences: bool = False):
         queue_key = secrets.token_urlsafe(16)
         writer = request.headers.get("X-Farida-Preference-Writer")
         with preference_lock, db.connect() as con:
-            if writer is not None:
-                if writer not in preference_writers:
-                    raise HTTPException(409, "本机数据已恢复或页面已过期，请刷新页面。")
+            if writer is not None and writer not in preference_writers:
+                raise HTTPException(409, "本机数据已恢复或页面已过期，请刷新页面。")
+            if writer is not None or preserve_preferences:
                 # This page sends preferences separately. A delayed initial queue
                 # write must preserve a newer compact/volume change, even across tabs.
                 con.execute("BEGIN IMMEDIATE")

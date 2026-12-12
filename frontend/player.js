@@ -425,13 +425,18 @@ export class PlaylistPlayer {
     });
     const lists=this.loadPlaylists().catch(()=>toast('暂时无法读取本地歌单。刷新页面可重试。'));
     try {
+      const initial=this.preferences();
       const summary=await this.api('/api/player-state?summary=true');
       this.preferenceWriter=summary.preference_writer;this.preferenceSequence=0;
-      this.video.volume=summary.volume??1;this.video.muted=!!summary.muted;
-      this.setCompact(!!summary.compact,false);
+      // A saved playlist can start while the playback summary is still loading.
+      const stored={volume:summary.volume??1,muted:!!summary.muted,compact:!!summary.compact};
+      if(this.video.volume===initial.volume)this.video.volume=stored.volume;
+      if(this.video.muted===initial.muted)this.video.muted=stored.muted;
+      if(this.compact===initial.compact)this.setCompact(stored.compact,false);
       this.sentPreferences={};
-      for(const [key,value] of Object.entries(this.preferences()))this.sentPreferences[key]={value};
+      for(const [key,value] of Object.entries(stored))this.sentPreferences[key]={value};
       this.preferencesReady=true;
+      this.persistPreferences();
       if (!this.queue.length) {
         this.saved=summary;this.applySavedModes(summary);
       }
@@ -628,7 +633,9 @@ export class PlaylistPlayer {
         const savedName=name.length>200 ? Array.from(name).slice(0,200).join('') : name;
         const body=JSON.stringify({name:savedName,clip_ids:savedQueue.map(item=>item.id),...progress,...preferences});
         const headers=this.preferenceWriter?{'X-Farida-Preference-Writer':this.preferenceWriter}:{};
-        const result=await this.api('/api/player-state',{method:'PUT',body,headers,keepalive:keepalive&&body.length<50000});
+        // Checkpoint early playback without replacing unread preferences with defaults.
+        const path=this.preferencesReady?'/api/player-state':'/api/player-state?preserve_preferences=true';
+        const result=await this.api(path,{method:'PUT',body,headers,keepalive:keepalive&&body.length<50000});
         queueSave.key=result.queue_key;
       }
     };

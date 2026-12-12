@@ -75,13 +75,33 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     async function scrollBottom(){await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.locator('#mini-player').waitFor({state:'visible'});}
     async function ready(){await page.waitForFunction(()=>{const video=document.querySelector('#song-video');return video.currentTime>.05&&!video.paused;});}
     async function state(){return(await(await fetch(base+'/api/player-state')).json());}
-    await page.goto(base);await page.locator('#clip-rows tr').first().waitFor();
+    const initial=await fetch(base+'/api/player-preferences',{method:'PATCH',headers:{'Content-Type':'application/json',
+      'X-Farida-Token':token},body:JSON.stringify({volume:.42,muted:false,compact:false})});
+    assert.ok(initial.ok);
+    let releaseSummary;
+    const heldSummary=new Promise(resolve=>{releaseSummary=resolve;});
+    await page.route(base+'/api/player-state?summary=true',async route=>{
+      const response=await route.fetch();await heldSummary;await route.fulfill({response});
+    },{times:1});
+    await page.goto(base);
     assert.equal(await page.locator('#mini-player').isVisible(),false);
     await page.evaluate(()=>document.querySelector('#song-video').loop=true);
     await page.locator('#playlist-select').selectOption(String(playlist.id));await page.locator('#playlist-play').click();await ready();
     assert.equal(await page.locator('#mini-player').isVisible(),false);
     const firstSrc=await page.locator('#song-video').getAttribute('src');
     const nativeVideo=page.locator('#song-video');
+    await until(async()=>(await state()).current_id===all[0].id);
+    assert.equal((await state()).volume,.42,'An early queue save must preserve the stored volume');
+    await nativeVideo.evaluate(video=>{video.muted=true;});
+    await page.locator('#player-compact').click();
+    releaseSummary();await page.locator('#clip-rows tr').first().waitFor();
+    assert.equal(await nativeVideo.evaluate(video=>video.muted),true,'Startup must not undo a new mute');
+    assert.equal(await nativeVideo.evaluate(video=>video.volume),.42);
+    assert.equal(await page.locator('#player-compact').getAttribute('aria-expanded'),'false');
+    await until(async()=>{const saved=await state();return saved.current_id===all[0].id && saved.volume===.42 && saved.muted && saved.compact;});
+    pass('A delayed startup read preserves new mute and layout choices and restores the untouched volume');
+    await page.locator('#player-compact').click();
+    await nativeVideo.evaluate(video=>{video.muted=false;});
     await nativeVideo.evaluate(video=>{video.volume=.25;});
     await until(async()=>(await state()).volume===.25);
     await nativeVideo.evaluate(video=>{video.volume=0;});
