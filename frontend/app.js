@@ -230,7 +230,7 @@ try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
 catalogChannel?.addEventListener('message',async ({data})=>{
   if (state.stopping) return;
   if (data?.restored) {
-    heldStar=null;
+    heldClipControl=null;
     cancelPendingDetail();
     if (state.selected.size) clearSelection();
   }
@@ -453,24 +453,29 @@ function restoreCatalogFocus(previous) {
   }
   target?.focus({preventScroll:true});
 }
-// Replacing a focused button between Space down and up cancels its native click.
-let heldStar;
+// Replacing a focused checkbox or star between Space down and up cancels its native click.
+let heldClipControl;
+function sameClipControl(a,b) {
+  return a.dataset.select===b.dataset.select && a.dataset.bookmark===b.dataset.bookmark;
+}
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
-  heldStar=event.target.closest('button[data-bookmark]:not([aria-disabled="true"])');
+  heldClipControl=event.target.closest('input[data-select],button[data-bookmark]:not([aria-disabled="true"])');
 });
-window.addEventListener('blur',()=>{heldStar=null;});
+window.addEventListener('blur',()=>{heldClipControl=null;});
 document.addEventListener('focusin',event=>{
-  if (heldStar && event.target.dataset.bookmark!==heldStar.dataset.bookmark) heldStar=null;
+  if (heldClipControl && !sameClipControl(heldClipControl,event.target)) heldClipControl=null;
 });
 document.addEventListener('keyup',event=>{
   if (event.key!==' ') return;
-  const original=heldStar, button=event.target;
-  heldStar=null;
-  if (!original || original.isConnected || event.defaultPrevented || button!==document.activeElement ||
-      button.dataset.bookmark!==original.dataset.bookmark) return;
+  const original=heldClipControl, control=event.target;
+  heldClipControl=null;
+  if (!original || original.isConnected || event.defaultPrevented || control!==document.activeElement ||
+      !sameClipControl(original,control)) return;
   event.preventDefault();
-  if (button.getAttribute('aria-pressed')===original.getAttribute('aria-pressed')) button.click();
+  const unchanged=original.dataset.select!==undefined ? control.checked===original.checked :
+    control.getAttribute('aria-pressed')===original.getAttribute('aria-pressed');
+  if (unchanged) control.click();
 });
 async function toggleBookmark(button) {
   const id=button.dataset.bookmark, index=Number(button.closest('tr').querySelector('[data-select]').value);

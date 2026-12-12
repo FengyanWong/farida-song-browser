@@ -67,28 +67,42 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await first.focus();await first.press('Enter');await until(async()=>await first.getAttribute('aria-pressed')==='true');
   deliverOld.release();await until(async()=>await first.evaluate(el=>el!==window.originalStar));
   assert.equal(await first.getAttribute('aria-pressed'),'true');assert.equal(await focused(),firstId);
-  async function refreshFocusedStar(){
-   const previous=await first.elementHandle();
+  async function refreshFocusedRow(control){
+   const previous=await control.elementHandle();
    await page.evaluate(()=>{
     const peer=new BroadcastChannel('farida-catalog');
     peer.postMessage({reviewed:true});peer.close();
    });
    await until(()=>previous.evaluate(button=>!button.isConnected));
-   assert.equal(await focused(),firstId);
+   assert.ok(await control.evaluate(el=>el===document.activeElement));
   }
   const beforeSpace=patches;
   await page.keyboard.down('Space');
-  await refreshFocusedStar();await refreshFocusedStar();
+  await refreshFocusedRow(first);await refreshFocusedRow(first);
   assert.equal(patches,beforeSpace);
   await page.keyboard.up('Space');
   await until(async()=>await first.getAttribute('aria-pressed')==='false');
   assert.equal(patches,beforeSpace+1);
-  await page.keyboard.down('Space');await refreshFocusedStar();
+  await page.keyboard.down('Space');await refreshFocusedRow(first);
   await stars.nth(1).focus();await first.focus();await page.keyboard.up('Space');
   assert.equal(await first.getAttribute('aria-disabled'),null,'Moving focus cancels the press');
   await first.press('Space');await until(async()=>await first.getAttribute('aria-pressed')==='true');
   assert.equal(patches,beforeSpace+2);
   console.log('Holding Space across two catalog refreshes toggles the original star once on release.');
+  const selection=page.locator('[data-select="'+firstId+'"]');
+  await selection.focus();await page.keyboard.down('Space');await refreshFocusedRow(selection);
+  assert.equal(await selection.isChecked(),false);
+  await page.keyboard.up('Space');
+  assert.ok(await selection.isChecked(),'Space should select the same recording after refresh');
+  assert.equal(await page.locator('#selected-count').textContent(),'已选择 1 项');
+  await page.keyboard.down('Space');await refreshFocusedRow(selection);
+  await first.focus();await page.keyboard.up('Space');
+  assert.ok(await selection.isChecked());
+  assert.equal(patches,beforeSpace+2);
+  await selection.focus();await page.keyboard.down('Space');await refreshFocusedRow(selection);
+  await page.keyboard.up('Space');assert.equal(await selection.isChecked(),false);
+  assert.ok(await page.locator('#bulk-bar').isHidden());
+  console.log('Space selects the same recording after refresh and cancels when focus moves to its star.');
   const fromOldPage=await holdPatch();await first.press('Enter');await fromOldPage.started;
   await page.locator('#next-page').click();await until(async()=>await idOf(stars.first())!==firstId);
   const secondId=await idOf(stars.first()),second=activeStar(secondId);touched.add(secondId);
