@@ -14,7 +14,7 @@ const failedCovers = new Set();
 const clipFilters = {included:'已收录',bookmarked:'星标收藏',needs_review:'待确认',all:'全部候选',excluded:'已排除'};
 const labels = {queued:'等待采集',running:'采集中',paused:'访问受限',failed:'采集未完成',interrupted:'上次运行中断',cancelled:'已取消',completed:'已完成'};
 const sourceTypes = {uploader:'UP 主',season:'合集',series:'系列列表',favorites:'收藏夹',search:'标签发现',songlist:'整理歌单'};
-let pollTimer, lastOverview, polling = false, refreshOnReturn = false;
+let pollTimer, lastOverview, polling = false, refreshCatalog = false;
 let connecting=false, sessionRetried=false, sessionRetryTimer, startupOverviewError;
 function schedulePoll(delay) {
   clearTimeout(pollTimer);
@@ -25,7 +25,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !state.stopping && !state.token && !$('#connection-retry').hidden) {
     initializeApp();
   } else if (!document.hidden && state.token && !state.stopping) {
-    refreshOnReturn = true;
+    refreshCatalog = true;
     schedulePoll(0);
   }
 });
@@ -219,6 +219,14 @@ async function loadOverview() {
   renderJob();if(state.view==='sources')renderSources();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
+// Title and group edits can change search results without changing any overview counts.
+let catalogChannel;
+try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
+catalogChannel?.addEventListener('message',()=>{
+  refreshCatalog=true;
+  if (initialViewReady && state.view==='catalog' && !document.hidden && !state.stopping &&
+      searchTimer===undefined && !bookmarksDuringRead) loadClips();
+});
 let retryCatalog=false;
 let requestedCatalogScope, requestedCatalogPage;
 const pendingBookmarks=new Set();
@@ -268,6 +276,7 @@ function guardCatalogResults(scope, {pendingSearch=false}={}) {
   if (stale && !pendingSearch && state.selected.size) clearSelection();
 }
 async function loadClips({retry=false}={}) {
+  refreshCatalog=false;
   retryCatalog=false;
   // An immediate load (e.g. Export) runs the pending search before its timer can supersede it.
   if (searchTimer!==undefined) resetCatalogPage();
@@ -898,6 +907,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
     const clip=automaticTitle
       ? await api(path+'/automatic-title',{method:'POST'})
       : await api(path+'/annotation',{method:'PATCH',body:JSON.stringify(patch)});
+    if (automaticTitle || 'display_song_title' in patch || 'song_group' in patch) catalogChannel?.postMessage('changed');
     if (selection && selection===state.selected.get(editor.id)) {
       if ((automaticTitle || 'display_song_title' in patch) && editorOrder>=(selection.titleEditorOrder??0)) {
         // A rename can move the song off this page. Existing queues keep their own title.
@@ -1211,10 +1221,9 @@ async function poll() {
     if (overview.status==='rejected') throw overview.reason;
     if (document.hidden || state.stopping) return;
     if (state.view === 'catalog') {
-      if (previousOverview !== state.overview || refreshOnReturn) await loadClips();
+      if (previousOverview !== state.overview || (refreshCatalog && searchTimer===undefined)) await loadClips();
       else if (retryCatalog && searchTimer===undefined) await loadClips({retry:true});
     }
-    refreshOnReturn = false;
   } catch {
     if (state.stopping) return;
     $('#connection-label').textContent='本地服务未连接';$('.status-dot').style.background='var(--danger)';

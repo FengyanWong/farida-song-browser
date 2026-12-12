@@ -355,8 +355,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#search').fill(oldLabel);
     const selectedRow=page.locator(`[data-select="${clipA}"]`);
     await until(async()=>await firstDetails.count()===1);await selectedRow.check();
-    await openDetail(clipA);await expand();await titleInput.fill(newLabel);await save.click();
-    await until(async()=>await selectedRow.count()===0);
+    const peer=await context.newPage();
+    try {
+      await peer.goto(base);
+      await peer.locator('#search').fill(oldLabel);
+      await until(async()=>await peer.locator('#clip-rows [data-detail]').count()===1);
+      await peer.locator(`[data-detail="${clipA}"]`).click();
+      await peer.getByText('修改歌名、分组与备注',{exact:true}).click();
+      const draft=peer.locator('#annotation-form [name=notes]');
+      await draft.fill('另一个窗口的草稿');
+      await openDetail(clipA);await expand();await titleInput.fill(newLabel);await save.click();
+      await until(async()=>await selectedRow.count()===0);
+      await peer.locator(`[data-select="${clipA}"]`).waitFor({state:'detached',timeout:15000});
+      assert.equal(await draft.inputValue(),'另一个窗口的草稿');
+      assert.ok(await draft.evaluate(el=>el===document.activeElement));
+      pass('A rename refreshes the other window’s search without disturbing its open draft');
+    } finally {await peer.close();}
     await page.locator('#playlist-add-selected').click();
     assert.equal(await page.locator('#playlist-items li b').evaluate(el=>el.firstChild.textContent),newLabel);
     await page.locator('#playlist-dialog .close-dialog').first().click();await page.locator('#clear-selection').click();
