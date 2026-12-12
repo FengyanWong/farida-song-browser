@@ -97,8 +97,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const handle=page.locator('#playlist-items [data-drag-index="5"]');
     const unsaved=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
     // Hidden songs put full index 1 in the first visible row after this move.
+    const lastMatch=await handle.elementHandle();
     await page.locator('#playlist-items [data-drag-index="2"]').press('ArrowUp');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'1');
+    assert.ok(await lastMatch.evaluate(el=>el.isConnected),'Moving across a hidden song rebuilt a distant match');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'2');
     assert.equal(await unsaved(),false);
@@ -106,8 +108,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await handle.press(chord);
       assert.equal(await unsaved(),false,chord+' must leave the saved playlist order intact');
     }
+    const firstMatch=await page.locator('#playlist-items [data-drag-index="2"]').elementHandle();
     await handle.press('ArrowUp');reorder(5,4);assert.equal(await unsaved(),true);
+    assert.match(await page.locator('#playlist-items li').nth(1).textContent(),/筛选 0/);
+    assert.ok(await firstMatch.evaluate(el=>el.isConnected),'Swapping two matches rebuilt an unrelated row');
     await page.keyboard.press('ArrowDown');reorder(4,5);assert.equal(await unsaved(),false);
+    pass('A filtered move updates only the affected matches across visible and hidden neighbors');
     pass('Modified arrows leave the playlist clean; plain arrows move the song and can restore its original position');
     await handle.press('ArrowUp');reorder(5,4);
     await page.locator('#playlist-items [data-item="4"][data-move="1"]').click();reorder(4,5);

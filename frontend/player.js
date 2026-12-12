@@ -1030,6 +1030,19 @@ export class PlaylistPlayer {
       }
       return;
     }
+    // A one-step move can cross a hidden song. Only replace the neighbor if it also matched.
+    if (move && query && query===previousQuery && Math.abs(move[0]-move[1])===1) {
+      const [from,to]=move;
+      const row=playlistControl(list,from,`[data-drag-index="${from}"]`)?.parentElement;
+      if (row) {
+        const neighbor=from<to?row.nextElementSibling:row.previousElementSibling;
+        if (neighbor?.firstElementChild?.dataset.dragIndex===String(to)) {
+          row.remove();
+          neighbor.outerHTML=rangeMarkup(Math.min(from,to),Math.max(from,to)+1);
+        } else row.outerHTML=rowMarkup(items[to],to);
+        return;
+      }
+    }
     // With the same filter, only newly appended songs can add matches. An empty hint counts as zero.
     const keep=query && down;
     const indexes=this.matchingIndexes(items,query,append && query ? items.length-added : 0);
