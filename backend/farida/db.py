@@ -1079,12 +1079,19 @@ class Database:
     def saved_queue(self, clip_ids, *, compact=False, connection=None):
         if not clip_ids:
             return []
-        select = QUEUE_SELECT if compact else CLIP_SELECT
         # json_each accepts the entire saved queue as one parameter, including
         # lists larger than SQLite's variable limit. Read duplicates just once.
-        sql = select + f" WHERE {PLAYABLE} AND p.id IN (SELECT value FROM json_each(?))"
-        params = (encode(clip_ids),)
         with self.connect() if connection is None else nullcontext(connection) as con:
+            if not compact and len(clip_ids) > 1 and (connection is None or con.in_transaction):
+                # Detect a shared upload and read its part count in the same snapshot.
+                if connection is None:
+                    con.execute("BEGIN")
+                columns, params = selected_page_columns(con, False, clip_ids)
+                select = "SELECT " + columns + CLIP_FROM
+            else:
+                select = QUEUE_SELECT if compact else CLIP_SELECT
+                params = (encode(clip_ids),)
+            sql = select + f" WHERE {PLAYABLE} AND p.id IN (SELECT value FROM json_each(?))"
             rows = dict_rows(con.execute(sql, params))
             by_id = {row['id']: row if compact else self.clip_row(row) for row in rows}
         return [by_id[clip_id] for clip_id in clip_ids if clip_id in by_id]

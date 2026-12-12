@@ -73,6 +73,19 @@ def test_saved_queue_uses_one_parameter_for_large_lists(db, source, video):
     assert [row['id'] for row in result] == [clip, clip]
 
 
+def test_detailed_saved_queue_counts_active_parts_outside_the_queue(db, source, video):
+    video['pages'].extend([
+        {**video['pages'][0], 'cid': 300, 'page': 3},
+        {**video['pages'][0], 'cid': 400, 'page': 4},
+    ])
+    db.save_video(source, video, [])
+    first, second, archived = (f"{video['bvid']}:{cid}" for cid in (100, 200, 400))
+    db.execute('UPDATE parts SET active=0 WHERE id=?', (archived,))
+    rows = db.saved_queue([second, 'missing', first, archived, second])
+    assert [row['id'] for row in rows] == [second, first, second]
+    assert [row['part_count'] for row in rows] == [3, 3, 3]
+
+
 def test_player_summary_skips_queue_hydration_and_keeps_full_contracts(settings, video, monkeypatch):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         uri = '/api/player-state'
