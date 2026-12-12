@@ -222,7 +222,20 @@ let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
 // Title and group edits can change search results without changing any overview counts.
 let catalogChannel;
 try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
-catalogChannel?.addEventListener('message',()=>{
+catalogChannel?.addEventListener('message',async ({data})=>{
+  if (state.stopping) return;
+  const id=data?.titleId, selection=state.selected.get(id);
+  if (selection) {
+    // A rename can remove the selected song from these results. Save replies can arrive
+    // out of order, so read the current title before refreshing the other rows.
+    const request=Symbol(), previous=selection.clip;
+    selection.titleRequest=request;
+    try {
+      const clip=await api('/api/clips/'+encodeURIComponent(id));
+      if (selection.titleRequest===request && selection.clip===previous && state.selected.get(id)===selection)
+        selection.clip={...previous,display_song_title:clip.display_song_title};
+    } catch { /* Keep the selection and still refresh the catalog. */ }
+  }
   refreshCatalog=true;
   if (initialViewReady && state.view==='catalog' && !document.hidden && !state.stopping &&
       searchTimer===undefined && !bookmarksDuringRead) loadClips();
@@ -907,9 +920,10 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
     const clip=automaticTitle
       ? await api(path+'/automatic-title',{method:'POST'})
       : await api(path+'/annotation',{method:'PATCH',body:JSON.stringify(patch)});
-    if (automaticTitle || 'display_song_title' in patch || 'song_group' in patch) catalogChannel?.postMessage('changed');
+    const renamed=automaticTitle || 'display_song_title' in patch;
+    if (renamed || 'song_group' in patch) catalogChannel?.postMessage({titleId:renamed?editor.id:null});
     if (selection && selection===state.selected.get(editor.id)) {
-      if ((automaticTitle || 'display_song_title' in patch) && editorOrder>=(selection.titleEditorOrder??0)) {
+      if (renamed && editorOrder>=(selection.titleEditorOrder??0)) {
         // A rename can move the song off this page. Existing queues keep their own title.
         selection.clip={...selection.clip,display_song_title:clip.display_song_title};
         selection.titleEditorOrder=editorOrder;

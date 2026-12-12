@@ -360,6 +360,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await peer.goto(base);
       await peer.locator('#search').fill(oldLabel);
       await until(async()=>await peer.locator('#clip-rows [data-detail]').count()===1);
+      await peer.locator(`[data-select="${clipA}"]`).check();
       await peer.locator(`[data-detail="${clipA}"]`).click();
       await peer.getByText('修改歌名、分组与备注',{exact:true}).click();
       const draft=peer.locator('#annotation-form [name=notes]');
@@ -370,6 +371,11 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.equal(await draft.inputValue(),'另一个窗口的草稿');
       assert.ok(await draft.evaluate(el=>el===document.activeElement));
       pass('A rename refreshes the other window’s search without disturbing its open draft');
+      await draft.fill(manualA.notes);
+      await peer.locator('#detail-dialog .close-dialog').click();
+      await peer.locator('#playlist-add-selected').click();
+      assert.equal(await peer.locator('#playlist-items li b').evaluate(el=>el.firstChild.textContent),newLabel);
+      pass('A song selected in another window keeps its new title after leaving the search results');
     } finally {await peer.close();}
     await page.locator('#playlist-add-selected').click();
     assert.equal(await page.locator('#playlist-items li b').evaluate(el=>el.firstChild.textContent),newLabel);
