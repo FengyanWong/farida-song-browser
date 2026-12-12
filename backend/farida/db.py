@@ -873,9 +873,14 @@ class Database:
                 items, total = text_search_page(con, compact, where, args, order, offset, page_size)
             else:
                 columns, column_args = page_columns(compact, reference)
-                # Limit the index walk to skipping one maximum-size page. Deep offsets lose its advantage.
-                broad = where == ACTIVE_CLIPS or (where == CLIPS_BY_STATUS and args[0] == self._majority_status)
-                date_page = offset <= 100 and broad and sort in ("newest", "oldest")
+                # SQLite already uses the date range efficiently for All with both bounds.
+                status = filters.get("status", "included")
+                bounded = filters.get("after") is not None and filters.get("before") is not None
+                broad = status == self._majority_status or (status == "all" and not bounded)
+                # Skip at most one maximum-size page. Other filters can use more selective indexes.
+                date_page = (offset <= 100 and broad and sort in ("newest", "oldest")
+                             and reference is None and filters.get("source_id") is None
+                             and not filters.get("uploader") and not filters.get("bookmarked"))
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
                 if offset or date_page:
@@ -895,6 +900,8 @@ class Database:
                     count_from = CLIP_FROM
                     if where in (ACTIVE_CLIPS, CLIPS_BY_STATUS):
                         count_from = " FROM parts p JOIN annotations a ON a.clip_id=p.id"
+                    elif date_page:
+                        count_from = DATE_PAGE_FROM
                     elif not filters.get("bookmarked"):
                         count_from = " FROM parts p" + CLIP_METADATA_JOINS
                     total = con.execute("SELECT COUNT(*)" + count_from + where, args).fetchone()[0]

@@ -1,6 +1,7 @@
 import json
 from contextlib import contextmanager
 from copy import deepcopy
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -228,6 +229,24 @@ def test_date_pages_keep_multipart_uploads_in_order_across_tied_dates(db, source
         result = db.clips(status="all", sort=sort, page=page, page_size=3, compact=True)
         assert result["total"] == len(expected)
         assert [row["id"] for row in result["items"]] == expected[(page - 1) * 3:page * 3]
+
+
+@pytest.mark.parametrize("sort", ["newest", "oldest"])
+def test_date_window_pages_keep_tied_uploads_and_respect_extra_filters(db, source, video, sort):
+    for index, seconds in enumerate((-1, 0, 0, 1)):
+        db.save_video(source, {**video, "bvid": f"BV{index:010d}", "pubdate": video["pubdate"] + seconds}, [])
+    ids = [f"BV{index:010d}:{cid}" for index in (1, 2) for cid in (100, 200)]
+    db.bookmark(ids[-1], True)
+    assert db.overview()["included"] == 8
+    window = dict(after=datetime.fromtimestamp(video["pubdate"], timezone.utc),
+                  before=datetime.fromtimestamp(video["pubdate"] + 1, timezone.utc),
+                  before_exclusive=True, sort=sort, page_size=3, compact=True)
+    first = db.clips(**window)
+    second = db.clips(**window, page=2)
+    assert first["total"] == second["total"] == 4
+    assert [row["id"] for row in first["items"] + second["items"]] == ids
+    assert [row["id"] for row in db.clips(**window, bookmarked=True)["items"]] == [ids[-1]]
+    assert db.clips(**window, source_id=0)["total"] == 0
 
 
 def test_date_pages_use_current_status_between_overviews(db, source, video):
