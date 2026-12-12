@@ -720,6 +720,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const allIds=[...first.items,...second.items].map(item=>item.id);
     assert.equal(allIds.length,94);assert.equal(new Set(allIds).size,94);
     assert.match(await page.locator('[data-group="0"]').textContent(),/同一首歌.*50 个版本/s);
+    const uploaders=[...new Set(first.items.slice(0,50).map(clip=>clip.uploader_name))].join('、');
+    const groupSummary=page.locator('[data-group="0"] small');
+    assert.equal(await groupSummary.getAttribute('title'),uploaders);
+    assert.equal(await groupSummary.textContent(),'50 个版本 · '+uploaders);
     assert.equal(await page.locator('#clip-rows [data-select]').count(),0);
     assert.match(await page.locator('#clip-rows').textContent(),/手工分组.*2 个版本/s);
     const groupedPage=await holdCatalogResponse(params=>params.get('grouped')==='true' && params.get('page')==='2');

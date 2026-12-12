@@ -446,13 +446,16 @@ async function toggleBookmark(button) {
 function groupToggleLabel(group,expanded) {
   return `${expanded?'收起':'展开'} ${group.title} 的 ${group.count} 个版本`;
 }
+function groupClipRows(group) {
+  const members=state.clips.items.slice(group.startIndex,group.startIndex+group.count);
+  return clipRows(members,group.startIndex);
+}
 function toggleCatalogGroup(button) {
   const group=state.clips.groups[Number(button.dataset.group)],row=button.closest('tr');
   // A pending refresh may have reset the saved expansion state before replacing the rows.
   const expanded=button.getAttribute('aria-expanded')!=='true';
   if (expanded) {
-    const members=state.clips.items.slice(group.startIndex,group.startIndex+group.count);
-    row.insertAdjacentHTML('afterend',clipRows(members,group.startIndex));
+    row.insertAdjacentHTML('afterend',groupClipRows(group));
     state.expandedGroups.add(group.key);
   } else {
     while (row.nextElementSibling?.matches('[data-row-key^="clip:"]')) row.nextElementSibling.remove();
@@ -469,10 +472,11 @@ function renderClips() {
   $('#clip-rows').innerHTML=state.grouped?(result.groups||[]).map((group,index)=>{
     // The catalog returns each group's recordings together, in display order.
     group.startIndex=offset;
-    const members=result.items.slice(offset,offset+group.count),expanded=state.expandedGroups.has(group.key);
     offset+=group.count;
-    const uploaders=[...new Set(members.map(clip=>clip.uploader_name))].join('、');
-    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${e(group.title)} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${e(groupToggleLabel(group,expanded))}">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${e(group.title)}</b><small title="${e(uploaders)}">${group.count} 个版本 · ${e(uploaders)}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${e(group.title)} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?clipRows(members,group.startIndex):''}`;
+    const expanded=state.expandedGroups.has(group.key), uploaders=new Set();
+    for(let i=group.startIndex;i<offset;i++) uploaders.add(result.items[i].uploader_name);
+    const escapedTitle=e(group.title), escapedUploaders=e([...uploaders].join('、'));
+    return `<tr class="song-group-row" data-row-key="group:${e(group.key)}"><td class="check-col"><input type="checkbox" data-select-group="${index}" aria-label="选择 ${escapedTitle} 的全部 ${group.count} 个版本"></td><td colspan="4"><div class="song-group-heading"><button class="song-group-toggle" data-group="${index}" aria-expanded="${expanded}" aria-label="${e(groupToggleLabel(group,expanded))}">${icon(expanded?'chevron-down':'chevron-right')}<span><b>${escapedTitle}</b><small title="${escapedUploaders}">${group.count} 个版本 · ${escapedUploaders}</small></span></button><button class="icon-button" data-play-group="${index}" aria-label="播放 ${escapedTitle} 的所有版本" title="播放这些版本">${icon('play')}</button></div></td></tr>${expanded?groupClipRows(group):''}`;
   }).join(''):clipRows(result.items);
   const empty=$('#empty-state');empty.hidden=result.total>0;
   if(!result.total) {
