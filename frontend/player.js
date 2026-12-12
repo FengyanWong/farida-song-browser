@@ -898,12 +898,14 @@ export class PlaylistPlayer {
   }
   addItems(items) {
     if (!items.length) return {added:0,existing:0,overflow:0};
-    const current=this.editing.items, ids=new Set(current.map(item=>item.id));
+    const current=this.editing.items;
+    // Check one song directly to avoid building a set of every playlist ID.
+    const ids=items.length>1 ? new Set(current.map(item=>item.id)) : null;
     let added=0, existing=0, overflow=0;
     for (const item of items) {
-      if (ids.has(item.id)) { existing++; continue; }
+      if (ids ? ids.has(item.id) : current.some(song=>song.id===item.id)) { existing++; continue; }
       if (current.length>=maxPlaylistItems) { overflow++; continue; }
-      current.push(item);ids.add(item.id);added++;
+      current.push(item);ids?.add(item.id);added++;
     }
     return {added,existing,overflow};
   }
