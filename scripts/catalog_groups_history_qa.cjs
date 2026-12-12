@@ -831,11 +831,43 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await clearAndReselectPage(first.items.length);
     pass('Clearing a flat or grouped catalog selection with Enter returns focus to Select page so Space can select every recording');
     await page.evaluate(()=>document.querySelector('#song-video').addEventListener('playing',event=>event.target.pause(),{once:true}));
-    await page.locator('[data-play-group="0"]').click();await until(()=>plays.length===1);
+    const playVersions=page.locator('[data-play-group="0"]');
+    async function refreshDuringPlayPress(){
+      await playVersions.focus();await page.keyboard.down('Space');
+      const previous=await playVersions.elementHandle();
+      await page.evaluate(()=>{
+        const peer=new BroadcastChannel('farida-catalog');
+        peer.postMessage({reviewed:true});peer.close();
+      });
+      await until(()=>previous.evaluate(button=>!button.isConnected));
+      assert.ok(await playVersions.evaluate(button=>button===document.activeElement));
+      assert.equal(plays.length,0);
+      await page.keyboard.up('Space');
+    }
+    for (const change of ['reorder','unavailable']) {
+      await page.route(catalogPattern,async route=>{
+        const response=await route.fetch(),json=await response.json(),ids=json.groups[0].clip_ids;
+        if (change==='reorder') {
+          [ids[0],ids[1]]=[ids[1],ids[0]];
+          [json.items[0],json.items[1]]=[json.items[1],json.items[0]];
+        } else json.items[0].playback_url=null;
+        await route.fulfill({response,json});
+      },{times:1});
+      // Both the changed response and the return to the original order change what would play.
+      for (let i=0;i<2;i++) {
+        await refreshDuringPlayPress();
+        assert.ok(await page.locator('#music-player').isHidden(),'A different first recording must cancel the press');
+      }
+    }
+    await refreshDuringPlayPress();
+    assert.ok(await page.locator('#music-player').isVisible(),'Space should start the unchanged song group after refresh');
+    await until(()=>plays.length===1);
     await until(async()=>await page.locator('#player-queue [data-queue-index]').count()===50);
     assert.equal(plays[0],first.groups[0].clip_ids[0]);
     await until(async()=>(await api('/api/listening-history')).items.length===1);
     assert.equal(await page.locator('#player-position').textContent(),'1 / 50');
+    assert.equal(plays.length,1);
+    pass('Space plays the refreshed group once and cancels if recording order or availability changes');
     const beforeInvalidRestore = await page.locator('#song-video').getAttribute('src');
     const rejected=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/restore');
     await page.locator('#backup-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});

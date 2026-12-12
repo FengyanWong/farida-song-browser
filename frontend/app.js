@@ -460,10 +460,11 @@ function groupClipIds(input) {
 }
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
-  const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],'+
+  const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],button[data-play-group],'+
     'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
   const focus=original && catalogFocus(state.clips.page);
   heldClipControl=focus && {original,selector:focus.selector};
+  if (heldClipControl && original.dataset.playGroup!==undefined) heldClipControl.catalog=state.clips;
   if (heldClipControl && original.dataset.selectGroup!==undefined) {
     // A group can keep its name and size while its recordings change.
     const selection=new Map();
@@ -477,11 +478,21 @@ document.addEventListener('focusin',event=>{
 });
 document.addEventListener('keyup',event=>{
   if (event.key!==' ') return;
-  const {original,selector,selection}=heldClipControl||{},control=event.target;
+  const {original,selector,selection,catalog}=heldClipControl||{},control=event.target;
   heldClipControl=null;
   if (!original || original.isConnected || event.defaultPrevented || control!==document.activeElement ||
       !control.matches(selector)) return;
   event.preventDefault();
+  if (catalog) {
+    // A new order or unavailable recording can change which version starts playing.
+    const before=catalog.groups[Number(original.dataset.playGroup)];
+    const after=state.clips.groups[Number(control.dataset.playGroup)];
+    if (before.count!==after.count) return;
+    for (let i=0;i<before.count;i++) {
+      const old=catalog.items[before.startIndex+i],next=state.clips.items[after.startIndex+i];
+      if (old.id!==next.id || old.playback_url!==next.playback_url) return;
+    }
+  }
   if (selection) {
     const ids=groupClipIds(control);
     if (ids.length!==selection.size || ids.some(id=>selection.get(id)!==state.selected.has(id))) return;
