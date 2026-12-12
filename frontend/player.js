@@ -15,6 +15,10 @@ function revealQueueButton(list, button) {
   list.scrollTop=button.offsetTop-45;
 }
 
+function playlistOption(id) {
+  return $('#playlist-select option[value="'+id+'"]');
+}
+
 function playlistNameForSave(edit,inputName) {
   if (inputName!==edit.savedInputName) return inputName;
   return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
@@ -803,13 +807,14 @@ export class PlaylistPlayer {
   }
   async playSaved() {
     if (!this.canPlay()) return;
-    const request=this.beginQueueRequest();
+    const id=$('#playlist-select').value, request=this.beginQueueRequest();
+    // Deleting a playlist can finish before its earlier Play request returns.
+    const current=()=>request===this.queueRequest && !!playlistOption(id);
     try {
-      const result=await this.api('/api/playlists/'+$('#playlist-select').value);
-      if(request!==this.queueRequest)return;
-      this.start(result.items,result.name);
+      const result=await this.api('/api/playlists/'+id);
+      if(current()) this.start(result.items,result.name);
     } catch(error) {
-      if(request!==this.queueRequest)return;
+      if(!current())return;
       if(error.status===404){
         toast('这个歌单已不存在。');
         this.loadPlaylists().catch(error=>toast(error.message));
@@ -1262,7 +1267,7 @@ export class PlaylistPlayer {
       this.notifyPlaylistChange();
       // A list read started before the deletion can still contain this option.
       ++this.playlistListRequest;
-      $('#playlist-select option[value="'+edit.id+'"]')?.remove();
+      playlistOption(edit.id)?.remove();
       if (this.currentEditor(edit)) {
         if (name!==$('#playlist-name').value || ids.length!==edit.items.length || ids.some((id,i)=>id!==edit.items[i].id)) {
           edit.deleted=true;
