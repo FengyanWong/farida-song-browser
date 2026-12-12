@@ -338,6 +338,10 @@ async function loadClips({retry=false}={}) {
     renderClips();
     guardCatalogResults(scope);
     if (focus) restoreCatalogFocus(focus);
+    else if (lastPage===1 && focusBeforeRender?.closest('#page-controls, #page-jump')) {
+      // A refresh can hide the jump form and disable every paging button.
+      ($('#clip-rows input[type=checkbox]') || $('#clip-filter')).focus();
+    }
     clearCatalogError();
     return focusBeforeRender;
   } catch(error) {

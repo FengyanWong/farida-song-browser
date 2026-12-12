@@ -185,6 +185,18 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   const clips=(await(await fetch(base+'/api/clips?status=included&compact=true&page_size=41&sort=newest')).json()).items.map(item=>item.id);
   assert.equal(clips.length,41);for(const id of clips)await mark(id,true);
   await page.locator('#clip-filter').selectOption('bookmarked');await until(async()=>(await page.locator('#result-count').textContent()).includes('41 个片段'));
+  const firstBox=page.locator('#clip-rows [data-select]').first();
+  for(const pager of ['prev-page','page-target']){
+   await page.locator('#next-page').press('Enter');await until(async()=>await stars.count()===1);
+   const removed=await idOf(stars.first());
+   if(pager==='page-target')await page.locator('#page-number').press('Enter');
+   else await page.locator('#prev-page').focus();
+   assert.equal(await focused(),pager);
+   await mark(removed,false);await refreshFocusedRow(stars.first(),firstBox);
+   assert.equal(await page.locator('#page-number').textContent(),'1 / 1');
+   await mark(removed,true);await refreshFocusedRow(firstBox);
+  }
+  console.log('When a refresh removes page two, Previous and the page jump input return focus to the first remaining favorite.');
   await page.locator('[data-select="'+clips[5]+'"]').check();await page.locator('#next-page').click();
   await until(async()=>await stars.count()===1);const last=await idOf(stars.first());await page.locator('[data-select="'+last+'"]').check();
   await stars.first().focus();await stars.first().press('Enter');
