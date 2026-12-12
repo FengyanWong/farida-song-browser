@@ -40,6 +40,12 @@ async function api(path, {asBlob=false, asText=false, ...options}={}) {
   return data;
 }
 function notice(message, error=false) { const el=$('#notice');el.textContent=message;el.hidden=!message;el.classList.toggle('error',error); }
+function showConnection(message, color) {
+  const label=$('#connection-label');
+  if (label.textContent===message) return;
+  label.textContent=message;
+  $('.status-dot').style.background=color;
+}
 let initialViewReady = false;
 const accountLogin = new AccountLogin(api, async()=>{
   notice('');
@@ -63,8 +69,7 @@ function finishQuit() {
   $$('[data-quit-app]').forEach(button=>button.disabled=true);
   $$('dialog[open]').forEach(dialog=>dialog.close());
   $('#shutdown-dialog').showModal();
-  $('#connection-label').textContent='应用已退出';
-  $('.status-dot').style.background='var(--muted)';
+  showConnection('应用已退出','var(--muted)');
 }
 async function quitApp() {
   if(state.stopping)return;
@@ -202,7 +207,7 @@ async function loadOverview() {
     try {o=JSON.parse(signature);} catch {throw new Error(invalidResponse);}
   }
   schedulePoll(o.jobs.some(j=>['running','queued'].includes(j.state)) ? 1500 : 10000);
-  $('#connection-label').textContent='本地运行 · 自动保存';$('.status-dot').style.background='var(--green)';
+  showConnection('本地运行 · 自动保存','var(--green)');
   if (startupOverviewError && $('#notice').textContent===startupOverviewError) notice('');
   startupOverviewError=null;
   if (!changed) return;
@@ -1244,7 +1249,7 @@ async function poll() {
     }
   } catch {
     if (state.stopping) return;
-    $('#connection-label').textContent='本地服务未连接';$('.status-dot').style.background='var(--danger)';
+    showConnection('本地服务未连接','var(--danger)');
   } finally {
     polling = false;
     const active = state.overview?.jobs.some(job=>['running','queued'].includes(job.state));
@@ -1283,8 +1288,7 @@ async function initializeApp() {
     if (state.stopping) return;
     startupOverviewError='暂时无法读取采集状态，将自动重试。'+error.message;
     notice(startupOverviewError,true);
-    $('#connection-label').textContent='正在重试本地连接';
-    $('.status-dot').style.background='var(--danger)';
+    showConnection('正在重试本地连接','var(--danger)');
     schedulePoll(1500);
   });
   await Promise.all([overview,playlistPlayer.initialize()]);

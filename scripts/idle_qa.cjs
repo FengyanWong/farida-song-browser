@@ -33,7 +33,7 @@ async function until(test) {
       }
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
-    let overviews=0, clips=0, active=false, clipFailure=0;
+    let overviews=0, clips=0, active=false, clipFailure=0, offline=false;
     let readLists=false,readPlayer=false,releaseLists;
     const delayedLists=new Promise(resolve=>{releaseLists=resolve;});
     const overview = await (await fetch(base+'/api/overview?compact=true')).json();
@@ -54,6 +54,7 @@ async function until(test) {
       if (url.pathname==='/api/player-state') readPlayer=true;
       if (url.pathname==='/api/overview') {
         assert.equal(url.searchParams.get('compact'),'true');overviews++;
+        if (offline) return route.fulfill({status:503,json:{detail:'暂时不可用'}});
         const jobs=active ? [{id:'local',state:'running',mode:'recent',processed:0,checkpoints:{},errors:[]}] : [];
         return route.fulfill({json:{...overview,jobs}});
       }
@@ -140,7 +141,12 @@ async function until(test) {
     await until(async()=>await page.locator('#job-banner').isVisible());
     assert.equal(await uploader.evaluate(el=>el.selectedOptions[0]===window.previousUploader),true);
     const unchangedRows=clips;
-    await page.evaluate(()=>{window.firstCatalogRow=document.querySelector('#clip-rows tr');});
+    await page.evaluate(()=>{
+      window.firstCatalogRow=document.querySelector('#clip-rows tr');
+      window.connectionWrites=0;
+      window.connectionObserver=new MutationObserver(records=>window.connectionWrites+=records.length);
+      window.connectionObserver.observe(document.querySelector('.local-note'),{subtree:true,childList:true,attributes:true,characterData:true});
+    });
     const activePolls=overviews;
     await page.clock.runFor(1600);await until(()=>overviews>activePolls);await delay(150);
     assert.equal(clips,unchangedRows);
@@ -160,6 +166,10 @@ async function until(test) {
     await page.clock.runFor(10100);await until(()=>overviews>settled);await delay(150);
     assert.equal(await page.evaluate(()=>window.previousFilter===document.querySelector('#source-filter option')),true);
     assert.equal(await page.evaluate(()=>window.authChanges),0);
+    assert.equal(await page.evaluate(()=>{
+      window.connectionObserver.disconnect();
+      return window.connectionWrites;
+    }),0,'Active and idle polls should leave a healthy connection indicator untouched');
     overview.uploaders[0].uid='78';
     await page.clock.runFor(10100);
     await until(async()=>await uploader.inputValue()==='');
@@ -169,6 +179,16 @@ async function until(test) {
       const before=overviews;
       await page.clock.runFor(10100);await until(()=>overviews>before);await delay(150);
     };
+    const connection=page.locator('#connection-label');
+    const dotColor=()=>page.locator('.status-dot').evaluate(el=>getComputedStyle(el).backgroundColor);
+    const healthy=await dotColor();
+    offline=true;await pollOnce();
+    assert.equal(await connection.textContent(),'本地服务未连接');
+    assert.notEqual(await dotColor(),healthy);
+    offline=false;await pollOnce();
+    assert.match(await connection.textContent(),/本地运行/);
+    assert.equal(await dotColor(),healthy);
+    console.log('Passed: stable polls skip connection writes and an unchanged overview restores the indicator after a failure');
     const filter=page.locator('#clip-filter'), notice=page.locator('#notice');
     clipFailure=503;
     await filter.selectOption('bookmarked');
