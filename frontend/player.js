@@ -815,6 +815,7 @@ export class PlaylistPlayer {
   hasPlaylistChanges() {
     const edit = this.editing;
     if (!edit) return false;
+    if (edit.deleted) return true; // The draft is the only remaining copy, even after undo.
     return $('#playlist-name').value.trim() !== edit.savedInputName ||
       edit.items.length !== edit.savedIds.length ||
       edit.items.some((item, index) => item.id !== edit.savedIds[index]);

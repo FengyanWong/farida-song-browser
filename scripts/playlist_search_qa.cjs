@@ -557,6 +557,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await page.locator('#playlist-reload').isVisible(),false);
       assert.equal(await hasFocus(page.locator('#playlist-error')),true,'A missing original directs focus to the recovery message');
       assert.equal(await nameInput.inputValue(),'已删除原件的草稿');
+      await nameInput.fill('载入后保存');
+      assert.equal(await unloadGuarded(),true,'Restoring the old name cannot restore a deleted playlist');
+      await Promise.all([respond('confirm',false),nameInput.press('Escape')]);
+      assert.equal(await editor.isVisible(),true);
+      await nameInput.fill('已删除原件的草稿');
+      pass('The only remaining copy of a deleted playlist stays protected after reverting its name');
       const deletedMessage=await feedback.textContent();
       await page.route(base+'/api/playlists?summary=true',r=>r.fulfill({status:503,json:{detail:'暂时无法另存'}}),{times:1});
       await page.locator('#playlist-save-copy').click();
