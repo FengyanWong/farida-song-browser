@@ -104,6 +104,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Long group titles retain their live label and resume the saved song and position with a whole emoji at the name limit');
     await startClick('#play-all');
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'play-all');
     assert.equal(await page.locator('#player-queue li').count(),all.length);
     assert.equal(await page.locator('#player-position').textContent(),`1 / ${all.length}`);
     await page.locator('#player-toggle').click();const pausedCount=requests.length;
@@ -125,6 +126,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.waitForFunction(()=>document.querySelector('#page-number').textContent.startsWith('2 /'));
     await startClick('[data-play]');
     assert.equal(await page.locator('#player-position').textContent(),`41 / ${all.length}`);
+    assert.ok(await page.locator('[data-play]').first().evaluate(el=>el===document.activeElement));
     await page.locator('#player-close').click();
     pass('Clicking a song on page two starts at its correct position in the complete queue');
 
@@ -141,9 +143,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const queueLookup=url=>url.pathname==='/api/play-queue';
     const failLookup=(route,detail)=>route.fulfill({status:503,json:{detail}});
     await page.route(queueLookup,route=>failLookup(route,'当前队列读取失败'),{times:1});
-    await page.locator('#play-all').click();
+    await page.locator('#play-all').press('Enter');
     await until(async()=>await page.locator('#toast').textContent()==='当前队列读取失败');
     assert.equal(await page.locator('#play-all').isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'play-all','Enter should retry a failed Play All lookup');
+    await page.route(queueLookup,async route=>{
+      await page.locator('#search').focus();
+      await failLookup(route,'队列重试失败');
+    },{times:1});
+    await page.keyboard.press('Enter');
+    await until(async()=>await page.locator('#toast').textContent()==='队列重试失败');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
+    pass('Enter retries a failed Play All lookup and respects focus moved to Search');
 
     let releaseLookup;
     const gate=new Promise(resolve=>{releaseLookup=resolve;});
@@ -201,8 +212,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await playAllDuring(async()=>{
       await video.evaluate(v=>{v.loop=false;});
       await until(()=>requests.at(-1)===saved.items[1].id);
+      await page.locator('#search').focus();
     });
     await until(()=>requests.at(-1)===all[0].id);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
     assert.equal(await page.locator('#player-position').textContent(),'1 / 3');
     pass('Manual queue picks, Previous and Next override an older Play All request; a natural track ending lets the requested queue start');
     await page.locator('#player-close').click();

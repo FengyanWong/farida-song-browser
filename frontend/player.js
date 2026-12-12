@@ -597,7 +597,8 @@ export class PlaylistPlayer {
   async fromResults(id) {
     if (!this.canPlay()) return;
     const request=this.beginQueueRequest();
-    $('#play-all').disabled=true;
+    const button=$('#play-all'), hadFocus=id===undefined && document.activeElement===button;
+    button.disabled=true;
     let items;
     try {
       items=await this.results();
@@ -605,7 +606,10 @@ export class PlaylistPlayer {
       if(request===this.queueRequest)toast(error.message);
       return;
     } finally {
-      if(request===this.queueRequest)$('#play-all').disabled=false;
+      if(request===this.queueRequest) {
+        button.disabled=false;
+        if (hadFocus && document.activeElement===document.body) button.focus({preventScroll:true});
+      }
     }
     if(request!==this.queueRequest)return;
     try {this.start(items,'当前筛选结果',id);}
