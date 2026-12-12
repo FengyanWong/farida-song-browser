@@ -177,8 +177,13 @@ export class PlaylistPlayer {
       this.beginQueueRequest();
       this.playWithHistory(target);
     };
-    $('#playlist-items').onclick=event=>this.editItem(event);
-    this.playlistDrag=bindPlaylistDrag($('#playlist-items'),{
+    const playlistItems=$('#playlist-items');
+    playlistItems.onclick=event=>this.editItem(event);
+    playlistItems.onkeydown=event=>{
+      // Focus moves to the next Remove button. Require a fresh press to remove another song.
+      if(event.key==='Enter' && event.repeat && event.target.matches('[data-remove]'))event.preventDefault();
+    };
+    this.playlistDrag=bindPlaylistDrag(playlistItems,{
       getItems:()=>this.editing?.items||[],
       onMove:(from,to)=>this.moveItem(from,to)
     });
