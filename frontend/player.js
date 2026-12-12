@@ -10,6 +10,11 @@ function hidePlaybackPrompt(button) {
   button.hidden=true;
 }
 
+function revealQueueButton(list, button) {
+  // The positioned queue is already the button's offset parent.
+  list.scrollTop=button.offsetTop-45;
+}
+
 function playlistNameForSave(edit,inputName) {
   if (inputName!==edit.savedInputName) return inputName;
   return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
@@ -209,8 +214,6 @@ export class PlaylistPlayer {
     if (this.compact) this.releaseQueueRows();
     else if (!$('#music-player').hidden && this.queue.length && !list.childElementCount) {
       this.renderQueue();
-      const selected=this.queueButton(list,this.index);
-      if(selected)list.scrollTop=selected.offsetTop-list.offsetTop-45;
     }
     if(persist)this.persistPreferences();
   }
@@ -319,8 +322,10 @@ export class PlaylistPlayer {
       const item=this.queue[index];
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
     }).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
-    this.setQueueTabStop(this.queueButton(list,this.index) || list.querySelector('button'));
+    const selected=this.queueButton(list,this.index);
+    this.setQueueTabStop(selected || list.querySelector('button'));
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
+    else if (selected && (!searchOnly || !query)) revealQueueButton(list,selected);
   }
   status(message) {$('#player-status').textContent=message;}
   failure(message) {
@@ -685,7 +690,7 @@ export class PlaylistPlayer {
     // When browsing with the keyboard, automatic playback keeps the focused row in view.
     if (selected && !list.contains(document.activeElement)) {
       this.setQueueTabStop(selected);
-      list.scrollTop=selected.offsetTop-list.offsetTop-45;
+      revealQueueButton(list,selected);
     }
     this.status('正在读取视频…');
     try {

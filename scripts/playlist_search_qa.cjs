@@ -828,8 +828,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-queue-search').fill('no-match-for-keyboard-test-1234');
     assert.equal(await page.locator('#player-queue button').count(),0);
     pass('The full '+all.length+'-song queue uses one tab stop, Shift+Tab returns to the browsed song, and Space plays it');
-    await page.locator('#player-queue-search').fill('');
+    await page.locator('#player-queue-search').press('Escape');
     const queue=page.locator('#player-queue'),draftRows=page.locator('#playlist-items');
+    const currentVisible=()=>queue.evaluate(list=>{
+      const bounds=list.getBoundingClientRect(), current=list.querySelector('[aria-current]').getBoundingClientRect();
+      return current.top>=bounds.top && current.bottom<=bounds.bottom;
+    });
+    assert.ok(await currentVisible(),'Clearing search should reveal the playing song');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-queue-search');
+    pass('Clearing a queue search reveals the current song without taking focus from search');
     const queueElements=await queue.locator('*').count();
     assert.ok(queueElements>=5*all.length);
     await page.locator('#player-save').click();await editor.waitFor();
@@ -841,11 +848,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await queue.locator('*').count(),0);
     await page.locator('#player-compact').click();
     assert.equal(await queue.locator('*').count(),queueElements);
+    assert.ok(await currentVisible());
     assert.equal(await queue.locator('[aria-current]').getAttribute('data-queue-index'),String(all.length-1));
     await page.locator('#player-close').click();assert.equal(await queue.locator('*').count(),0);
     await page.locator('#player-remembered').click();
     await until(async()=>await queue.locator('*').count()===queueElements);
     assert.equal(await queue.locator('[aria-current]').getAttribute('data-queue-index'),String(all.length-1));
+    assert.ok(await currentVisible());
     pass('Closing the editor releases '+draftElements+' song elements; compact or stopped playback releases '+queueElements+' and restores the current song on demand');
     await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output},null,2));
