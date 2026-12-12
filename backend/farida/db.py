@@ -250,8 +250,8 @@ SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.sourc
 OVERVIEW_JOB_LIMIT = 10
 
 PLAYABLE = "p.active=1 AND v.verification_status='verified' AND v.availability_status='available'"
-PLAYBACK_URL = (f"CASE WHEN {PLAYABLE} THEN 'https://www.bilibili.com/video/' || p.video_bvid "
-                "|| '/?p=' || p.part_number END AS playback_url")
+PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
+PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
 
 # A missing caption still needs a visible label. Keep grouping based on actual song titles.
 DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
@@ -1118,7 +1118,7 @@ class Database:
     def playlist_copy_links(self, clip_ids):
         # A saved CID stays the same when a multipart video is reordered.
         # Join in draft order and read all current part numbers in one snapshot.
-        sql = ("SELECT " + PLAYBACK_URL + " FROM json_each(?) requested"
+        sql = ("SELECT " + PART_URL + " FROM json_each(?) requested"
                " CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid"
                f" WHERE {PLAYABLE} ORDER BY requested.key")
         with self.connect() as con:
