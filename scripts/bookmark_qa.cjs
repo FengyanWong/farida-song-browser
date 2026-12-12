@@ -18,13 +18,13 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   const token=(await(await fetch(base+'/api/session')).json()).token;
   const mark=async(id,bookmarked)=>{assert.equal((await fetch(base+'/api/clips/'+encodeURIComponent(id)+'/bookmark',{method:'PATCH',headers:{'Content-Type':'application/json','X-Farida-Token':token},body:JSON.stringify({bookmarked})})).status,200);};
   browser=await chromium.launch({channel:'msedge',headless:true});
-  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   let reads=0,patches=0,overviewReads=0;
   page.on('request',req=>{
    const u=new URL(req.url());if(u.pathname==='/api/clips')reads++;
    if(u.pathname==='/api/overview')overviewReads++;if(u.pathname.endsWith('/bookmark'))patches++;
   });
-  await page.route('**/*',route=>{
+  await context.route('**/*',route=>{
    const u=new URL(route.request().url());if(u.origin!==base)return route.abort();
    if(u.pathname.startsWith('/api/auth'))return route.fulfill({json:{state:'connected',stored:true,account:{uid:'123',name:'收藏测试'}}});
    return route.continue();
@@ -115,6 +115,22 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await stars.first().focus();await stars.first().press('Enter');await page.locator('#empty-state').waitFor();
   assert.equal(await focused(),'clip-filter');assert.equal(await stars.count(),0);
   console.log('Favorites repaginates after removing its last page, keeps other selections, focuses the nearest star, and returns focus to the filter when empty.');
+  // Swapping two stars leaves the overview total unchanged.
+  await mark(clips[0],true);await mark(clips[2],true);
+  await page.reload();await until(async()=>await stars.count()===2);
+  const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));
+  await peer.goto(base);
+  for(const id of [clips[0],clips[2]])await page.locator('[data-select="'+id+'"]').check();
+  for(const id of [clips[1],clips[0]]){
+   const star=peer.locator('[data-bookmark="'+id+'"]');
+   await star.click();await until(async()=>await star.getAttribute('aria-pressed')===String(id===clips[1]));
+  }
+  await activeStar(clips[1]).waitFor({timeout:5000});
+  await activeStar(clips[0]).waitFor({state:'detached',timeout:5000});
+  assert.equal(await page.locator('#selected-count').textContent(),'已选择 1 项');
+  assert.ok(await page.locator('[data-select="'+clips[2]+'"]').isChecked());
+  await peer.close();
+  console.log('Favorites reflects swapped stars in another window and drops only the unstarred selection.');
   assert.deepEqual(errors,[]);await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
  }finally{if(browser)await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore'});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

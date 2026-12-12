@@ -219,21 +219,24 @@ async function loadOverview() {
   renderJob();if(state.view==='sources')renderSources();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
-// Title and group edits can change search results without changing any overview counts.
+// Renames, regrouping and swapped stars can change results without changing any overview counts.
 let catalogChannel;
 try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
 catalogChannel?.addEventListener('message',async ({data})=>{
   if (state.stopping) return;
-  const id=data?.titleId, selection=state.selected.get(id);
+  const id=data?.titleId ?? (state.filter==='bookmarked' ? data?.bookmarkId : undefined);
+  const selection=state.selected.get(id);
   if (selection) {
-    // A rename can remove the selected song from these results. Save replies can arrive
-    // out of order, so read the current title before refreshing the other rows.
+    // A selection may be off-page. Check the saved state because writes can reply out of order.
     const request=Symbol(), previous=selection.clip;
-    selection.titleRequest=request;
+    selection.catalogRequest=request;
     try {
       const clip=await api('/api/clips/'+encodeURIComponent(id));
-      if (selection.titleRequest===request && selection.clip===previous && state.selected.get(id)===selection)
-        selection.clip={...previous,display_song_title:clip.display_song_title};
+      if (selection.catalogRequest===request && state.selected.get(id)===selection) {
+        if (state.filter==='bookmarked' && !clip.bookmarked) {
+          state.selected.delete(id);updateSelection();
+        } else if (selection.clip===previous) selection.clip={...previous,display_song_title:clip.display_song_title};
+      }
     } catch { /* Keep the selection and still refresh the catalog. */ }
   }
   refreshCatalog=true;
@@ -450,6 +453,7 @@ async function toggleBookmark(button) {
   try {
     const result=await api('/api/clips/'+encodeURIComponent(id)+'/bookmark',{
       method:'PATCH',body:JSON.stringify({bookmarked:!clip.bookmarked})});
+    catalogChannel?.postMessage({bookmarkId:id});
     bookmarksDuringRead?.set(id,result.bookmarked);
     // A refresh may have moved the recording while the request was pending.
     let current=state.clips.items[index];
