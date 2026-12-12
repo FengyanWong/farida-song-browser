@@ -69,6 +69,25 @@ def test_source_page_totals_only_filter_by_bookmarks_when_requested(db, source, 
         assert db.clips(**filters, page=3)["total"] == total
 
 
+def test_source_filter_uses_current_memberships_between_overviews(db, source, video):
+    other = db.source(2)
+    db.save_video(source, video, [])
+    video["staff"] = [{"mid": int(other["uid"]), "name": other["display_name"]}]
+    shared = {**video, "bvid": "BV0000000001"}
+    db.save_video(other, shared, [])
+    db.save_video(other, {**video, "bvid": "BV0000000002"}, [])
+    filters = {"source_id": source["id"]}
+    assert db.overview(compact=True)["submissions"] == 3
+    assert db.clips(**filters)["total"] == 2
+
+    db.save_video(source, shared, [])
+    expected = [f"{bvid}:{cid}" for bvid in (shared["bvid"], video["bvid"]) for cid in (100, 200)]
+    assert [row["id"] for row in db.clips(**filters)["items"]] == expected
+    assert [row["id"] for row in db.playback_queue(**filters)] == expected
+    with db.export_rows("json", status="all", **filters) as rows:
+        assert [row["id"] for row in rows] == expected
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, video, grouped):
     with TestClient(create_app(settings, scan_on_start=False)) as client:

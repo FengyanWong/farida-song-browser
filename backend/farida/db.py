@@ -452,6 +452,7 @@ class Database:
     def __init__(self, path):
         self.path = Path(path)
         self._majority_status = None
+        self._small_sources = set()
 
     @contextmanager
     def connect(self):
@@ -825,8 +826,9 @@ class Database:
                 clauses.append("p.part_number=?")
                 args.append(part)
         if source_id is not None:
-            # Narrow text searches before normalizing metadata. Extra filters may offer a more selective index.
-            if text_search and not any((bookmarked, uploader, after, before)):
+            # Start with a smaller source when the status filter would scan most of the catalog.
+            broad = status in ("all", self._majority_status) and source_id in self._small_sources
+            if (text_search or broad) and not any((reference, bookmarked, uploader, after, before)):
                 clauses.append("p.video_bvid IN (SELECT video_bvid FROM memberships WHERE source_id=?)")
             else:
                 clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
@@ -1369,6 +1371,8 @@ class Database:
                 FROM videos v GROUP BY v.uploader_uid ORDER BY name, uid
             """)))
             sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
+            self._small_sources = {source["id"] for source in sources
+                                   if source["submissions"] * 2 < counts["submissions"]}
         if compact:
             # Only the collector/resume endpoint needs the checkpoint traversal history.
             for job in jobs:
