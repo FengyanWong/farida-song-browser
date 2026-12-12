@@ -294,8 +294,26 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     async function action(name){await page.evaluate(name=>window.mediaActions.get(name)(),name);}
     const metadata=await page.evaluate(()=>{const m=navigator.mediaSession.metadata;return [m.title,m.artist,m.artwork.length];});
     assert.deepEqual(metadata,[all[0].display_song_title,all[0].uploader_name,0]);
-    await action('pause');await page.waitForFunction(()=>document.querySelector('#song-video').paused&&navigator.mediaSession.playbackState==='paused');
-    await action('play');await ready();await action('play');assert.equal(plays.length,beforeMedia+1);
+    for(const system of [false,true]){
+      await page.evaluate(async system=>{
+        const send=window.fetch;
+        window.fetch=async(...args)=>{
+          const response=await send(...args);
+          if(!args[0].startsWith('/api/play-queue?'))return response;
+          const result=await response.json();
+          // Deliver Play All after the command but before the browser dispatches the pause event.
+          if(system)window.mediaActions.get('pause')();
+          else document.querySelector('#player-toggle').click();
+          response.json=async()=>result;
+          return response;
+        };
+        try{await document.querySelector('#play-all').onclick();}finally{window.fetch=send;}
+      },system);
+      assert.equal(await page.locator('#player-position').textContent(),'1 / 3','Pause must keep the current playlist');
+      await page.waitForFunction(()=>document.querySelector('#song-video').paused&&navigator.mediaSession.playbackState==='paused');
+      await action('play');await ready();await action('play');assert.equal(plays.length,beforeMedia+1);
+    }
+    pass('Page and system Pause override an older Play All response before the pause event fires');
     await action('nexttrack');await until(()=>plays.length===beforeMedia+2);await ready();
     assert.equal(plays.at(-1),all[1].id);
     assert.equal(await page.evaluate(()=>navigator.mediaSession.metadata.title),all[1].display_song_title);

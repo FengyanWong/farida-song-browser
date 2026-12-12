@@ -156,7 +156,7 @@ export class PlaylistPlayer {
     $('#player-next').onclick=()=>this.next(false);
     $('#player-retry').onclick=()=>this.retry();
     $('#player-resume').onclick=()=>this.resume(this.generation);
-    $('#player-toggle').onclick=()=>{if(this.failed){this.retry();return;}if(this.video.getAttribute('src'))this.video.paused?this.resume(this.generation):this.video.pause();};
+    $('#player-toggle').onclick=()=>{if(this.failed){this.retry();return;}if(this.video.getAttribute('src'))this.video.paused?this.resume(this.generation):this.pause();};
     $('#player-compact').onclick=()=>this.setCompact(!this.compact);
     const queueList = $('#player-queue');
     queueList.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
@@ -765,6 +765,11 @@ export class PlaylistPlayer {
     };
     this.video.src=this.segments[this.segment].url;
     this.resume(generation,true);
+  }
+  pause() {
+    this.video.pause();
+    // Cancel an older queue lookup now, before the browser delivers the pause event.
+    this.beginQueueRequest();
   }
   async resume(generation,automatic=false) {
     if (generation!==this.generation || !this.canPlay()) return;

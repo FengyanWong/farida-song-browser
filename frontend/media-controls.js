@@ -14,7 +14,7 @@ export function connectMediaControls(player) {
     player.handlingFailure !== player.generation && !video.error && video.hasAttribute('src');
   const actions = {
     play() { if (ready() && video.paused) player.resume(player.generation); },
-    pause() { if (current() && !video.paused) video.pause(); },
+    pause() { if (current() && !video.paused) player.pause(); },
     nexttrack() { if (ready()) player.next(false); },
     previoustrack() { if (ready()) player.previous(); }
   };
