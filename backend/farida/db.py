@@ -401,7 +401,9 @@ def text_search_page(con, columns, where, args, order, offset, size):
     page_ids = []
     total = 0
     end = offset + size
-    for total, (clip_id,) in enumerate(con.execute(ordered, args), start=1):
+    matches = con.execute(ordered, args)
+    matches.row_factory = None
+    for total, (clip_id,) in enumerate(matches, start=1):
         if offset < total <= end:
             page_ids.append(clip_id)
     if not page_ids:
