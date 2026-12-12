@@ -1411,7 +1411,10 @@ function reloadVisibleHistory() {
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};
 historyDialog.addEventListener('close',()=>{if(!historyDialog.open)invalidateHistory();});
 document.addEventListener('visibilitychange',()=>{if(historyDialog.open)reloadVisibleHistory();});
-historyChannel?.addEventListener('message',event=>{if(event.data==='reset' && historyDialog.open)reloadVisibleHistory();});
+historyChannel?.addEventListener('message',({data})=>{
+  if (data==='reset' && historyDialog.open) reloadVisibleHistory();
+  else if (data==='played') loadListeningHistory();
+});
 $('#listening-history-refresh').onclick=loadListeningHistory;
 $('#listening-history-list').onclick=event=>{
   const button=event.target.closest('[data-history-play]');if(!button||button.disabled)return;
@@ -1429,4 +1432,7 @@ $('#listening-history-clear').onclick=async()=>{
   await loadListeningHistory();
   if (failure && historyDialog.open) $('#listening-history-error').textContent=failure;
 };
-document.addEventListener('farida-history-change',()=>{if($('#listening-history-dialog').open)loadListeningHistory();});
+document.addEventListener('farida-history-change',()=>{
+  historyChannel?.postMessage('played');
+  loadListeningHistory();
+});

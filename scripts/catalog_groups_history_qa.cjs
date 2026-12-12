@@ -178,6 +178,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.equal((await(await replay).json()).saved,true);
       assert.deepEqual((await api(historyPath)).items.map(item=>item.id),[localQueue[0].id]);
       await recent.locator('#player-close').click();
+      await page.locator('.history-play').first().waitFor({timeout:5000});
+      assert.deepEqual(await page.locator('.history-play').evaluateAll(rows=>rows.map(row=>row.dataset.historyPlay)),[localQueue[0].id]);
+      assert.ok(await page.locator('#listening-history-empty').isHidden());
+      pass('A song played in another window appears in the open listening history without a manual refresh');
       await page.locator('#listening-history-dialog .close-dialog').first().click();
       await api(historyPath,'DELETE');
     } finally {await recent.close();}
