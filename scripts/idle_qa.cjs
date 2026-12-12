@@ -203,8 +203,11 @@ async function until(test) {
     await retryPage.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==base)return route.abort();
-      if(url.pathname==='/api/session' && ++sessions<=2)
+      if(url.pathname==='/api/session' && ++sessions<=4) {
+        if (sessions===3) await retryPage.keyboard.press('Enter'); // Already connecting.
+        if (sessions===4) await retryPage.locator('#account-toggle').focus();
         return route.fulfill({status:503,json:{detail:'本地服务正在启动'}});
+      }
       if(url.pathname==='/api/overview'){
         if(++statusReads===1)return route.fulfill({status:503,json:{detail:'目录正在打开'}});
         await statusGate;
@@ -217,19 +220,27 @@ async function until(test) {
       return route.continue();
     });
     await retryPage.goto(base+'/#sources');
-    await until(()=>sessions===2);
-    assert.equal(await retryPage.locator('#retry-session').isVisible(),true);
+    const retry=retryPage.locator('#retry-session');
+    await until(async()=>sessions===2 && await retry.isEnabled());
+    assert.equal(await retry.isVisible(),true);
     assert.deepEqual([authChecks,playlistReads],[0,0]);
-    await retryPage.locator('#retry-session').click();
+    await retry.press('Enter');
+    await until(async()=>sessions===3 && await retry.isEnabled());
+    assert.equal(await retryPage.evaluate(()=>document.activeElement.id),'retry-session','Enter should retry another failed connection');
+    await retryPage.keyboard.press('Enter');
+    await until(async()=>sessions===4 && await retry.isEnabled());
+    assert.equal(await retryPage.evaluate(()=>document.activeElement.id),'account-toggle');
+    await retry.press('Enter');
     await retryPage.locator('#sources-view').waitFor({state:'visible'});
+    assert.equal(await retryPage.evaluate(()=>document.activeElement.dataset.view),'sources');
     await until(async()=>await retryPage.locator('#notice').textContent().then(text=>text.includes('自动重试')));
     assert.equal(await retryPage.locator('#connection-retry').isVisible(),false);
     allowStatus();
     await retryPage.locator('#source-list .source-card').first().waitFor();
     assert.equal(await retryPage.locator('#notice').isVisible(),false);
-    assert.deepEqual([sessions,authChecks,playlistReads],[3,1,1]);
+    assert.deepEqual([sessions,authChecks,playlistReads],[5,1,1]);
     await retryPage.close();
-    console.log('Passed: startup retries a transient session failure, keeps the requested Sources tab, and recovers its initial overview without a duplicate login check');
+    console.log('Passed: Enter retries failed connections, preserves newer focus and reaches Sources without a duplicate login check');
     await page.close();await until(()=>server.exitCode!==null);assert.equal(server.exitCode,0);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({idleFrames,intervalMs:2160,inactiveTicks:0,backgroundOverviewRequests:0,activeAndIdlePolling:true,restoredOnPageshow:true,deniedStoragePetLayouts:[1,2],errors}));

@@ -1251,7 +1251,8 @@ async function initializeApp() {
   if(connecting || state.token || state.stopping)return;
   connecting=true;clearTimeout(sessionRetryTimer);
   const retry=$('#retry-session');
-  retry.disabled=true;
+  // Keep keyboard focus on Retry while the connecting guard ignores duplicate attempts.
+  retry.setAttribute('aria-disabled','true');
   let session;
   try {
     session=await api('/api/session');
@@ -1263,8 +1264,9 @@ async function initializeApp() {
     }
     return;
   } finally {
-    connecting=false;retry.disabled=false;
+    connecting=false;retry.removeAttribute('aria-disabled');
   }
+  const retryFocused=document.activeElement===retry;
   $('#connection-retry').hidden=true;
   state.token=session.token;
   if(session.version)$('#app-version').textContent=' 应用版本 v'+session.version;
@@ -1284,6 +1286,8 @@ async function initializeApp() {
   await Promise.all([overview,playlistPlayer.initialize()]);
   readRoute();
   initialViewReady=true;
+  if (retryFocused && (document.activeElement===retry || document.activeElement===document.body))
+    $('.nav-item.active').focus({preventScroll:true});
 }
 $('#retry-session').onclick=initializeApp;
 await initializeApp();
