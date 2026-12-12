@@ -67,6 +67,28 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await first.focus();await first.press('Enter');await until(async()=>await first.getAttribute('aria-pressed')==='true');
   deliverOld.release();await until(async()=>await first.evaluate(el=>el!==window.originalStar));
   assert.equal(await first.getAttribute('aria-pressed'),'true');assert.equal(await focused(),firstId);
+  async function refreshFocusedStar(){
+   const previous=await first.elementHandle();
+   await page.evaluate(()=>{
+    const peer=new BroadcastChannel('farida-catalog');
+    peer.postMessage({reviewed:true});peer.close();
+   });
+   await until(()=>previous.evaluate(button=>!button.isConnected));
+   assert.equal(await focused(),firstId);
+  }
+  const beforeSpace=patches;
+  await page.keyboard.down('Space');
+  await refreshFocusedStar();await refreshFocusedStar();
+  assert.equal(patches,beforeSpace);
+  await page.keyboard.up('Space');
+  await until(async()=>await first.getAttribute('aria-pressed')==='false');
+  assert.equal(patches,beforeSpace+1);
+  await page.keyboard.down('Space');await refreshFocusedStar();
+  await stars.nth(1).focus();await first.focus();await page.keyboard.up('Space');
+  assert.equal(await first.getAttribute('aria-disabled'),null,'Moving focus cancels the press');
+  await first.press('Space');await until(async()=>await first.getAttribute('aria-pressed')==='true');
+  assert.equal(patches,beforeSpace+2);
+  console.log('Holding Space across two catalog refreshes toggles the original star once on release.');
   const fromOldPage=await holdPatch();await first.press('Enter');await fromOldPage.started;
   await page.locator('#next-page').click();await until(async()=>await idOf(stars.first())!==firstId);
   const secondId=await idOf(stars.first()),second=activeStar(secondId);touched.add(secondId);
@@ -121,12 +143,16 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));
   await peer.goto(base);
   for(const id of [clips[0],clips[2]])await page.locator('[data-select="'+id+'"]').check();
+  const beforeRemoval=patches;
+  await activeStar(clips[0]).focus();await page.keyboard.down('Space');
   for(const id of [clips[1],clips[0]]){
    const star=peer.locator('[data-bookmark="'+id+'"]');
    await star.click();await until(async()=>await star.getAttribute('aria-pressed')===String(id===clips[1]));
   }
   await activeStar(clips[1]).waitFor({timeout:5000});
   await activeStar(clips[0]).waitFor({state:'detached',timeout:5000});
+  await page.keyboard.up('Space');
+  assert.equal(patches,beforeRemoval,'Releasing Space must not toggle a neighboring favorite');
   assert.equal(await page.locator('#selected-count').textContent(),'已选择 1 项');
   assert.ok(await page.locator('[data-select="'+clips[2]+'"]').isChecked());
   await peer.close();

@@ -230,6 +230,7 @@ try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
 catalogChannel?.addEventListener('message',async ({data})=>{
   if (state.stopping) return;
   if (data?.restored) {
+    heldStar=null;
     cancelPendingDetail();
     if (state.selected.size) clearSelection();
   }
@@ -452,6 +453,25 @@ function restoreCatalogFocus(previous) {
   }
   target?.focus({preventScroll:true});
 }
+// Replacing a focused button between Space down and up cancels its native click.
+let heldStar;
+$('#clip-rows').addEventListener('keydown',event=>{
+  if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
+  heldStar=event.target.closest('button[data-bookmark]:not([aria-disabled="true"])');
+});
+window.addEventListener('blur',()=>{heldStar=null;});
+document.addEventListener('focusin',event=>{
+  if (heldStar && event.target.dataset.bookmark!==heldStar.dataset.bookmark) heldStar=null;
+});
+document.addEventListener('keyup',event=>{
+  if (event.key!==' ') return;
+  const original=heldStar, button=event.target;
+  heldStar=null;
+  if (!original || original.isConnected || event.defaultPrevented || button!==document.activeElement ||
+      button.dataset.bookmark!==original.dataset.bookmark) return;
+  event.preventDefault();
+  if (button.getAttribute('aria-pressed')===original.getAttribute('aria-pressed')) button.click();
+});
 async function toggleBookmark(button) {
   const id=button.dataset.bookmark, index=Number(button.closest('tr').querySelector('[data-select]').value);
   const clip=state.clips?.items[index];
