@@ -456,12 +456,15 @@ function restoreCatalogFocus(previous) {
 // Replacing a focused control between Space down and up cancels its native click.
 let heldClipControl;
 function sameClipControl(a,b) {
+  // The group index can change when another song moves ahead of it.
+  if (a.dataset.group!==undefined)
+    return b.dataset.group!==undefined && a.closest('tr').dataset.rowKey===b.closest('tr').dataset.rowKey;
   return a.dataset.select===b.dataset.select && a.dataset.bookmark===b.dataset.bookmark &&
     a.dataset.detail===b.dataset.detail;
 }
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
-  heldClipControl=event.target.closest('input[data-select],button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
+  heldClipControl=event.target.closest('input[data-select],button[data-group],button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
 });
 window.addEventListener('blur',()=>{heldClipControl=null;});
 document.addEventListener('focusin',event=>{
@@ -475,6 +478,7 @@ document.addEventListener('keyup',event=>{
       !sameClipControl(original,control)) return;
   event.preventDefault();
   if (original.dataset.select!==undefined && control.checked!==original.checked) return;
+  if (original.dataset.group!==undefined && control.getAttribute('aria-expanded')!==original.getAttribute('aria-expanded')) return;
   if (original.dataset.bookmark!==undefined && control.getAttribute('aria-pressed')!==original.getAttribute('aria-pressed')) return;
   control.click();
 });

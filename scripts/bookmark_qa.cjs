@@ -111,7 +111,28 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   assert.equal(await second.getAttribute('aria-pressed'),'true');assert.equal(await focused(),secondId);
   console.log('A delayed GET cannot undo a confirmed star, and a delayed mutation from page one leaves the page-two action and focus intact.');
 
-  await page.locator('#group-songs').check();const group=page.locator('#clip-rows [data-group]').first();await group.click();
+  await page.locator('#group-songs').check();
+  const toggles=page.locator('#clip-rows [data-group]'),group=toggles.first(),moved=toggles.nth(1);
+  await group.focus();await page.keyboard.down('Space');
+  // A newly promoted song shifts the focused group down one row during the refresh.
+  await page.route('**/api/clips?*',async route=>{
+   const response=await route.fetch(),json=await response.json();
+   json.groups.unshift(json.groups.pop());
+   json.items.unshift(...json.items.splice(-json.groups[0].count));
+   await route.fulfill({response,json});
+  },{times:1});
+  await refreshFocusedRow(group,moved);
+  assert.equal(await moved.getAttribute('aria-expanded'),'false');
+  await page.keyboard.up('Space');
+  assert.equal(await moved.getAttribute('aria-expanded'),'true','Space should expand the same song at its new position');
+  assert.equal(await group.getAttribute('aria-expanded'),'false');
+  await page.keyboard.down('Space');await refreshFocusedRow(moved,group);
+  await page.locator('#clip-rows [data-select-group]').first().focus();await group.focus();await page.keyboard.up('Space');
+  assert.equal(await group.getAttribute('aria-expanded'),'true','Moving to the group checkbox cancels the press');
+  await page.keyboard.down('Space');await refreshFocusedRow(group);await group.click();await page.keyboard.up('Space');
+  assert.equal(await group.getAttribute('aria-expanded'),'false','Release must not undo a newer click');
+  await group.press('Space');assert.equal(await group.getAttribute('aria-expanded'),'true');
+  console.log('Space follows the same group across a reorder and cancels when focus changes.');
   const grouped=stars.first(),groupId=await idOf(grouped);touched.add(groupId);
   await grouped.evaluate(el=>window.groupedRow=el.closest('tr'));
   const groupReads=reads,previous=await grouped.getAttribute('aria-pressed');
