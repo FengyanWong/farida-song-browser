@@ -181,6 +181,19 @@ def test_flat_catalog_returns_filtered_total_when_page_offset_exceeds_sqlite_int
             assert response.json() == {"items": [], "page": page, "page_size": 2, "total": total}
 
 
+@pytest.mark.parametrize(("sort", "order"), [("newest", [4, 1, 2, 3]), ("oldest", [1, 2, 3, 4])])
+def test_date_pages_keep_multipart_uploads_in_order_across_tied_dates(db, source, video, sort, order):
+    for index in (2, 3, 1, 4):
+        upload = {**video, "bvid": f"BV{index:010d}", "pubdate": video["pubdate"] + (10 if index == 4 else 0)}
+        db.save_video(source, upload, [])
+
+    expected = [f"BV{index:010d}:{cid}" for index in order for cid in (100, 200)]
+    for page in range(1, 5):
+        result = db.clips(status="all", sort=sort, page=page, page_size=3, compact=True)
+        assert result["total"] == len(expected)
+        assert [row["id"] for row in result["items"]] == expected[(page - 1) * 3:page * 3]
+
+
 @pytest.mark.parametrize("bookmarked", [False, True])
 def test_restored_clips_with_tied_part_numbers_keep_the_same_page_order(db, source, video, bookmarked):
     pages = [*video["pages"], {**video["pages"][0], "cid": 300, "page": 3}]

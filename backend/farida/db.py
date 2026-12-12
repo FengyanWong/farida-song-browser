@@ -234,7 +234,7 @@ CLIP_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid
  JOIN annotations a ON a.clip_id=p.id
  LEFT JOIN user_state u ON u.clip_id=p.id """
 CLIP_FROM = " FROM parts p" + CLIP_JOINS
-# Walk uploads in date order and look up their parts until the first page is full.
+# Walk uploads in date order and look up their parts until the requested page is full.
 DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
  CROSS JOIN parts p INDEXED BY parts_video_part_active ON p.video_bvid=v.bvid
  CROSS JOIN annotations a ON a.clip_id=p.id"""
@@ -859,7 +859,8 @@ class Database:
             if q.strip() and reference is None:
                 items, total = text_search_page(con, columns, where, args, order, offset, page_size)
             else:
-                date_page = not offset and where == ACTIVE_CLIPS and sort in ("newest", "oldest")
+                # Limit the index walk to skipping one maximum-size page. Deep offsets lose its advantage.
+                date_page = offset <= 100 and where == ACTIVE_CLIPS and sort in ("newest", "oldest")
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
                 if offset or date_page:
