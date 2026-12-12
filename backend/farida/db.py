@@ -1152,25 +1152,27 @@ class Database:
         if targets:
             # Look up each requested (video, part number) pair directly.
             # A previously archived CID can share a part number with its replacement.
-            sql = ("SELECT requested.key AS ordinal," + QUEUE_COLUMNS
+            sql = ("SELECT " + QUEUE_COLUMNS + ", requested.key AS ordinal"
                    + " FROM json_each(?) requested CROSS JOIN parts p"
                    + " ON p.video_bvid=json_extract(requested.value,'$[0]')"
-                   + " AND p.part_number=json_extract(requested.value,'$[1]')" + CLIP_JOINS)
+                   + " AND p.part_number=json_extract(requested.value,'$[1]')" + CLIP_METADATA_JOINS)
             with self.connect() as con:
                 rows = con.execute(sql, (encode(list(targets)),))
                 del targets  # Release the lookup keys before accumulating queue items.
                 playable = [None] * target_count
-                # Skip the internal ordinal when building queue items.
-                columns = [column[0] for column in rows.description[1:]]
+                # Keep the ordinal last so zip skips it without slicing every row.
+                rows.row_factory = None
+                columns = [column[0] for column in rows.description[:-1]]
+                url_index = columns.index("playback_url")
                 for row in rows:
-                    ordinal = row[0]
+                    ordinal = row[-1]
                     found[ordinal] = 1
-                    if row["playback_url"]:
+                    if row[url_index]:
                         # Do not guess if an inconsistent catalog has two active CIDs.
                         if playable[ordinal] is not None:
                             playable[ordinal] = ambiguous
                         else:
-                            playable[ordinal] = dict(zip(columns, row[1:]))
+                            playable[ordinal] = dict(zip(columns, row))
         items = [item for item in playable if item is not None and item is not ambiguous]
         matched = found.count(1)
         return {"items": items, "invalid": invalid, "duplicates": duplicates,
