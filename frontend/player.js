@@ -252,6 +252,7 @@ export class PlaylistPlayer {
     };
     clear.onclick=()=>{input.value='';update();input.focus();};
     return {
+      get appliedQuery() {return appliedQuery;},
       read(searchOnly) {
         // Equivalent edits can skip the scan. A changed list still needs the current filter.
         const query=composing?appliedQuery:normalizeSearchText(input.value).trim().replace(/\s+/g,' ');
@@ -266,11 +267,11 @@ export class PlaylistPlayer {
       }
     };
   }
-  matchingIndexes(items,query) {
+  matchingIndexes(items,query,start=0) {
     if(!query)return items.map((_,index)=>index);
     const terms=query.split(' ');
     const matches=[];
-    for (let index=0;index<items.length;index++) {
+    for (let index=start;index<items.length;index++) {
       const item=items[index];
       // Refreshed metadata arrives on a new item object, even for the same clip ID.
       let text=searchTextByItem.get(item);
@@ -972,6 +973,7 @@ export class PlaylistPlayer {
       $('#playlist-copy-text').hidden = true;
       $('#playlist-copy-text').value = '';
     }
+    const previousQuery=this.playlistSearch.appliedQuery;
     const query=this.playlistSearch.read(searchOnly);
     if(query===null)return;
     const items=this.editing.items, list=$('#playlist-items');
@@ -981,7 +983,8 @@ export class PlaylistPlayer {
     };
     const removing=removed!==undefined, count=`${items.length} 首 · 按此顺序播放`;
     const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup(item,first+i)).join('');
-    const down=added && list.lastElementChild?.querySelector('[data-move="1"]');
+    const append=added && query===previousQuery;
+    const down=append && list.lastElementChild?.querySelector('[data-move="1"]');
     // With every previous song visible, only the new rows need rendering.
     if (down && !query && list.childElementCount===items.length-added) {
       down.disabled=false;
@@ -1006,14 +1009,14 @@ export class PlaylistPlayer {
       }
       return;
     }
-    let indexes=this.matchingIndexes(items,query);
-    $('#playlist-item-count').textContent=query?`${indexes.length} / ${items.length} 首 · 仅筛选显示`:count;
+    // With the same filter, only newly appended songs can add matches. An empty hint counts as zero.
+    const keep=query && down;
+    const indexes=this.matchingIndexes(items,query,append && query ? items.length-added : 0);
+    const visible=indexes.length+(keep?list.childElementCount:0);
+    $('#playlist-item-count').textContent=query?`${visible} / ${items.length} 首 · 仅筛选显示`:count;
     if (searchOnly && showsSearchResults(list, indexes, 'dragIndex')) return;
-    // A lookup can finish while a row has focus. Keep the existing buttons if the prefix still matches.
-    const keep=down && showsSearchResults(list,indexes.slice(0,list.childElementCount),'dragIndex');
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
-      indexes=indexes.slice(list.childElementCount);
       if (!indexes.length) return;
     }
     const markup=indexes.length?indexes.map(index=>rowMarkup(items[index],index)).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;

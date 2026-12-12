@@ -674,6 +674,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.match(await page.locator('#playlist-item-count').textContent(),query?new RegExp('^'+visible.length+' / 6 '):/^6 首/);
       if(!query)assert.equal(await editor.locator('[data-item="5"][data-move="1"]').isDisabled(),true);
     }
+    await composingSearch.fill('第一首');
+    await editor.locator('[data-remove="5"]').click();
+    assert.ok(await editor.locator('.playlist-search-empty').isVisible());
+    await addFiltered.click();await until(()=>saveButton.isEnabled());
+    assert.deepEqual(await visibleIndexes(),['5']);
+    assert.equal(await editor.locator('.playlist-search-empty').count(),0);
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^1 \/ 6 /);
     await close.last().click();
     pass('Adding songs keeps the focused row and enables moving it down even when search hides the new song');
 
