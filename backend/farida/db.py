@@ -299,7 +299,11 @@ def utc_timestamp(value):
     clock, fraction, offset = stamp.groups()
     try:
         parsed = datetime.fromisoformat(clock + ("+00:00" if offset == "Z" else offset))
-        utc = parsed.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
+        # Most catalog timestamps are already UTC. Reuse the validated clock text.
+        if parsed.tzinfo is timezone.utc:
+            utc = clock.replace(" ", "T")
+        else:
+            utc = parsed.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
     except (ValueError, OverflowError):
         return None
     # Keep sub-microsecond digits from backups while matching datetime's usual six places.

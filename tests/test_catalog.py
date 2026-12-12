@@ -11,7 +11,13 @@ from farida import classifier
 from farida.app import create_app
 from farida.backup import export_backup, restore_backup
 from farida.classifier import classify
-from farida.db import Database
+from farida.db import Database, utc_timestamp
+
+
+def test_utc_timestamp_validates_and_preserves_fractional_precision():
+    assert utc_timestamp("2024-02-29 12:34:56,123456700Z") == "2024-02-29T12:34:56.1234567+00:00"
+    assert utc_timestamp("2024-02-29T12:34:56.1-00:00") == "2024-02-29T12:34:56.100000+00:00"
+    assert utc_timestamp("2023-02-29T12:34:56+00:00") is None
 
 
 def test_default_sources_and_pending_identity(db):
