@@ -1174,6 +1174,14 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         });
         await view.goto(base+'/#catalog');
         await view.locator('#filter-button').click();
+        const firstDay=view.waitForResponse(response=>{
+          const url=new URL(response.url());
+          return url.pathname==='/api/clips' && url.searchParams.has('after');
+        });
+        await view.locator('#after').fill('0001-01-01');
+        const earliest=await firstDay;
+        assert.equal(earliest.status(),200,zone+' '+earliest.url());
+        assert.ok((await earliest.json()).total>0);
         for(const [day,start,end,exclusive=true] of boundaries){
           const filtered=view.waitForRequest(request=>{
             const url=new URL(request.url());
@@ -1201,7 +1209,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       ['2026-10-25','2026-10-24T23:00:00.000Z','2026-10-26T00:00:00.000Z'],
       ['9999-12-31','9999-12-31T00:00:00.000Z','9999-12-31',false]
     ]);
-    pass('Upload date filters end at the following local midnight across clock changes and support the final calendar date; backup filenames follow local dates');
+    pass('Upload filters accept the first and last calendar dates and use local midnight across clock changes. Backup filenames follow local dates.');
     await page.close();await until(()=>service.exitCode!==null || service.signalCode!==null);assert.equal(service.exitCode,0);
     fs.writeFileSync(path.join(root,'results.json'),JSON.stringify({checks,errors,output,packaged:!!exe,blockedExternalRequests:blocked.length},null,2));
   }finally{

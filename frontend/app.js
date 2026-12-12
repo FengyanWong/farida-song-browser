@@ -120,12 +120,13 @@ function parameters() {
     const boundary=new Date(value+'T00:00:00');
     // The midnight after a local date can be 23 or 25 hours from its start.
     if(key==='before')boundary.setHours(24,0,0,0);
-    if(!Number.isFinite(boundary.getTime()) || (key==='before' && boundary.getUTCFullYear()>9999)){
-      // If the next midnight exceeds the API's last year, keep the inclusive date.
-      result.set(key,value);
-    }else{
+    const year=boundary.getUTCFullYear();
+    if(year>=1 && year<=9999){
       result.set(key,boundary.toISOString());
       if(key==='before')result.set('before_exclusive','true');
+    }else{
+      // At either calendar limit, local midnight can fall outside the API's UTC years.
+      result.set(key,value);
     }
   }
   if(state.filter==='bookmarked')result.set('bookmarked','true');
