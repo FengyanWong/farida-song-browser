@@ -806,7 +806,8 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   for (const input of groups) {
     const ids=groupClipIds(input);
     let count=0;
-    if (totalSelected) {
+    // Later groups still need their checkboxes cleared after all selected IDs are accounted for.
+    if (selected<totalSelected) {
       for (const id of ids) if (state.selected.has(id)) count++;
     }
     selected+=count;
