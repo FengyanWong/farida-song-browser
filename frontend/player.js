@@ -1046,7 +1046,8 @@ export class PlaylistPlayer {
       }
       return;
     }
-    if (removed && query===previousQuery && removed.row.previousElementSibling) {
+    const removedMatch=removed && query===previousQuery;
+    if (removedMatch && list.childElementCount>1) {
       // Only later matches shift, each by one position in the full playlist.
       const suffix=[];
       let row=removed.row;
@@ -1079,7 +1080,8 @@ export class PlaylistPlayer {
     }
     // With the same filter, only newly appended songs can add matches. An empty hint counts as zero.
     const keep=query && down;
-    const indexes=this.matchingIndexes(items,query,append && query ? items.length-added : 0);
+    // If the only match was removed, the unchanged search has no results left.
+    const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0);
     const visible=indexes.length+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
     if (searchOnly && showsSearchResults(list, indexes, 'dragIndex', items.length)) return;

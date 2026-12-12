@@ -717,6 +717,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await editor.locator('[data-remove="3"]').click();
     assert.ok(await editor.locator('[data-item="1"][data-move="1"]').isEnabled());
     assert.match(await page.locator('#playlist-item-count').textContent(),/^2 \/ 3 /);
+    await editor.locator('[data-remove="0"]').press('Enter');
+    assert.deepEqual(await visibleIndexes(),['0']);
+    assert.ok(await editor.locator('[data-remove="0"]').evaluate(button=>button===document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.ok(await editor.locator('.playlist-search-empty').isVisible());
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^0 \/ 1 /);
+    assert.ok(await composingSearch.evaluate(input=>input===document.activeElement));
+    await composingSearch.press('Escape');assert.deepEqual(await visibleIndexes(),['0']);
     await Promise.all([respond('confirm',true),close.last().click()]);
     pass('Filtered removal keeps earlier rows, renumbers later matches and allows moving past a hidden final song');
 
