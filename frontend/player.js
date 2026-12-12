@@ -40,12 +40,18 @@ function normalizeSearchQuery(value) {
   return /\s/.test(query)?[...new Set(query.split(/\s+/))].join(' '):query;
 }
 
+function songRows(items, indexes, rowMarkup) {
+  const rows=indexes ? indexes.map(index=>rowMarkup(items[index],index)) : items.map(rowMarkup);
+  return rows.join('');
+}
+
 function showsSearchResults(list, indexes, indexKey, total) {
+  const count = indexes?.length ?? total;
   let row = list.firstElementChild;
-  if (!indexes.length) return row?.classList.contains('playlist-search-empty');
-  if (list.childElementCount !== indexes.length) return false;
+  if (!count) return row?.classList.contains('playlist-search-empty');
+  if (list.childElementCount !== count) return false;
   // Search preserves order. If every song is visible, only the empty hint can mimic a one-song list.
-  if (indexes.length === total) return !row.classList.contains('playlist-search-empty');
+  if (count === total) return !row.classList.contains('playlist-search-empty');
   for (const index of indexes) {
     if (row.firstElementChild?.dataset[indexKey] !== String(index)) return false;
     row = row.nextElementSibling;
@@ -288,7 +294,8 @@ export class PlaylistPlayer {
     };
   }
   matchingIndexes(items,query,start=0) {
-    if(!query)return items.map((_,index)=>index);
+    // An unfiltered list can use the original items directly. An empty array means no matches.
+    if(!query)return null;
     const terms=query.split(' ');
     const matches=[];
     for (let index=start;index<items.length;index++) {
@@ -333,10 +340,9 @@ export class PlaylistPlayer {
       if (current) revealQueueButton(list,current);
       return;
     }
-    list.innerHTML=indexes.length?indexes.map(index=>{
-      const item=this.queue[index];
+    list.innerHTML=songRows(this.queue,indexes,(item,index)=>{
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
-    }).join(''):'<li class="playlist-search-empty">没有匹配的歌曲</li>';
+    }) || '<li class="playlist-search-empty">没有匹配的歌曲</li>';
     const selected=this.queueButton(list,this.index);
     this.setQueueTabStop(selected || list.querySelector('button'));
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
@@ -1087,14 +1093,14 @@ export class PlaylistPlayer {
     const keep=query && down;
     // If the only match was removed, the unchanged search has no results left.
     const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0);
-    const visible=indexes.length+(keep?list.childElementCount:0);
+    const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
     if (searchOnly && showsSearchResults(list, indexes, 'dragIndex', items.length)) return;
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
       if (!indexes.length) return;
     }
-    const markup=indexes.length?indexes.map(index=>rowMarkup(items[index],index)).join(''):`<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
+    const markup=songRows(items,indexes,rowMarkup) || `<li class="playlist-search-empty">${items.length?'没有匹配的歌曲':'在列表中勾选歌曲后加入歌单，或添加当前筛选结果。'}</li>`;
     if (keep) list.insertAdjacentHTML('beforeend',markup);
     else list.innerHTML=markup;
   }
