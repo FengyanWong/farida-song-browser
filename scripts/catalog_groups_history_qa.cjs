@@ -182,6 +182,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.deepEqual(await page.locator('.history-play').evaluateAll(rows=>rows.map(row=>row.dataset.historyPlay)),[localQueue[0].id]);
       assert.ok(await page.locator('#listening-history-empty').isHidden());
       pass('A song played in another window appears in the open listening history without a manual refresh');
+      const historySong=page.locator('.history-play').first();
+      await historySong.focus();
+      for (const title of ['另一个窗口修改的歌名',localQueue[0].display_song_title]) {
+        await recent.locator(`[data-detail="${localQueue[0].id}"]`).click();
+        await recent.getByText('修改歌名、分组与备注',{exact:true}).click();
+        await recent.locator('#annotation-form [name=display_song_title]').fill(title);
+        await recent.locator('#annotation-form button').click();
+        await historySong.getByText(title,{exact:true}).waitFor({timeout:5000});
+        assert.ok(await historySong.evaluate(button=>button===document.activeElement));
+      }
+      pass('Renaming a song in another window updates listening history and keeps the same song focused');
       await page.locator('#listening-history-dialog .close-dialog').first().click();
       await api(historyPath,'DELETE');
     } finally {await recent.close();}

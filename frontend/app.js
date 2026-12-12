@@ -1411,6 +1411,9 @@ function reloadVisibleHistory() {
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};
 historyDialog.addEventListener('close',()=>{if(!historyDialog.open)invalidateHistory();});
 document.addEventListener('visibilitychange',()=>{if(historyDialog.open)reloadVisibleHistory();});
+catalogChannel?.addEventListener('message',({data})=>{
+  if (data?.titleId && !state.stopping) loadListeningHistory();
+});
 historyChannel?.addEventListener('message',({data})=>{
   if (data==='reset' && historyDialog.open) reloadVisibleHistory();
   else if (data==='played') loadListeningHistory();
