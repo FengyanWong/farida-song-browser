@@ -328,6 +328,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-toggle').click();
     pass('An old playback lookup cannot replace the song after Next is pressed');
 
+    await until(async()=>(await(await fetch(base+'/api/player-state')).json()).current_id===filtered[1].id);
+    mode='held';await startClick('#player-prev');await until(()=>!!release);
+    assert.equal(requests.at(-1),filtered[0].id);
+    await page.locator('#player-close').click();
+    release();release=null;
+    assert.equal(await page.locator('#player-remembered').textContent(),'继续播放：'+filtered[0].display_song_title);
+    await page.reload();await page.locator('#player-remembered').waitFor();
+    await startClick('#player-remembered');
+    assert.equal(requests.at(-1),filtered[0].id,'Reload should resume the song selected before closing during a slow lookup');
+    pass('Closing while a song is loading remembers the selected song across reload');
     await page.locator('#player-close').click();
     await page.locator('#search').fill('');
     await delay(500);await startClick('#play-all');

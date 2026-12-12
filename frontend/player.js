@@ -60,7 +60,7 @@ export class PlaylistPlayer {
     this.video.addEventListener('timeupdate',()=>{if(Date.now()-(this.lastSave||0)>5000)this.remember();});
     this.video.addEventListener('pause',()=>this.remember());
     this.video.addEventListener('volumechange',()=>this.schedulePreferences());
-    window.addEventListener('pagehide',()=>{this.cancelResumeLoad();this.remember(true);this.persistPreferences();});
+    window.addEventListener('pagehide',()=>{this.cancelResumeLoad();this.remember({keepalive:true});this.persistPreferences();});
     $('#play-all').onclick=()=>this.fromResults();
     $('#play-selected').onclick=()=>this.start(this.selectedClips(),'选中片段');
     $('#playlist-new').onclick=()=>this.edit();
@@ -550,9 +550,11 @@ export class PlaylistPlayer {
     }
     this.play(target);
   }
-  remember(keepalive=false) {
+  remember({keepalive=false,includePending=keepalive}={}) {
     const current=this.queue[this.index];
-    if(this.persistenceSuspended||!current||this.loading||(!this.segments.length&&!this.failed)){
+    // On close, save the selected song and its target position even before its URL arrives.
+    const pending=includePending && this.loading && this.resumePoint;
+    if(this.persistenceSuspended||!current||(!this.segments.length&&!this.failed&&!pending)){
       return this.saveChain;
     }
     this.lastSave=Date.now();
@@ -729,7 +731,8 @@ export class PlaylistPlayer {
     }
     this.persistPreferences();
     // Closing removes the media source, so pagehide cannot capture this checkpoint later.
-    this.remember(keepResume);
+    this.remember({keepalive:keepResume});
+    this.loading=false;
     ++this.generation;this.beginQueueRequest();this.abort?.abort();this.segments=[];this.logicalPlay=null;this.handlingFailure=null;this.failed=false;
     this.video.pause();this.video.removeAttribute('src');this.video.load();
     panel.hidden=true;$('#play-all').disabled=false;

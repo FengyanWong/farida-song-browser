@@ -72,7 +72,7 @@ async function quitApp() {
   $$('[data-quit-app]').forEach(button=>button.disabled=true);
   try {
     await playlistPlayer.persistPreferences();
-    await playlistPlayer.remember();
+    await playlistPlayer.remember({includePending:true});
     if (state.exited) return;
     await api('/api/shutdown',{method:'POST'});
     finishQuit();
