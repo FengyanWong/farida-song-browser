@@ -79,9 +79,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.05));await pause(1.3);
     assert.equal(requests.at(-1),all[0].id);assert.equal(history.length,1);
     const after=requests.length;await error();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);assert.equal(requests.length,after);
-    await page.locator('#player-retry').click();await until(()=>requests.length===after+1);await ready();
+    await page.locator('#player-retry').press('Enter');await until(()=>requests.length===after+1);await ready();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-toggle','Retry should return keyboard focus to Play/Pause');
     assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.25));await pause();assert.equal(history.length,1);
     pass('One automatic URL refresh and manual retry resume at the saved position; pause/resume/retry do not duplicate history');await stop();
+
+    const resume=page.locator('#player-resume');
+    for(const moveFocus of [false,true]){
+      await page.locator('#song-video').evaluate(video=>{
+        video.play=async()=>{delete video.play;throw new DOMException('User gesture required','NotAllowedError');};
+      });
+      await start();await resume.waitFor();
+      if(moveFocus)await resume.evaluate(button=>button.addEventListener('click',()=>document.querySelector('#player-queue-search').focus(),{once:true}));
+      await resume.press('Enter');await ready();await resume.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.activeElement.id),moveFocus?'player-queue-search':'player-toggle');
+      await stop();
+    }
+    pass('Resuming blocked playback keeps keyboard focus on Play/Pause unless the user moved to queue search');
 
     segments=2;const segmentHistory=history.length;await start();
     await page.waitForFunction(()=>{const v=document.querySelector('#song-video');return v.currentSrc.endsWith('_1')&&v.currentTime>.1;});

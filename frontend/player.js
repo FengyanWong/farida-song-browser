@@ -5,6 +5,11 @@ const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
 const searchTextByItem = new WeakMap();
 
+function hidePlaybackPrompt(button) {
+  if (document.activeElement===button) $('#player-toggle').focus({preventScroll:true});
+  button.hidden=true;
+}
+
 function playlistNameForSave(edit,inputName) {
   if (inputName!==edit.savedInputName) return inputName;
   return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
@@ -172,7 +177,8 @@ export class PlaylistPlayer {
       if(!this.segments.length||this.loading||this.handlingFailure===this.generation)return;
       if(this.unavailable.delete(this.index))this.modeButtons();
       if (this.logicalPlay) this.logicalPlay.playedAt ??= Date.now();
-      this.status('正在播放');$('#player-resume').hidden=true;$('#player-toggle').textContent='暂停';this.recordHistory();
+      this.status('正在播放');$('#player-toggle').textContent='暂停';
+      hidePlaybackPrompt($('#player-resume'));this.recordHistory();
     });
     this.video.addEventListener('pause',()=>{
       if(this.segments.length && this.video.paused && !this.video.ended && !this.loading && this.handlingFailure!==this.generation && !this.failed){
@@ -311,7 +317,7 @@ export class PlaylistPlayer {
   status(message) {$('#player-status').textContent=message;}
   failure(message) {
     this.loading=false;this.failed=true;this.video.pause();this.status(message);$('#player-retry').hidden=false;
-    $('#player-resume').hidden=true;$('#player-toggle').textContent='播放';this.remember();
+    $('#player-toggle').textContent='播放';hidePlaybackPrompt($('#player-resume'));this.remember();
   }
   position() {
     if(this.resumePoint)return {...this.resumePoint};
@@ -645,7 +651,7 @@ export class PlaylistPlayer {
     $('#player-position').textContent=`${index+1} / ${this.queue.length}`;
     $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;
     this.modeButtons();
-    $('#player-retry').hidden=true;$('#player-resume').hidden=true;
+    hidePlaybackPrompt($('#player-retry'));hidePlaybackPrompt($('#player-resume'));
     const list=$('#player-queue');
     this.queueButton(list,previousIndex)?.removeAttribute('aria-current');
     const selected=this.queueButton(list,index);
