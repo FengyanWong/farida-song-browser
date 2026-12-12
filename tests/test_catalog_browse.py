@@ -230,6 +230,21 @@ def test_date_pages_keep_multipart_uploads_in_order_across_tied_dates(db, source
         assert [row["id"] for row in result["items"]] == expected[(page - 1) * 3:page * 3]
 
 
+def test_date_pages_use_current_status_between_overviews(db, source, video):
+    db.save_video(source, video, [])
+    first, second = [f'{video["bvid"]}:{part["cid"]}' for part in video["pages"]]
+    assert db.overview(compact=True)["included"] == 2
+    db.annotate([first], {"inclusion_status": "excluded"})
+    for sort in ("newest", "oldest"):
+        page = db.clips(sort=sort, page_size=1)
+        assert page["total"] == 1 and page["items"][0]["id"] == second
+        assert db.clips(sort=sort, page_size=1, page=2)["items"] == []
+    db.annotate([second], {"inclusion_status": "excluded"})
+    assert db.overview()["excluded"] == 2
+    db.annotate([first], {"inclusion_status": "included"})
+    assert [row["id"] for row in db.clips(status="excluded")["items"]] == [second]
+
+
 @pytest.mark.parametrize("bookmarked", [False, True])
 def test_restored_clips_with_tied_part_numbers_keep_the_same_page_order(db, source, video, bookmarked):
     pages = [*video["pages"], {**video["pages"][0], "cid": 300, "page": 3}]

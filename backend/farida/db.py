@@ -451,6 +451,7 @@ def playlist_revision(playlist, clip_ids):
 class Database:
     def __init__(self, path):
         self.path = Path(path)
+        self._majority_status = None
 
     @contextmanager
     def connect(self):
@@ -873,7 +874,8 @@ class Database:
             else:
                 columns, column_args = page_columns(compact, reference)
                 # Limit the index walk to skipping one maximum-size page. Deep offsets lose its advantage.
-                date_page = offset <= 100 and where == ACTIVE_CLIPS and sort in ("newest", "oldest")
+                broad = where == ACTIVE_CLIPS or (where == CLIPS_BY_STATUS and args[0] == self._majority_status)
+                date_page = offset <= 100 and broad and sort in ("newest", "oldest")
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
                 if offset or date_page:
@@ -1347,6 +1349,9 @@ class Database:
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
                 SUM(COALESCE(u.bookmarked,0)) AS bookmarked
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
+            # A hint for choosing the date index. Even if stale, the page query checks every filter.
+            self._majority_status = next((status for status in ("included", "needs_review", "excluded")
+                                          if (counts[status] or 0) * 2 > counts["entries"]), None)
             # Only compare fetch times for accounts with more than one observed name.
             uploaders = list(dict_rows(con.execute("""
                 SELECT v.uploader_uid AS uid,
