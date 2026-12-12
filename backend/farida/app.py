@@ -630,20 +630,25 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     def player_state(compact: bool = False, summary: bool = False, resume: bool = False):
         if resume and not summary:
             return JSONResponse(db.resume_state(summary=False))
-        with preference_lock:
-            if summary:
-                result = db.resume_state(summary=True)
-            else:
-                row = db.one(PLAYER_STATE_SQL)
-            writer = None
-            if compact or summary:
-                writer = secrets.token_urlsafe(16)
-                preference_writers[writer] = {}
-                if len(preference_writers) > 512:
-                    preference_writers.popitem(last=False)
-        if not summary:
-            saved = PlayerState.model_validate_json(row["value"]) if row else PlayerState()
-            result = {**saved.model_dump(), "items": db.saved_queue(saved.clip_ids, compact=compact)}
+        with ExitStack() as stack:
+            with preference_lock:
+                if summary:
+                    result = db.resume_state(summary=True)
+                else:
+                    con = stack.enter_context(db.connect())
+                    con.execute("BEGIN")
+                    row = con.execute(PLAYER_STATE_SQL).fetchone()
+                writer = None
+                if compact or summary:
+                    writer = secrets.token_urlsafe(16)
+                    preference_writers[writer] = {}
+                    if len(preference_writers) > 512:
+                        preference_writers.popitem(last=False)
+            if not summary:
+                # Keep the queue and songs in one snapshot across a restore, without blocking preference writes.
+                saved = PlayerState.model_validate_json(row["value"]) if row else PlayerState()
+                items = db.saved_queue(saved.clip_ids, compact=compact, connection=con)
+                result = {**saved.model_dump(), "items": items}
         if writer:
             result["preference_writer"] = writer
         # Summaries and compact queues contain only fixed player fields and JSON-native values.

@@ -1,9 +1,11 @@
 import json
 from copy import deepcopy
 
+import pytest
 from fastapi.testclient import TestClient
 
 from farida.app import create_app
+from farida.backup import export_backup, restore_backup
 from farida.player_state import PlayerState
 
 
@@ -36,6 +38,30 @@ def test_saved_queue_compatibility_and_order(settings, video):
         assert compact['items'] == [by_id[second], by_id[live], by_id[second]]
         for short, detailed in zip(compact['items'], full['items']):
             assert short == {key: detailed[key] for key in short}
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_player_state_reads_queue_and_songs_from_one_snapshot(settings, video, monkeypatch, compact):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        empty = export_backup(db)
+        db.save_video(db.source(1), video, [])
+        clip = video["bvid"] + ":100"
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        state = {"clip_ids": [clip], "current_id": clip}
+        assert client.put("/api/player-state", json=state).status_code == 200
+        hydrate = db.saved_queue
+
+        def restore_before_hydration(*args, **kwargs):
+            restore_backup(db, empty)
+            return hydrate(*args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(db, "saved_queue", restore_before_hydration)
+            result = client.get("/api/player-state", params={"compact": compact}).json()
+        assert result["clip_ids"] == [clip]
+        assert [item["id"] for item in result["items"]] == [clip]
+        assert client.get("/api/player-state").json()["clip_ids"] == []
 
 
 def test_saved_queue_uses_one_parameter_for_large_lists(db, source, video):
