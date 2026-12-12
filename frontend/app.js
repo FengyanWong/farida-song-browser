@@ -455,28 +455,37 @@ function restoreCatalogFocus(previous) {
 }
 // Replacing a focused control between Space down and up cancels its native click.
 let heldClipControl;
-function sameClipControl(a,b) {
-  // The group index can change when another song moves ahead of it.
-  if (a.dataset.group!==undefined)
-    return b.dataset.group!==undefined && a.closest('tr').dataset.rowKey===b.closest('tr').dataset.rowKey;
-  return a.dataset.select===b.dataset.select && a.dataset.bookmark===b.dataset.bookmark &&
-    a.dataset.detail===b.dataset.detail;
+function groupClipIds(input) {
+  return state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
 }
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
-  heldClipControl=event.target.closest('input[data-select],button[data-group],button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
+  const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],'+
+    'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
+  const focus=original && catalogFocus(state.clips.page);
+  heldClipControl=focus && {original,selector:focus.selector};
+  if (heldClipControl && original.dataset.selectGroup!==undefined) {
+    // A group can keep its name and size while its recordings change.
+    const selection=new Map();
+    for (const id of groupClipIds(original)) selection.set(id,state.selected.has(id));
+    heldClipControl.selection=selection;
+  }
 });
 window.addEventListener('blur',()=>{heldClipControl=null;});
 document.addEventListener('focusin',event=>{
-  if (heldClipControl && !sameClipControl(heldClipControl,event.target)) heldClipControl=null;
+  if (heldClipControl && !event.target.matches(heldClipControl.selector)) heldClipControl=null;
 });
 document.addEventListener('keyup',event=>{
   if (event.key!==' ') return;
-  const original=heldClipControl, control=event.target;
+  const {original,selector,selection}=heldClipControl||{},control=event.target;
   heldClipControl=null;
   if (!original || original.isConnected || event.defaultPrevented || control!==document.activeElement ||
-      !sameClipControl(original,control)) return;
+      !control.matches(selector)) return;
   event.preventDefault();
+  if (selection) {
+    const ids=groupClipIds(control);
+    if (ids.length!==selection.size || ids.some(id=>selection.get(id)!==state.selected.has(id))) return;
+  }
   if (original.dataset.select!==undefined && control.checked!==original.checked) return;
   if (original.dataset.group!==undefined && control.getAttribute('aria-expanded')!==original.getAttribute('aria-expanded')) return;
   if (original.dataset.bookmark!==undefined && control.getAttribute('aria-pressed')!==original.getAttribute('aria-pressed')) return;
@@ -779,7 +788,7 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   let selected=0;
   // Each recording belongs to one group on this page, including collapsed versions.
   for (const input of groups) {
-    const ids=state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
+    const ids=groupClipIds(input);
     let count=0;
     if (totalSelected) {
       for (const id of ids) if (state.selected.has(id)) count++;

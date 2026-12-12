@@ -113,14 +113,19 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
 
   await page.locator('#group-songs').check();
   const toggles=page.locator('#clip-rows [data-group]'),group=toggles.first(),moved=toggles.nth(1);
-  await group.focus();await page.keyboard.down('Space');
+  function changeNextGroups(change){
+   return page.route('**/api/clips?*',async route=>{
+    const response=await route.fetch(),json=await response.json();
+    change(json);
+    await route.fulfill({response,json});
+   },{times:1});
+  }
   // A newly promoted song shifts the focused group down one row during the refresh.
-  await page.route('**/api/clips?*',async route=>{
-   const response=await route.fetch(),json=await response.json();
+  const promoteLast=json=>{
    json.groups.unshift(json.groups.pop());
    json.items.unshift(...json.items.splice(-json.groups[0].count));
-   await route.fulfill({response,json});
-  },{times:1});
+  };
+  await group.focus();await page.keyboard.down('Space');await changeNextGroups(promoteLast);
   await refreshFocusedRow(group,moved);
   assert.equal(await moved.getAttribute('aria-expanded'),'false');
   await page.keyboard.up('Space');
@@ -133,6 +138,27 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   assert.equal(await group.getAttribute('aria-expanded'),'false','Release must not undo a newer click');
   await group.press('Space');assert.equal(await group.getAttribute('aria-expanded'),'true');
   console.log('Space follows the same group across a reorder and cancels when focus changes.');
+  const boxes=page.locator('#clip-rows [data-select-group]'),box=boxes.first(),movedBox=boxes.nth(1);
+  await box.focus();await page.keyboard.down('Space');await changeNextGroups(promoteLast);
+  await refreshFocusedRow(box,movedBox);await page.keyboard.up('Space');
+  assert.ok(await movedBox.isChecked(),'Space should select the same group after a reorder');
+  assert.equal(await box.isChecked(),false);
+  await page.keyboard.down('Space');await refreshFocusedRow(movedBox,box);await page.keyboard.up('Space');
+  assert.ok(await page.locator('#bulk-bar').isHidden());
+  await page.keyboard.down('Space');
+  await changeNextGroups(({groups,items})=>{
+   const next=groups[0].count;
+   [items[0],items[next]]=[items[next],items[0]];
+   groups[0].clip_ids[0]=items[0].id;groups[1].clip_ids[0]=items[next].id;
+  });
+  await refreshFocusedRow(box);await page.keyboard.up('Space');
+  assert.ok(await page.locator('#bulk-bar').isHidden(),'A recording swap must cancel group selection');
+  await page.keyboard.down('Space');await refreshFocusedRow(box);await page.keyboard.up('Space');
+  assert.ok(await page.locator('#bulk-bar').isHidden());
+  await page.keyboard.down('Space');await refreshFocusedRow(box);await box.click();await page.keyboard.up('Space');
+  assert.ok(await box.isChecked(),'Space release must preserve a newer selection');
+  await box.press('Space');assert.ok(await page.locator('#bulk-bar').isHidden());
+  console.log('Space selects a reordered group but cancels when a recording is replaced.');
   const grouped=stars.first(),groupId=await idOf(grouped);touched.add(groupId);
   await grouped.evaluate(el=>window.groupedRow=el.closest('tr'));
   const groupReads=reads,previous=await grouped.getAttribute('aria-pressed');
