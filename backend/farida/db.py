@@ -942,9 +942,11 @@ class Database:
                 "page": page, "page_size": page_size}
 
     def listening_history(self):
-        rows = self.all("SELECT h.last_played_at,history_microseconds(h.last_played_at) AS played_us," + QUEUE_COLUMNS +
-                        " FROM listening_history h CROSS JOIN parts p ON p.id=h.clip_id" + CLIP_JOINS +
-                        " ORDER BY played_us DESC,p.id LIMIT 100")
+        sql = ("SELECT h.last_played_at,history_microseconds(h.last_played_at) AS played_us," + QUEUE_COLUMNS +
+               " FROM listening_history h CROSS JOIN parts p ON p.id=h.clip_id" + CLIP_JOINS +
+               " ORDER BY played_us DESC,p.id LIMIT 100")
+        with self.connect() as con:
+            rows = list(dict_rows(con.execute(sql)))
         for row in rows:
             row["last_played_at_ms"] = row.pop("played_us") // 1000
         return rows
