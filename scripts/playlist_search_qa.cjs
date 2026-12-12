@@ -838,6 +838,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await rows.getAttribute(attribute),'2');
       await input.press('Escape');
     }
+    for(const item of all)item.uploader_name='测试歌手';
     useFullQueue=true;
     await page.locator('#play-all').click();await until(async()=>await page.locator('#player-queue button').count()===all.length);
     assert.ok(all.length>=1000);
@@ -863,6 +864,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await currentVisible(),'Clearing search should reveal the playing song');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-queue-search');
     pass('Clearing a queue search reveals the current song without taking focus from search');
+    const queueSearch=page.locator('#player-queue-search');
+    await queueSearch.fill('测试歌手');
+    assert.equal(await queue.locator('button').count(),all.length);
+    const playingRow=await queue.locator('[aria-current]').elementHandle();
+    await queue.evaluate(list=>list.scrollTop=0);
+    await queueSearch.fill('测试歌手 ');
+    assert.equal(await currentVisible(),false,'Equivalent edits should preserve the scroll position');
+    await queueSearch.press('Escape');
+    assert.ok(await currentVisible(),'Clearing a search that matched every song should reveal the playing song');
+    assert.ok(await playingRow.evaluate(button=>button.isConnected));
+    assert.ok(await queueSearch.evaluate(input=>input===document.activeElement));
+    pass('Clearing a search that matches the whole queue reveals the playing song without rebuilding rows');
     const queueElements=await queue.locator('*').count();
     assert.ok(queueElements>=5*all.length);
     await page.locator('#player-save').click();await editor.waitFor();

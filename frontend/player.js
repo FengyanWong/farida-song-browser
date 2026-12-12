@@ -327,7 +327,12 @@ export class PlaylistPlayer {
     const indexes=this.matchingIndexes(this.queue,query);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
-    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex', this.queue.length)) return;
+    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex', this.queue.length)) {
+      // Clearing a search can leave every row intact while the playing song is offscreen.
+      const current=!query && !hadFocus && this.queueButton(list,this.index);
+      if (current) revealQueueButton(list,current);
+      return;
+    }
     list.innerHTML=indexes.length?indexes.map(index=>{
       const item=this.queue[index];
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
