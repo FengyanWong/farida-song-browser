@@ -1068,7 +1068,8 @@ class Database:
         # json_each assigns a dense, zero-based ordinal to each distinct target.
         target_count = len(targets)
         found = bytearray(target_count)
-        playable = {}
+        playable = []
+        ambiguous = object()
         if targets:
             # Look up each requested (video, part number) pair directly.
             # A previously archived CID can share a part number with its replacement.
@@ -1079,6 +1080,7 @@ class Database:
             with self.connect() as con:
                 rows = con.execute(sql, (encode(list(targets)),))
                 del targets  # Release the lookup keys before accumulating queue items.
+                playable = [None] * target_count
                 # Skip the internal ordinal when building queue items.
                 columns = [column[0] for column in rows.description[1:]]
                 for row in rows:
@@ -1086,11 +1088,11 @@ class Database:
                     found[ordinal] = 1
                     if row["playback_url"]:
                         # Do not guess if an inconsistent catalog has two active CIDs.
-                        if ordinal in playable:
-                            playable[ordinal] = None
+                        if playable[ordinal] is not None:
+                            playable[ordinal] = ambiguous
                         else:
                             playable[ordinal] = dict(zip(columns, row[1:]))
-        items = [playable[index] for index in range(target_count) if playable.get(index)]
+        items = [item for item in playable if item is not None and item is not ambiguous]
         matched = found.count(1)
         return {"items": items, "invalid": invalid, "duplicates": duplicates,
                 "missing": target_count - matched, "unavailable": matched - len(items)}

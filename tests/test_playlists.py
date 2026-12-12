@@ -378,6 +378,20 @@ def test_pasted_part_uses_active_replacement_and_skips_unavailable(db, source, v
         'items': [], 'invalid': 0, 'duplicates': 0, 'missing': 0, 'unavailable': 2}
 
 
+def test_paste_skips_a_part_with_three_active_cids_and_keeps_other_parts(db, source, video):
+    db.save_video(source, video, [])
+    bvid = video['bvid']
+    for cid in (333, 444):
+        updated = deepcopy(video)
+        updated['pages'][0]['cid'] = cid
+        db.save_video(source, updated, [])
+    db.execute('UPDATE parts SET active=1 WHERE video_bvid=?', (bvid,))
+    url = f'https://www.bilibili.com/video/{bvid}/'
+    result = db.resolve_playlist_links([bvid, url + '?p=3', url + '?p=2', bvid])
+    assert [item['id'] for item in result.pop('items')] == [bvid + ':200']
+    assert result == {'invalid': 0, 'duplicates': 1, 'missing': 1, 'unavailable': 1}
+
+
 def test_summary_playlist_saves_return_matching_revisions_without_reading_clip_details(settings, video, monkeypatch):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db
