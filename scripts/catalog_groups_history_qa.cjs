@@ -443,9 +443,16 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await checkRow(page,clipA).isChecked(),true);assert.equal(await checkRow(page,clipB).isChecked(),true);
     const secondTab=await context.newPage();
     try {
+      const beforeSwap=await api('/api/overview?compact=true');
       await secondTab.goto(base);await classify(secondTab,clipA,'excluded');
-      await revisitCatalog();await until(async()=>await checkRow(page,clipA).count()===0);
+      await checkRow(page,clipA).waitFor({state:'detached',timeout:4000});
+      await secondTab.locator('#clip-filter').selectOption('excluded');
+      await checkRow(secondTab,clipC).check();
+      await secondTab.locator('[data-bulk=included]').click();
+      await checkRow(page,clipC).waitFor({state:'visible',timeout:4000});
+      assert.deepEqual(await api('/api/overview?compact=true'),beforeSwap);
       assert.match(await page.locator('#selected-count').textContent(),/2 项（本页 1 项）/);
+      pass('Single and bulk reviews in another window swap the visible songs even when the overview stays identical');
       let releaseBulk, bulkSeen;
       const bulkGate=new Promise(resolve=>{releaseBulk=resolve;});
       const receivedBulk=new Promise(resolve=>{bulkSeen=resolve;});

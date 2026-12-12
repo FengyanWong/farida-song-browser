@@ -935,6 +935,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
       : await api(path+'/annotation',{method:'PATCH',body:JSON.stringify(patch)});
     const renamed=automaticTitle || 'display_song_title' in patch;
     if (renamed || 'song_group' in patch) catalogChannel?.postMessage({titleId:renamed?editor.id:null});
+    else if ('inclusion_status' in patch) catalogChannel?.postMessage({reviewed:true});
     if (selection && selection===state.selected.get(editor.id)) {
       if (renamed && editorOrder>=(selection.titleEditorOrder??0)) {
         // A rename can move the song off this page. Existing queues keep their own title.
@@ -1042,7 +1043,11 @@ document.addEventListener('click',async event=>{
       } catch(error) {
         if(saved || skipped){await refresh();error.message=resultMessage()+'其余片段未能处理。'+error.message;}
         throw error;
-      } finally{actions.forEach(el=>el.removeAttribute('aria-disabled'));}
+      } finally {
+        actions.forEach(el=>el.removeAttribute('aria-disabled'));
+        // Notify once, including when a later batch failed after earlier reviews were saved.
+        if (saved) catalogChannel?.postMessage({reviewed:true});
+      }
     }
     if(button.dataset.cancel){await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});await loadOverview();}
     if(button.dataset.resume){notice('');await api(`/api/sync/${button.dataset.resume}/resume`,{method:'POST'});await loadOverview();}
