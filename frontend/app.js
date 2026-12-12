@@ -799,7 +799,8 @@ function clearSelection() {
 function updateSelection({syncClipCheckboxes=true}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
   const items=state.clips?.items || [], totalSelected=state.selected.size;
-  const groups=$$('[data-select-group]');
+  const rows=$('#clip-rows');
+  const groups=state.clips?.groups?.length ? $$('[data-select-group]',rows) : [];
   let selected=0;
   // Each recording belongs to one group on this page, including collapsed versions.
   for (const input of groups) {
@@ -809,7 +810,9 @@ function updateSelection({syncClipCheckboxes=true}={}) {
       for (const id of ids) if (state.selected.has(id)) count++;
     }
     selected+=count;
-    input.checked=ids.length>0&&count===ids.length;input.indeterminate=count>0&&count<ids.length;
+    const checked=ids.length>0 && count===ids.length, mixed=count>0 && count<ids.length;
+    if (input.checked!==checked) input.checked=checked;
+    if (input.indeterminate!==mixed) input.indeterminate=mixed;
   }
   if (!groups.length && totalSelected) {
     for (const item of items) if (state.selected.has(item.id)) selected++;
@@ -824,7 +827,7 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   selectPage.indeterminate=selected>0 && selected<items.length;
   // Row rendering and single-checkbox clicks already set the affected checkboxes.
   if (syncClipCheckboxes) {
-    $$('[data-select]').forEach(el=>el.checked=state.selected.has(el.dataset.select));
+    $$('[data-select]',rows).forEach(el=>el.checked=state.selected.has(el.dataset.select));
   }
 }
 function resetCatalogPage() {
