@@ -195,6 +195,10 @@ def test_restored_bookmarks_with_tied_part_numbers_keep_the_same_page_order(db, 
     backup["tables"]["annotations"] = [a for a in backup["tables"]["annotations"] if a["clip_id"] != ids[2]]
     restore_backup(db, backup)
 
+    # A full page needs a separate count, which must also exclude the unannotated part.
+    for status in ("all", "included"):
+        assert db.clips(status=status, page_size=1)["total"] == 2
+
     filters = {"status": "all", "bookmarked": True}
     for compact in (False, True):
         whole = db.clips(**filters, compact=compact)

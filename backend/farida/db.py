@@ -234,6 +234,8 @@ CLIP_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid
  JOIN annotations a ON a.clip_id=p.id
  LEFT JOIN user_state u ON u.clip_id=p.id """
 CLIP_FROM = " FROM parts p" + CLIP_JOINS
+ACTIVE_CLIPS = " WHERE p.active=1"
+CLIPS_BY_STATUS = ACTIVE_CLIPS + " AND a.inclusion_status=?"
 
 SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.source_id=s.id) AS submissions,
             (SELECT COUNT(*) FROM memberships m JOIN parts p ON p.video_bvid=m.video_bvid WHERE m.source_id=s.id AND p.active=1) AS entries,
@@ -790,10 +792,7 @@ class Database:
 
     def filters(self, q="", status="included", source_id=None, uploader=None, after=None, before=None, bookmarked=False,
                 before_exclusive=False, **_):
-        clauses, args = ["p.active=1"], []
-        if status != "all":
-            clauses.append("a.inclusion_status=?")
-            args.append(status)
+        clauses, args = ([ACTIVE_CLIPS], []) if status == "all" else ([CLIPS_BY_STATUS], [status])
         if len(q) > 2048:
             raise ValueError("搜索内容最多 2,048 个字符。请缩短分享文字或删除链接中的跟踪参数，并保留分 P 参数。")
         reference = video_reference(q) if q else None
@@ -836,7 +835,7 @@ class Database:
                 "p.raw_part_title || ' ' || v.uploader_name, v.tags, ?)"
             )
             args.append(normalize_performer(q))
-        return " WHERE " + " AND ".join(clauses), args, reference
+        return " AND ".join(clauses), args, reference
 
     @staticmethod
     def clip_row(row):
@@ -870,7 +869,11 @@ class Database:
                 if len(items) < page_size and (page == 1 or items):
                     total = offset + len(items)
                 else:
-                    total = con.execute("SELECT COUNT(*)" + CLIP_FROM + where, args).fetchone()[0]
+                    # Every part references a video, but a restored part can lack an annotation.
+                    count_from = CLIP_FROM
+                    if where in (ACTIVE_CLIPS, CLIPS_BY_STATUS):
+                        count_from = " FROM parts p JOIN annotations a ON a.clip_id=p.id"
+                    total = con.execute("SELECT COUNT(*)" + count_from + where, args).fetchone()[0]
         if not compact:
             for item in items:
                 self.clip_row(item)
