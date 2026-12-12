@@ -29,10 +29,12 @@ function normalizeSearchText(value) {
     .replace(/fareeda|farida|法里達/g,'法里达');
 }
 
-function showsSearchResults(list, indexes, indexKey) {
+function showsSearchResults(list, indexes, indexKey, total) {
   let row = list.firstElementChild;
   if (!indexes.length) return row?.classList.contains('playlist-search-empty');
   if (list.childElementCount !== indexes.length) return false;
+  // Search preserves order. If every song is visible, only the empty hint can mimic a one-song list.
+  if (indexes.length === total) return !row.classList.contains('playlist-search-empty');
   for (const index of indexes) {
     if (row.firstElementChild?.dataset[indexKey] !== String(index)) return false;
     row = row.nextElementSibling;
@@ -310,7 +312,7 @@ export class PlaylistPlayer {
     const indexes=this.matchingIndexes(this.queue,query);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
-    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex')) return;
+    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex', this.queue.length)) return;
     list.innerHTML=indexes.length?indexes.map(index=>{
       const item=this.queue[index];
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
@@ -1023,7 +1025,7 @@ export class PlaylistPlayer {
     const indexes=this.matchingIndexes(items,query,append && query ? items.length-added : 0);
     const visible=indexes.length+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=query?`${visible} / ${items.length} 首 · 仅筛选显示`:count;
-    if (searchOnly && showsSearchResults(list, indexes, 'dragIndex')) return;
+    if (searchOnly && showsSearchResults(list, indexes, 'dragIndex', items.length)) return;
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
       if (!indexes.length) return;
