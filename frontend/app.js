@@ -800,7 +800,7 @@ function clearSelection() {
   state.selected.clear();
   updateSelection();
 }
-function updateSelection({syncClipCheckboxes=true}={}) {
+function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
   const items=state.clips?.items || [], totalSelected=state.selected.size;
   const rows=$('#clip-rows');
@@ -810,8 +810,9 @@ function updateSelection({syncClipCheckboxes=true}={}) {
   for (const input of groups) {
     const ids=groupClipIds(input);
     let count=0;
-    // Later groups still need their checkboxes cleared after all selected IDs are accounted for.
-    if (selected<totalSelected) {
+    // The group just toggled already applied the same choice to every recording.
+    if (input===changedInput) count=input.checked ? ids.length : 0;
+    else if (selected<totalSelected) {
       for (const id of ids) if (state.selected.has(id)) count++;
     }
     selected+=count;
@@ -1147,7 +1148,7 @@ document.addEventListener('change',event=>{
   } else {
     state.clips?.items.forEach((clip,index)=>selectClip(clip,index,checked));
   }
-  updateSelection({syncClipCheckboxes:input.id==='select-page'});
+  updateSelection({syncClipCheckboxes:input.id==='select-page',changedInput:input});
 });
 $('#clear-selection').onclick=clearSelection;
 try{state.grouped=localStorage.getItem('farida-grouped')==='true';}catch{}
