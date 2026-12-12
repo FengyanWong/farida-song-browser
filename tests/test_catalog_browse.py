@@ -181,7 +181,8 @@ def test_flat_catalog_returns_filtered_total_when_page_offset_exceeds_sqlite_int
             assert response.json() == {"items": [], "page": page, "page_size": 2, "total": total}
 
 
-def test_restored_bookmarks_with_tied_part_numbers_keep_the_same_page_order(db, source, video):
+@pytest.mark.parametrize("bookmarked", [False, True])
+def test_restored_clips_with_tied_part_numbers_keep_the_same_page_order(db, source, video, bookmarked):
     pages = [*video["pages"], {**video["pages"][0], "cid": 300, "page": 3}]
     db.save_video(source, {**video, "pages": pages}, [])
     ids = [f'{video["bvid"]}:{part["cid"]}' for part in pages]
@@ -199,7 +200,7 @@ def test_restored_bookmarks_with_tied_part_numbers_keep_the_same_page_order(db, 
     for status in ("all", "included"):
         assert db.clips(status=status, page_size=1)["total"] == 2
 
-    filters = {"status": "all", "bookmarked": True}
+    filters = {"status": "all", "bookmarked": bookmarked}
     for compact in (False, True):
         whole = db.clips(**filters, compact=compact)
         whole_ids = [row["id"] for row in whole["items"]]
