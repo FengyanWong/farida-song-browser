@@ -116,7 +116,9 @@ export class PlaylistPlayer {
         $('#playlist-items').replaceChildren();
         $('#playlist-copy-text').value='';
         $('#playlist-import-text').value='';
-        if (this.refreshListsOnClose) this.loadPlaylists(this.refreshListsOnClose.selectId).catch(error=>toast(error.message));
+        if (this.refreshListsOnClose) {
+          this.playlistRetry=this.loadPlaylists(this.refreshListsOnClose.selectId).catch(error=>toast(error.message));
+        }
       }
     });
     $('#player-save').onclick=()=>{
@@ -380,6 +382,12 @@ export class PlaylistPlayer {
     finally {logical.pending=false;}
   }
   async initialize() {
+    try {this.playlistChannel=new BroadcastChannel('farida-playlists');} catch {}
+    this.playlistChannel?.addEventListener('message',async()=>{
+      // Let a retried save refresh select the local playlist before fetching other changes.
+      if (this.playlistRetry) await this.playlistRetry;
+      if (!this.persistenceSuspended) this.refreshAfterPlaylistChange().catch(error=>toast(error.message));
+    });
     const lists=this.loadPlaylists().catch(()=>toast('暂时无法读取本地歌单。刷新页面可重试。'));
     try {
       const summary=await this.api('/api/player-state?summary=true');
@@ -800,7 +808,8 @@ export class PlaylistPlayer {
     }
   }
   async refreshAfterPlaylistChange(edit) {
-    if (this.editing!==edit && $('#playlist-dialog').open) this.refreshListsOnClose={};
+    // A change from another window must not replace a draft or its pending selection.
+    if (this.editing!==edit && $('#playlist-dialog').open) this.refreshListsOnClose??={};
     else await this.loadPlaylists();
   }
   currentEditor(edit) {return edit===this.editing && $('#playlist-dialog').open;}
@@ -1147,6 +1156,7 @@ export class PlaylistPlayer {
       if (!updating || ids.length!==edit.savedIds.length || ids.some((id,index)=>id!==edit.savedIds[index])) data.clip_ids=ids;
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
+      this.playlistChannel?.postMessage('changed');
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
       edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;
       edit.conflict='';edit.deleted=false;
@@ -1179,6 +1189,7 @@ export class PlaylistPlayer {
     const finish=this.beginEditorAction(edit,'#playlist-delete');
     try {
       await this.api('/api/playlists/'+edit.id,{method:'DELETE',headers:this.revisionHeaders(edit)});
+      this.playlistChannel?.postMessage('changed');
       // A list read started before the deletion can still contain this option.
       ++this.playlistListRequest;
       $('#playlist-select option[value="'+edit.id+'"]')?.remove();

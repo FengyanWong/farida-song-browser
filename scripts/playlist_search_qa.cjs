@@ -519,6 +519,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       const copy=await detail(copyId);assert.equal(copy.name,'我保留的草稿');assert.deepEqual(readIds(copy),draftOrder);
       assert.equal((await detail(savedId)).name,'另一个页面已保存');
       pass('Two editors preserve the first saved change; the second can explicitly save its full draft as a selected new playlist with its name and song order intact');
+      const peerChooser=second.locator('#playlist-select');
+      await peerChooser.locator('option[value="'+copyId+'"]').waitFor({state:'attached',timeout:5000});
+      assert.equal(await peerChooser.inputValue(),savedId,'A new playlist in another window must not take over the selection');
 
       await openEditor(page,savedId);await nameInput.fill('待放弃的草稿');await openEditor(second,savedId);
       await second.locator('#playlist-name').fill('载入这一版');await saveEditor(second);
@@ -547,6 +550,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       pass('Enter retries a failed Delete or Reload and declining a reload leaves the draft and keyboard focus intact');
       assert.equal(await unloadGuarded(),false);assert.equal(await page.locator('#playlist-save-copy').isVisible(),false);
       await nameInput.fill('载入后保存');await saveEditor(page);assert.equal((await detail(savedId)).name,'载入后保存');
+      await peerChooser.locator('option:checked').filter({hasText:'载入后保存'}).waitFor({state:'attached',timeout:5000});
+      pass('New and renamed playlists reach the other window without changing its selection');
       pass('A stale Delete preserves the stored playlist; reloading requires explicit confirmation and adopts the current revision for the next Save');
 
       await openEditor(page,savedId);await openEditor(second,savedId);await nameInput.fill('已删除原件的草稿');
@@ -574,7 +579,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await page.locator('#playlist-save-copy').click();await saveAction.waitFor();
       const recoveredId=await page.locator('#playlist-select').inputValue();
       assert.equal((await detail(recoveredId)).name,'已删除原件的草稿');
-      await second.reload();await openEditor(second,recoveredId);
+      await openEditor(second,recoveredId);
       await second.locator('#playlist-name').fill('另一页修改的副本');await saveEditor(second);
       await saveAction.click();await page.locator('#playlist-save-copy').waitFor();
       assert.equal(await nameInput.inputValue(),'另存期间的新修改');
@@ -592,6 +597,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await Promise.all([respond('confirm',true),page.locator('#playlist-delete').click()]);await deleteStarted;
       await Promise.all([respond('confirm',true),close.last().click()]);
       await page.locator('#playlist-new').click();await nameInput.fill('新的编辑器');
+      assert.equal(await peerChooser.inputValue(),recoveredId);
+      await second.locator('#playlist-edit').focus();
       const lateDelete=page.waitForResponse(r=>r.request().method()==='DELETE'&&r.url().endsWith('/'+recoveredId));
       releaseDelete();await (await lateDelete).finished();await page.evaluate(()=>new Promise(requestAnimationFrame));
       assert.equal(await nameInput.inputValue(),'新的编辑器');assert.equal(await editor.isVisible(),true);
@@ -599,8 +606,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await Promise.all([respond('confirm',true),close.last().click()]);
       await until(async()=>await page.locator('#playlist-select option[value="'+recoveredId+'"]').count()===0);
       pass('A remotely deleted original can still be copied; a delayed Delete response leaves a newly opened draft intact');
+      await peerChooser.locator('option[value="'+recoveredId+'"]').waitFor({state:'detached',timeout:5000});
+      assert.equal(await peerChooser.inputValue(),'');
+      assert.ok(await hasFocus(peerChooser));
+      pass('Deleting a selected playlist in another window returns focus to the chooser');
+      // Simulate a missing change notification so Edit still has to recover from a 404.
+      await peerChooser.selectOption(copyId);
+      assert.ok((await fetch(base+'/api/playlists/'+copyId,{method:'DELETE',headers:{'X-Farida-Token':token}})).ok);
       const search=second.locator('#search');
-      assert.equal(await second.locator('#playlist-select').inputValue(),recoveredId);
       await second.route(listRead,async route=>{await search.focus();await route.continue();},{times:1});
       await second.locator('#playlist-edit').press('Enter');
       await until(async()=>await second.locator('#playlist-edit').isDisabled());
