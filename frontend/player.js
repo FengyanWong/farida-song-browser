@@ -34,6 +34,12 @@ function normalizeSearchText(value) {
     .replace(/fareeda|farida|法里達/g,'法里达');
 }
 
+function normalizeSearchQuery(value) {
+  const query=normalizeSearchText(value).trim();
+  // Each term only needs to occur once, even in titles like “Ring Ring Ring”.
+  return /\s/.test(query)?[...new Set(query.split(/\s+/))].join(' '):query;
+}
+
 function showsSearchResults(list, indexes, indexKey, total) {
   let row = list.firstElementChild;
   if (!indexes.length) return row?.classList.contains('playlist-search-empty');
@@ -265,7 +271,7 @@ export class PlaylistPlayer {
       get appliedQuery() {return appliedQuery;},
       read(searchOnly) {
         // Equivalent edits can skip the scan. A changed list still needs the current filter.
-        const query=composing?appliedQuery:normalizeSearchText(input.value).trim().replace(/\s+/g,' ');
+        const query=composing?appliedQuery:normalizeSearchQuery(input.value);
         if(searchOnly && query===appliedQuery)return null;
         appliedQuery=query;
         return appliedQuery;

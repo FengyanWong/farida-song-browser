@@ -185,9 +185,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         const afterCommit=list.firstElementChild===committed;
         input.value='Farida';
         input.dispatchEvent(new InputEvent('input',{bubbles:true}));
-        return [unchanged,enter.defaultPrevented,list.children.length,afterCommit,list.firstElementChild===committed];
+        const count=document.querySelector(listSelector==='#player-queue'?'#player-queue-count':'#playlist-item-count');
+        const label=count.firstChild;
+        input.value='Farida  Ｆａｒｅｅｄａ　法里達';
+        input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        return [unchanged,enter.defaultPrevented,list.children.length,afterCommit,list.firstElementChild===committed,count.firstChild===label];
       },listSelector);
-      assert.deepEqual(actual,[true,false,2,true,true]);
+      assert.deepEqual(actual,[true,false,2,true,true,true]);
     }
     await checkComposition('#player-queue-search','#player-queue');
     for(const query of ['Ｆａｒｅｅｄａ','Farida','法里達']){
