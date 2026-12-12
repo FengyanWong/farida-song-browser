@@ -219,6 +219,7 @@ async function loadOverview() {
   renderJob();if(state.view==='sources')renderSources();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
+let retryCatalog=false;
 let requestedCatalogScope, requestedCatalogPage;
 const pendingBookmarks=new Set();
 function clearCatalogError() {
@@ -266,7 +267,8 @@ function guardCatalogResults(scope, {pendingSearch=false}={}) {
   $('#bulk-bar').inert=stale;
   if (stale && !pendingSearch && state.selected.size) clearSelection();
 }
-async function loadClips() {
+async function loadClips({retry=false}={}) {
+  retryCatalog=false;
   // An immediate load (e.g. Export) runs the pending search before its timer can supersede it.
   if (searchTimer!==undefined) resetCatalogPage();
   const request=++state.request, params=parameters(), scope=catalogScope(params);
@@ -308,6 +310,8 @@ async function loadClips() {
     // Relative navigation starts from the page that is still on screen after a failed request.
     state.page=displayedCatalogScope===scope && state.clips ? state.clips.page : 1;
     guardCatalogResults(scope);
+    // A failed initial read or filter change leaves no usable rows. Retry once on the next poll.
+    retryCatalog=!retry && scope!==displayedCatalogScope && (error.status>=500 || error instanceof TypeError);
     catalogLoadError=error.message;
     notice(error.message,true);
   } finally {
@@ -1206,7 +1210,10 @@ async function poll() {
     const [overview]=await Promise.allSettled([loadOverview(),accountLogin.refresh()]);
     if (overview.status==='rejected') throw overview.reason;
     if (document.hidden || state.stopping) return;
-    if ((previousOverview !== state.overview || refreshOnReturn) && state.view === 'catalog') await loadClips();
+    if (state.view === 'catalog') {
+      if (previousOverview !== state.overview || refreshOnReturn) await loadClips();
+      else if (retryCatalog && searchTimer===undefined) await loadClips({retry:true});
+    }
     refreshOnReturn = false;
   } catch {
     if (state.stopping) return;

@@ -33,7 +33,7 @@ async function until(test) {
       }
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
-    let overviews=0, clips=0, active=false;
+    let overviews=0, clips=0, active=false, clipFailure=0;
     let readLists=false,readPlayer=false,releaseLists;
     const delayedLists=new Promise(resolve=>{releaseLists=resolve;});
     const overview = await (await fetch(base+'/api/overview?compact=true')).json();
@@ -42,7 +42,10 @@ async function until(test) {
       const url=new URL(route.request().url());
       if (url.origin!==base) return route.abort();
       if (url.pathname.startsWith('/api/auth')) return route.fulfill({json:{state:'connected',stored:true,account:{uid:'1',name:'测试'}}});
-      if (url.pathname==='/api/clips') clips++;
+      if (url.pathname==='/api/clips') {
+        clips++;
+        if (clipFailure) return route.fulfill({status:clipFailure,json:{detail:'目录读取失败 '+clipFailure}});
+      }
       if (url.pathname==='/api/playlists' && !readLists) {
         readLists=true;
         await delayedLists;
@@ -161,6 +164,33 @@ async function until(test) {
     await page.clock.runFor(10100);
     await until(async()=>await uploader.inputValue()==='');
     assert.equal(await uploader.locator('option').last().getAttribute('value'),'78');
+    await until(async()=>await page.locator('#clip-rows tr').count()>0);
+    const pollOnce=async()=>{
+      const before=overviews;
+      await page.clock.runFor(10100);await until(()=>overviews>before);await delay(150);
+    };
+    const filter=page.locator('#clip-filter'), notice=page.locator('#notice');
+    clipFailure=503;
+    await filter.selectOption('bookmarked');
+    await until(async()=>await notice.textContent()==='目录读取失败 503');
+    assert.ok(await page.locator('#clip-rows').evaluate(el=>el.inert));
+    const failed=clips;
+    clipFailure=0;
+    await pollOnce();
+    assert.equal(clips,failed+1,'An unchanged overview should retry the failed filter');
+    await until(async()=>await notice.isHidden());
+    assert.equal(await page.locator('#clip-rows').evaluate(el=>el.inert),false);
+    assert.equal(await page.locator('#clip-rows tr').count(),0);
+    for (const status of [503,422]) {
+      clipFailure=status;
+      await filter.selectOption(status===503?'all':'included');
+      await until(async()=>await notice.textContent()==='目录读取失败 '+status);
+      const reads=clips;
+      await pollOnce();await pollOnce();
+      assert.equal(clips,reads+(status===503?1:0),'Retry once on a server failure and never on a validation error');
+    }
+    clipFailure=0;
+    console.log('Passed: a transient filter failure recovers on the next idle poll, with bounded retries');
     await page.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.petTicks=0;});
     await page.clock.runFor(900);assert.equal(await page.evaluate(()=>window.petTicks),0);
     await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
