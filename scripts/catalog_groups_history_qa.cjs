@@ -992,7 +992,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     }
     const restoredPlay=snapshot.tables.listening_history[0];
     restoredPlay.last_played_at='19700101T010000,000+0100';
-    await restoreFromUI(snapshot,'history-v2.json');
+    await api('/api/playlists/'+playlistId,'DELETE');
+    const temporary=await api('/api/playlists','POST',{name:'仅恢复前存在',clip_ids:[]});
+    const otherWindow=await context.newPage();
+    try {
+      await otherWindow.goto(base);
+      const chooser=otherWindow.locator('#playlist-select');
+      await chooser.selectOption(String(temporary.id));
+      const restoredOption=chooser.locator('option[value="'+playlistId+'"]');
+      assert.equal(await restoredOption.count(),0);
+      await restoreFromUI(snapshot,'history-v2.json');
+      await restoredOption.waitFor({state:'attached',timeout:5000});
+      assert.equal(await chooser.locator('option[value="'+temporary.id+'"]').count(),0);
+      assert.equal(await chooser.inputValue(),'');
+      assert.ok(await otherWindow.locator('#playlist-play').isDisabled());
+      pass('A successful restore updates playlists in another window and clears a selection missing from the backup');
+    } finally {await otherWindow.close();}
     assert.equal((await api('/api/listening-history')).items.length,3);
     await page.locator('#listening-history-open').click();
     const restoredSong=page.locator(`[data-history-play="${restoredPlay.clip_id}"]`);

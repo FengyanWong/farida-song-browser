@@ -1330,6 +1330,7 @@ $('#backup-file').onchange=async event=>{
     playlistPlayer.preferencesReady=false;
     clearTimeout(playlistPlayer.preferencesTimer);
     playlistPlayer.stop();
+    playlistPlayer.notifyPlaylistChange();
     historyChannel?.postMessage('reset');
     alert('恢复完成。你可以在右上角的账号菜单下载上次恢复前的备份。');
     location.reload();
