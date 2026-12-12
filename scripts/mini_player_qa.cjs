@@ -188,17 +188,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>.6);
     const stoppedAt=await page.locator('#song-video').evaluate(video=>{video.pause();return video.currentTime;});
     const beforeStop=plays.length;
-    await page.locator('#player-close').click();await remembered.waitFor();
+    await page.locator('#player-close').focus();
+    await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.ok(await page.locator('#music-player').isHidden(),'Holding Enter on Close must not restart playback');
+    assert.ok(await remembered.evaluate(button=>button===document.activeElement));
     assert.equal(await remembered.textContent(),'继续播放：'+all[1].display_song_title);
     await until(async()=>{const saved=await state();return saved.current_id===all[1].id && Math.abs(saved.position-stoppedAt)<.05 && saved.shuffle && saved.repeat==='all' && saved.skip_unavailable;});
     assert.equal(plays.length,beforeStop);assert.equal(await page.locator('#song-video').getAttribute('src'),null);
     await page.locator('#song-video').evaluate(video=>{
       video.addEventListener('seeked',()=>{window.resumedPosition=video.currentTime;},{once:true});
     });
-    await remembered.press('Enter');await ready();
+    await page.keyboard.press('Enter');await ready();
     await page.waitForFunction(()=>window.resumedPosition!==undefined);
     assert.ok(Math.abs(await page.evaluate(()=>window.resumedPosition)-stoppedAt)<.2);
     assert.equal(plays.length,beforeStop+1);assert.equal(plays.at(-1),all[1].id);
+    pass('Holding Enter on Close leaves the player stopped until a fresh press on Resume');
     assert.equal(await page.locator('#player-position').textContent(),'2 / 3');
     assert.equal(await page.locator('#player-compact').evaluate(el=>document.activeElement===el),true);
     assert.equal(await page.locator('#player-shuffle').getAttribute('aria-pressed'),'true');

@@ -79,7 +79,12 @@ export class PlaylistPlayer {
     };
     $('#player-skip-unavailable').onclick=()=>{this.skipUnavailable=!this.skipUnavailable;this.modeButtons();this.remember();};
     $('#player-repeat').onclick=()=>{this.repeat={off:'all',all:'one',one:'off'}[this.repeat];this.modeButtons();this.remember();};
-    $('#player-remembered').onclick=()=>this.resumeRemembered();
+    const remembered=$('#player-remembered');
+    remembered.onclick=()=>this.resumeRemembered();
+    remembered.onkeydown=event=>{
+      // Close moves focus here. A held Enter must not immediately restart playback.
+      if(event.key==='Enter' && event.repeat)event.preventDefault();
+    };
     this.video.addEventListener('timeupdate',()=>{if(Date.now()-(this.lastSave||0)>5000)this.remember();});
     this.video.addEventListener('pause',()=>this.remember());
     this.video.addEventListener('volumechange',()=>this.schedulePreferences());
