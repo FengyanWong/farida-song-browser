@@ -1002,7 +1002,6 @@ export class PlaylistPlayer {
       const title=e(item.display_song_title);
       return `<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${title} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${item.raw_title?e(item.raw_title):title}">${title}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${title}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${title}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${title}">${icon('x')}</button></li>`;
     };
-    const removing=removed!==undefined;
     const count=(visible=items.length)=>query?`${visible} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
     const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup(item,first+i)).join('');
     const append=added && query===previousQuery;
@@ -1014,9 +1013,9 @@ export class PlaylistPlayer {
       $('#playlist-item-count').textContent=count();
       return;
     }
-    // With the same search and every song visible, row positions still match playlist indexes.
-    if ((move || removing) && query===previousQuery && items.length && list.childElementCount===items.length+(removing?1:0)) {
-      const [from,to]=move ?? [removed,items.length],first=Math.min(from,to),end=Math.max(from,to)+1;
+    // With every song visible, row positions still match playlist indexes.
+    if ((move || removed) && query===previousQuery && items.length && list.childElementCount===items.length+(removed?1:0)) {
+      const [from,to]=move ?? [removed.index,items.length],first=Math.min(from,to),end=Math.max(from,to)+1;
       const markup=rangeMarkup(first,end);
       // Remove the focused row first so dropping focus doesn't force layout midway through.
       let row=list.children[from];
@@ -1025,9 +1024,27 @@ export class PlaylistPlayer {
         row.remove();row=next;
       }
       row.outerHTML=markup;
-      if (removing) {
+      if (removed) {
         $('#playlist-item-count').textContent=count();
-        if (removed===items.length) list.lastElementChild.querySelector('[data-move="1"]').disabled=true;
+        if (removed.index===items.length) list.lastElementChild.querySelector('[data-move="1"]').disabled=true;
+      }
+      return;
+    }
+    if (removed && query===previousQuery && removed.row.previousElementSibling) {
+      // Only later matches shift, each by one position in the full playlist.
+      const suffix=[];
+      let row=removed.row;
+      while (row.nextElementSibling) {
+        const next=row.nextElementSibling;
+        const index=Number(next.firstElementChild.dataset.dragIndex)-1;
+        suffix.push(rowMarkup(items[index],index));
+        row.remove();row=next;
+      }
+      row.outerHTML=suffix.join('');
+      $('#playlist-item-count').textContent=count(list.childElementCount);
+      if (removed.index===items.length) {
+        const lastDown=list.lastElementChild.querySelector('[data-move="1"]');
+        lastDown.disabled=Number(lastDown.dataset.item)===items.length-1;
       }
       return;
     }
@@ -1083,7 +1100,7 @@ export class PlaylistPlayer {
         targetSelector=`[data-remove="${targetIndex}"]`;
       }
       items.splice(index,1);
-      this.renderEditing({removed:index});
+      this.renderEditing({removed:{index,row}});
     } else {
       const from=Number(button.dataset.item), to=from+Number(button.dataset.move);
       this.moveItem(from,to);

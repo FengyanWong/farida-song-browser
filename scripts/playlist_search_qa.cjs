@@ -697,6 +697,22 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await close.last().click();
     pass('Adding songs keeps the focused row and enables moving it down even when search hides the new song');
 
+    await page.locator('#playlist-edit').click();
+    await composingSearch.fill('CLANNADOR');
+    assert.deepEqual(await visibleIndexes(),['0','1','2','4','5']);
+    const firstMatch=await editor.locator('[data-remove="0"]').elementHandle();
+    await editor.locator('[data-remove="1"]').click();
+    assert.deepEqual(await visibleIndexes(),['0','1','3','4']);
+    assert.ok(await firstMatch.evaluate(button=>button.isConnected));
+    assert.ok(await editor.locator('[data-remove="1"]').evaluate(button=>button===document.activeElement));
+    await editor.locator('[data-remove="4"]').click();
+    assert.ok(await editor.locator('[data-item="3"][data-move="1"]').isDisabled());
+    await editor.locator('[data-remove="3"]').click();
+    assert.ok(await editor.locator('[data-item="1"][data-move="1"]').isEnabled());
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^2 \/ 3 /);
+    await Promise.all([respond('confirm',true),close.last().click()]);
+    pass('Filtered removal keeps earlier rows, renumbers later matches and allows moving past a hidden final song');
+
     await page.locator('#playlist-new').click();await nameInput.fill('放弃等待中的结果');
     const stale=await holdResultLookup();
     await Promise.all([respond('confirm',true),close.last().click()]);
