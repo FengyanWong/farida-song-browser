@@ -994,6 +994,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     restoredPlay.last_played_at='19700101T010000,000+0100';
     await api('/api/playlists/'+playlistId,'DELETE');
     const temporary=await api('/api/playlists','POST',{name:'仅恢复前存在',clip_ids:[]});
+    const temporaryTitle='仅恢复前的歌名';
+    await api(detailPath(clipA)+'/annotation','PATCH',{display_song_title:temporaryTitle});
     const otherWindow=await context.newPage();
     try {
       await otherWindow.goto(base);
@@ -1001,12 +1003,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await chooser.selectOption(String(temporary.id));
       const restoredOption=chooser.locator('option[value="'+playlistId+'"]');
       assert.equal(await restoredOption.count(),0);
+      const search=otherWindow.locator('#search');
+      const results=otherWindow.waitForResponse(response=>new URL(response.url()).searchParams.get('q')===temporaryTitle);
+      await search.fill(temporaryTitle);
+      assert.equal((await (await results).json()).total,1);
+      await otherWindow.locator('#select-page').check();
+      assert.ok(await otherWindow.locator('#bulk-bar').isVisible());
       await restoreFromUI(snapshot,'history-v2.json');
       await restoredOption.waitFor({state:'attached',timeout:5000});
       assert.equal(await chooser.locator('option[value="'+temporary.id+'"]').count(),0);
       assert.equal(await chooser.inputValue(),'');
       assert.ok(await otherWindow.locator('#playlist-play').isDisabled());
       pass('A successful restore updates playlists in another window and clears a selection missing from the backup');
+      await otherWindow.locator('#empty-state').waitFor({state:'visible',timeout:5000});
+      assert.equal(await search.inputValue(),temporaryTitle);
+      assert.ok(await otherWindow.locator('#bulk-bar').isHidden());
+      pass('Restoring a backup refreshes the other window’s search and clears stale song selections even when catalog counts match');
     } finally {await otherWindow.close();}
     assert.equal((await api('/api/listening-history')).items.length,3);
     await page.locator('#listening-history-open').click();

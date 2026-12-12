@@ -224,11 +224,15 @@ async function loadOverview() {
   renderJob();if(state.view==='sources')renderSources();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
-// Renames, regrouping and swapped stars can change results without changing any overview counts.
+// Catalog edits and restores can change results without changing any overview counts.
 let catalogChannel;
 try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
 catalogChannel?.addEventListener('message',async ({data})=>{
   if (state.stopping) return;
+  if (data?.restored) {
+    cancelPendingDetail();
+    if (state.selected.size) clearSelection();
+  }
   const id=data?.titleId ?? (state.filter==='bookmarked' ? data?.bookmarkId : undefined);
   const selection=state.selected.get(id);
   if (selection) {
@@ -246,7 +250,7 @@ catalogChannel?.addEventListener('message',async ({data})=>{
   }
   refreshCatalog=true;
   if (initialViewReady && state.view==='catalog' && !document.hidden && !state.stopping &&
-      searchTimer===undefined && !bookmarksDuringRead) loadClips();
+      searchTimer===undefined && (!bookmarksDuringRead || data?.restored)) loadClips();
 });
 let retryCatalog=false;
 let requestedCatalogScope, requestedCatalogPage;
@@ -1335,6 +1339,7 @@ $('#backup-file').onchange=async event=>{
     clearTimeout(playlistPlayer.preferencesTimer);
     playlistPlayer.stop();
     playlistPlayer.notifyPlaylistChange();
+    catalogChannel?.postMessage({restored:true});
     historyChannel?.postMessage('reset');
     alert('恢复完成。你可以在右上角的账号菜单下载上次恢复前的备份。');
     location.reload();
