@@ -93,6 +93,24 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('video,audio').count(),1);assert.equal(await page.locator('#song-video').getAttribute('src'),firstSrc);assert.equal(plays.length,1);
     await page.locator('#mini-player-toggle').click();
     await page.waitForFunction(()=>document.querySelector('#song-video').paused&&document.querySelector('#mini-player-toggle').textContent==='播放');
+    const volumeUpdates=await nativeVideo.evaluate(async video=>{
+      const slider=document.querySelector('#mini-player-volume');
+      const readings=[];
+      const frame=()=>new Promise(requestAnimationFrame);
+      await frame();
+      let unrelated=0;
+      const observer=new MutationObserver(records=>{unrelated+=records.filter(r=>r.target!==slider).length;});
+      observer.observe(document.querySelector('#mini-player'),{subtree:true,attributes:true,childList:true});
+      for(const value of [.26,.27,.25]){
+        const changed=new Promise(resolve=>video.addEventListener('volumechange',resolve,{once:true}));
+        video.volume=value;await changed;await frame();
+        readings.push([slider.value,slider.getAttribute('aria-valuetext')]);
+      }
+      observer.disconnect();
+      return {readings,unrelated};
+    });
+    assert.deepEqual(volumeUpdates,{readings:[['26','26%'],['27','27%'],['25','25%']],unrelated:0});
+    pass('Adjusting volume updates the pinned slider without rewriting unrelated playback controls');
     await page.locator('#mini-player-toggle').click();await ready();
     await page.locator('#mini-player-next').press('Enter');await until(()=>plays.length===2);await ready();assert.equal(plays.at(-1),all[1].id);
     await until(async()=>await page.locator('#mini-player-position').textContent()==='2 / 3');

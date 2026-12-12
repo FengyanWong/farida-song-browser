@@ -27,9 +27,16 @@ export class MiniPlayer {
     this.sync();
   }
   schedule(event) {
-    if(event?.type==='volumechange'&&this.video.volume>0)this.lastVolume=this.video.volume;
+    if(event?.type==='volumechange'){
+      if(this.video.volume>0)this.lastVolume=this.video.volume;
+    } else this.fullSync=true;
     if(this.frame)return;
-    this.frame=requestAnimationFrame(()=>{this.frame=null;this.sync();});
+    this.frame=requestAnimationFrame(()=>{
+      this.frame=null;
+      // A playback or visibility change in the same frame takes priority.
+      if(this.fullSync){this.fullSync=false;this.sync();}
+      else if(!this.element.hidden)this.syncVolume();
+    });
   }
   showMain() {
     if(this.main.hidden)return;
@@ -70,10 +77,15 @@ export class MiniPlayer {
     if(focused?.disabled && this.element.contains(focused)) $('#mini-player-show').focus({preventScroll:true});
     const original=$('#mini-player-original'),mainOriginal=$('#player-original');
     original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
+    this.syncVolume();
+  }
+  syncVolume() {
     const volume=Math.round(this.video.volume*100),muted=this.video.muted||this.video.volume===0;
-    $('#mini-player-volume').value=String(volume);$('#mini-player-volume').setAttribute('aria-valuetext',volume+'%'+(muted?'，已静音':''));
-    $('#mini-player-mute').textContent=muted?'有声':'静音';$('#mini-player-mute').setAttribute('aria-label',muted?'取消静音':'静音');
-    $('#mini-player-mute').setAttribute('aria-pressed',String(muted));
+    const slider=$('#mini-player-volume'),mute=$('#mini-player-mute');
+    slider.value=String(volume);slider.setAttribute('aria-valuetext',volume+'%'+(muted?'，已静音':''));
+    if(mute.getAttribute('aria-pressed')===String(muted))return;
+    mute.textContent=muted?'有声':'静音';mute.setAttribute('aria-label',muted?'取消静音':'静音');
+    mute.setAttribute('aria-pressed',String(muted));
   }
   destroy() {
     cancelAnimationFrame(this.frame);this.observer.disconnect();this.mutations.disconnect();this.resize.disconnect();
