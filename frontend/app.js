@@ -802,6 +802,7 @@ function clearSelection() {
 }
 function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
+  const pageToggled=changedInput===selectPage;
   const items=state.clips?.items || [], totalSelected=state.selected.size;
   const rows=$('#clip-rows');
   const groups=state.clips?.groups?.length ? $$('[data-select-group]',rows) : [];
@@ -810,8 +811,8 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
   for (const input of groups) {
     const ids=groupClipIds(input);
     let count=0;
-    // The group just toggled already applied the same choice to every recording.
-    if (input===changedInput) count=input.checked ? ids.length : 0;
+    // A page or group toggle applies the same choice to every recording in the group.
+    if (pageToggled || input===changedInput) count=changedInput.checked ? ids.length : 0;
     else if (selected<totalSelected) {
       for (const id of ids) if (state.selected.has(id)) count++;
     }
@@ -821,7 +822,10 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
     if (input.indeterminate!==mixed) input.indeterminate=mixed;
   }
   if (!groups.length && totalSelected) {
-    for (const item of items) if (state.selected.has(item.id)) selected++;
+    if (pageToggled) selected=selectPage.checked ? items.length : 0;
+    else {
+      for (const item of items) if (state.selected.has(item.id)) selected++;
+    }
   }
   if ((!totalSelected && bar.contains(focused)) || (!items.length && focused===selectPage)) {
     (items.length ? selectPage : $('#clip-filter')).focus({preventScroll:true});
@@ -833,7 +837,8 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
   selectPage.indeterminate=selected>0 && selected<items.length;
   // Row rendering and single-checkbox clicks already set the affected checkboxes.
   if (syncClipCheckboxes) {
-    $$('[data-select]',rows).forEach(el=>el.checked=state.selected.has(el.dataset.select));
+    const checked=selectPage.indeterminate ? undefined : selectPage.checked;
+    $$('[data-select]',rows).forEach(el=>el.checked=checked ?? state.selected.has(el.dataset.select));
   }
 }
 function resetCatalogPage() {
