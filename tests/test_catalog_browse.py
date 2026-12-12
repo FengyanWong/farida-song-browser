@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from farida.app import create_app
 from farida.backup import export_backup, restore_backup
-from farida.db import catalog_matches
+from farida.db import catalog_matches, normalized_tags
 
 
 BROWSE_FIELDS = set("""
@@ -129,6 +129,30 @@ def test_catalog_search_matches_the_entire_title_literally(db, source, video):
     ]:
         assert [row["id"] for row in db.clips(q=query)["items"]] == expected
         assert [row["id"] for row in db.playback_queue(q=query)] == expected
+
+
+def test_catalog_search_reuses_only_the_last_tag_list_per_connection(db, monkeypatch):
+    decoded = []
+
+    def count_tags(raw):
+        decoded.append(raw)
+        return normalized_tags(raw)
+
+    monkeypatch.setattr("farida.db.normalized_tags", count_tags)
+    first, second = '["Ｆａｒｉｄａ", "月亮"]', '["太阳"]'
+    sql = "SELECT catalog_matches(?, ?, ?)"
+    with db.connect() as con:
+        assert con.execute(sql, ("月亮", first, "月亮")).fetchone()[0]
+        assert not con.execute(sql, ("", "[]", "月亮")).fetchone()[0]
+        assert not decoded
+        assert con.execute(sql, ("第一首", first, "法里达")).fetchone()[0]
+        assert not con.execute(sql, ("第二首", first, "太阳")).fetchone()[0]
+        assert con.execute(sql, ("第三首", second, "太阳")).fetchone()[0]
+        assert not con.execute(sql, ("第四首", first, "太阳")).fetchone()[0]
+        assert decoded == [first, second, first]
+    with db.connect() as con:
+        assert con.execute(sql, ("", first, "月亮")).fetchone()[0]
+    assert decoded == [first, second, first, first]
 
 
 def test_search_matches_readable_tag_names_after_restore(db, source, video):

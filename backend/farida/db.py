@@ -6,6 +6,7 @@ import sqlite3
 from bisect import bisect_left
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -116,10 +117,14 @@ def decode_manual_fields(value):
     return [] if value == "[]" else json.loads(value)
 
 
-def catalog_matches(text, tags_json, query):
+def normalized_tags(tags_json):
+    return normalize_performer(" ".join(json.loads(tags_json)))
+
+
+def catalog_matches(text, tags_json, query, *, tag_text=normalized_tags):
     if query in normalize_performer(text):
         return True
-    return tags_json != "[]" and query in normalize_performer(" ".join(json.loads(tags_json)))
+    return tags_json != "[]" and query in tag_text(tags_json)
 
 
 def dict_rows(cursor):
@@ -432,7 +437,9 @@ class Database:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
-        con.create_function("catalog_matches", 3, catalog_matches, deterministic=True)
+        # Consecutive parts often share tags. Keep just the last set for this connection.
+        match = partial(catalog_matches, tag_text=lru_cache(maxsize=1)(normalized_tags))
+        con.create_function("catalog_matches", 3, match, deterministic=True)
         con.create_function("utc_timestamp", 1, utc_timestamp, deterministic=True)
         con.create_function("history_microseconds", 1, history_microseconds, deterministic=True)
         try:
