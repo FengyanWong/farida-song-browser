@@ -121,6 +121,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await open();
     const list=page.locator('#playlist-items');
+    for(const [edge,direction] of [[0,-1],[999,1]]){
+      const start=edge-2*direction;
+      await list.locator(`[data-item="${start}"][data-move="${direction}"]`).focus();
+      for(let i=0;i<4;i++)await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.item),String(edge));
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.move),String(-direction));
+      await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+      assert.equal(await unsaved(),false,'Two fresh presses should move the song back to its starting position');
+    }
+    pass('Holding Enter moves a song to either end without reversing direction until the next press');
     const song=await list.locator('li b').first().textContent();
     async function checkFocusedSong(selector) {
       const state=await list.evaluate((list,selector)=>{

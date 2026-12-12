@@ -180,8 +180,10 @@ export class PlaylistPlayer {
     const playlistItems=$('#playlist-items');
     playlistItems.onclick=event=>this.editItem(event);
     playlistItems.onkeydown=event=>{
-      // Focus moves to the next Remove button. Require a fresh press to remove another song.
-      if(event.key==='Enter' && event.repeat && event.target.matches('[data-remove]'))event.preventDefault();
+      if(event.key!=='Enter' || !event.repeat)return;
+      // Focus follows a removal to another song, or a move at either end to the opposite direction.
+      const index=Number(event.target.dataset.item);
+      if(event.target.matches('[data-remove]') || index===0 || index===this.editing.items.length-1)event.preventDefault();
     };
     this.playlistDrag=bindPlaylistDrag(playlistItems,{
       getItems:()=>this.editing?.items||[],
