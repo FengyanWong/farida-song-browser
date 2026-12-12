@@ -365,6 +365,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(response.status,200);return response.json();
     };
     const firstQueue=await writeState('PUT',{name:'初始长队列',clip_ids:ids,current_id:ids[0],position:.44});
+    const hydrate='**/api/player-state?compact=true&resume=true';
+    const playsBeforeMissing=plays.length;
+    for(const view of ['sources','catalog','search']){
+      await page.reload();await remembered.waitFor();
+      if(view!=='search')await page.locator('[data-view='+view+']').click();
+      await page.route(hydrate,async route=>{
+        if(view==='search')await page.locator('#search').focus();
+        await route.fulfill({json:{current_id:ids[0],items:[]}});
+      },{times:1});
+      await remembered.press('Enter');await remembered.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.view||document.activeElement.id),view);
+      assert.equal(plays.length,playsBeforeMissing);
+    }
+    pass('When a saved song disappears, Resume returns focus to the active tab or leaves it in Search without playing another song');
     const readsAtRest=fullReads, summariesAtRest=summaryReads, playsAtRest=plays.length;
     const incoming=page.waitForResponse(r=>r.url().endsWith('/api/player-state?summary=true'));
     await page.reload();await remembered.waitFor();
@@ -374,7 +388,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(plays.length,playsAtRest);assert.equal(await remembered.textContent(),'继续播放：'+catalog[0].display_song_title);
     pass('Reopening a 1,000-plus-song queue loads only its summary and offers the saved song without fetching queue rows or media');
 
-    const hydrate='**/api/player-state?compact=true&resume=true';
     await page.route(hydrate,r=>r.fulfill({status:503,json:{detail:'离线模拟'}}),{times:1});
     await remembered.press('Enter');await until(async()=>(await page.locator('#toast').textContent()).includes('再次点击'));
     assert.equal(await remembered.isEnabled(),true);assert.equal(plays.length,playsAtRest);

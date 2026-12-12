@@ -478,7 +478,8 @@ export class PlaylistPlayer {
       } finally {
         if (this.resumeLoad===load) {
           this.resumeLoad=null;this.updateResumeButton();
-          if (!button.hidden && keepFocus()) button.focus({preventScroll:true});
+          // A missing song removes Resume. The active tab stays available in either view.
+          if (keepFocus()) (button.hidden ? $('.nav-item.active') : button).focus({preventScroll:true});
         }
       }
     }
