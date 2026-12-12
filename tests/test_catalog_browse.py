@@ -32,6 +32,26 @@ def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, 
             assert list(rows) == saved["items"]
 
 
+def test_grouped_counts_include_unmatched_active_siblings_per_upload(db, source, video):
+    bvid = video["bvid"]
+    other = "BV0000000001"
+    db.save_video(source, {**video, "bvid": other}, [])
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (other + ":200",))
+    video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
+    db.save_video(source, video, [])
+    ids = [bvid + ":100", bvid + ":200", other + ":100"]
+    db.annotate(ids, {"song_group": "Shared"})
+    db.bookmark(ids[0], True)
+    expected = {ids[0]: 3}
+    for clip_id, count in ((ids[1], 3), (ids[2], 1)):
+        db.bookmark(clip_id, True)
+        expected[clip_id] = count
+        for compact in (False, True):
+            result = db.grouped_clips(bookmarked=True, page_size=1, compact=compact)
+            assert result["total"] == 1
+            assert {row["id"]: row["part_count"] for row in result["items"]} == expected
+
+
 def test_source_page_totals_only_filter_by_bookmarks_when_requested(db, source, video):
     db.save_video(source, video, [])
     db.bookmark(video["bvid"] + ":200", True)

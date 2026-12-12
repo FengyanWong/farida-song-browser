@@ -391,7 +391,7 @@ def ordered_catalog_sql(columns, where, sort, grouped):
 def page_columns(compact, reference):
     columns = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
     if reference and reference[1] is None:
-        # A whole-video search shares one active part count across every matching song.
+        # Rows from one upload share the count of all its active parts.
         return columns.format(video="?"), (reference[0],)
     return columns.format(video="p.video_bvid"), ()
 
@@ -934,9 +934,16 @@ class Database:
             rows_by_id = {}
             if selected:
                 ids = [clip_id for group in selected.values() for clip_id in group]
+                encoded_ids = encode(ids)
+                if not reference and len(ids) > 1:
+                    # Stop at the first different upload. Single-upload pages can share one part count.
+                    videos = con.execute("SELECT DISTINCT p.video_bvid FROM json_each(?) requested "
+                                         "CROSS JOIN parts p ON p.id=requested.value LIMIT 2", (encoded_ids,)).fetchall()
+                    if len(videos) == 1:
+                        reference = (videos[0][0], None)
                 columns, column_args = page_columns(compact, reference)
                 rows = con.execute("SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))",
-                                   (*column_args, encode(ids)))
+                                   (*column_args, encoded_ids))
                 rows_by_id = {row["id"]: row for row in dict_rows(rows)}
         groups, items = [], []
         for key, ids in selected.items():
