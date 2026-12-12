@@ -32,7 +32,8 @@ def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, 
             assert list(rows) == saved["items"]
 
 
-def test_grouped_counts_include_unmatched_active_siblings_per_upload(db, source, video):
+@pytest.mark.parametrize("grouped", [False, True])
+def test_page_counts_include_unmatched_active_siblings_per_upload(db, source, video, grouped):
     bvid = video["bvid"]
     other = "BV0000000001"
     db.save_video(source, {**video, "bvid": other}, [])
@@ -47,8 +48,12 @@ def test_grouped_counts_include_unmatched_active_siblings_per_upload(db, source,
         db.bookmark(clip_id, True)
         expected[clip_id] = count
         for compact in (False, True):
-            result = db.grouped_clips(bookmarked=True, page_size=1, compact=compact)
-            assert result["total"] == 1
+            if grouped:
+                result = db.grouped_clips(bookmarked=True, page_size=1, compact=compact)
+                assert result["total"] == 1
+            else:
+                result = db.clips(q="Shared", bookmarked=True, compact=compact)
+                assert result["total"] == len(expected)
             assert {row["id"]: row["part_count"] for row in result["items"]} == expected
 
 

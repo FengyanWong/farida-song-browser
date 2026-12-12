@@ -396,12 +396,24 @@ def page_columns(compact, reference):
     return columns.format(video="p.video_bvid"), ()
 
 
+def selected_page_columns(con, compact, ids, reference=None):
+    encoded_ids = encode(ids)
+    if not reference and len(ids) > 1:
+        # Stop at the first different upload. Single-upload pages can share one part count.
+        videos = con.execute("SELECT DISTINCT p.video_bvid FROM json_each(?) requested "
+                             "CROSS JOIN parts p ON p.id=requested.value LIMIT 2", (encoded_ids,)).fetchall()
+        if len(videos) == 1:
+            reference = (videos[0][0], None)
+    columns, args = page_columns(compact, reference)
+    return columns, (*args, encoded_ids)
+
+
 def page_rows_sql(columns, ids_json):
     return (f"SELECT {columns} FROM json_each({ids_json}) requested CROSS JOIN parts p ON p.id=requested.value"
             + CLIP_JOINS + " ORDER BY requested.key")
 
 
-def text_search_page(con, columns, where, args, order, offset, size):
+def text_search_page(con, compact, where, args, order, offset, size):
     # Count matches in display order, keeping only the IDs needed for this page.
     ordered = "SELECT p.id" + CLIP_FROM + where + " ORDER BY " + order
     page_ids = []
@@ -414,8 +426,8 @@ def text_search_page(con, columns, where, args, order, offset, size):
             page_ids.append(clip_id)
     if not page_ids:
         return [], total
-    page = page_rows_sql(columns, "?")
-    return list(dict_rows(con.execute(page, (encode(page_ids),)))), total
+    columns, params = selected_page_columns(con, compact, page_ids)
+    return list(dict_rows(con.execute(page_rows_sql(columns, "?"), params))), total
 
 
 class SourceConflict(Exception):
@@ -852,13 +864,13 @@ class Database:
     def clips(self, page=1, page_size=40, sort="newest", *, compact=False, q="", **filters):
         where, args, reference = self.filters(q=q, **filters)
         order = clip_order(sort)
-        columns, column_args = page_columns(compact, reference)
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
             if q.strip() and reference is None:
-                items, total = text_search_page(con, columns, where, args, order, offset, page_size)
+                items, total = text_search_page(con, compact, where, args, order, offset, page_size)
             else:
+                columns, column_args = page_columns(compact, reference)
                 # Limit the index walk to skipping one maximum-size page. Deep offsets lose its advantage.
                 date_page = offset <= 100 and where == ACTIVE_CLIPS and sort in ("newest", "oldest")
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
@@ -934,16 +946,9 @@ class Database:
             rows_by_id = {}
             if selected:
                 ids = [clip_id for group in selected.values() for clip_id in group]
-                encoded_ids = encode(ids)
-                if not reference and len(ids) > 1:
-                    # Stop at the first different upload. Single-upload pages can share one part count.
-                    videos = con.execute("SELECT DISTINCT p.video_bvid FROM json_each(?) requested "
-                                         "CROSS JOIN parts p ON p.id=requested.value LIMIT 2", (encoded_ids,)).fetchall()
-                    if len(videos) == 1:
-                        reference = (videos[0][0], None)
-                columns, column_args = page_columns(compact, reference)
+                columns, params = selected_page_columns(con, compact, ids, reference)
                 rows = con.execute("SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))",
-                                   (*column_args, encoded_ids))
+                                   params)
                 rows_by_id = {row["id"]: row for row in dict_rows(rows)}
         groups, items = [], []
         for key, ids in selected.items():
