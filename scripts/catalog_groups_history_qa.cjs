@@ -372,6 +372,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#search').fill(oldLabel);
     const selectedRow=page.locator(`[data-select="${clipA}"]`);
     await until(async()=>await firstDetails.count()===1);await selectedRow.check();
+    await page.locator('#playlist-add-selected').click();
+    await page.locator('#playlist-search').fill(oldLabel);
+    assert.equal(await page.locator('#playlist-items li b').count(),1);
+    await page.locator('#playlist-dialog .close-dialog').first().click();
     const peer=await context.newPage();
     try {
       await peer.goto(base);
@@ -395,6 +399,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       pass('A song selected in another window keeps its new title after leaving the search results');
     } finally {await peer.close();}
     await page.locator('#playlist-add-selected').click();
+    await page.locator('#playlist-search').fill(newLabel);
+    assert.equal(await page.locator('#playlist-items li b').count(),1,'The previous search must not hide the renamed selection');
     assert.equal(await page.locator('#playlist-items li b').evaluate(el=>el.firstChild.textContent),newLabel);
     await page.locator('#playlist-dialog .close-dialog').first().click();await page.locator('#clear-selection').click();
     await api(detailPath(clipA)+'/annotation','PATCH',{display_song_title:manualA.display_song_title});

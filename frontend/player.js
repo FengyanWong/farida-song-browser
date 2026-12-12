@@ -3,7 +3,7 @@ import { bindPlaylistDrag, playlistControl } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
-const searchTextByItem = new WeakMap();
+const searchText = Symbol('searchText');
 
 function hidePlaybackPrompt(button) {
   if (document.activeElement===button) $('#player-toggle').focus({preventScroll:true});
@@ -316,11 +316,11 @@ export class PlaylistPlayer {
     const matches=[];
     for (let index=start;index<items.length;index++) {
       const item=items[index];
-      // Refreshed metadata arrives on a new item object, even for the same clip ID.
-      let text=searchTextByItem.get(item);
+      let text=item[searchText];
       if(text===undefined){
         text=normalizeSearchText([item.display_song_title,item.uploader_name,item.raw_title,item.raw_part_title].join(' '));
-        searchTextByItem.set(item,text);
+        // A renamed selection is a spread copy. Keep the cached text non-enumerable.
+        if(Object.isExtensible(item))Object.defineProperty(item,searchText,{value:text});
       }
       if(terms.every(term=>text.includes(term)))matches.push(index);
     }
