@@ -1001,7 +1001,8 @@ export class PlaylistPlayer {
       const title=e(item.display_song_title);
       return `<li><button type="button" class="playlist-drag-handle" data-drag-index="${index}" aria-label="拖动调整 ${title} 的顺序" title="拖动调整顺序">⠿</button><span>${index+1}</span><b title="${item.raw_title?e(item.raw_title):title}">${title}${item.playback_url?'':' · 当前不可用'}<small>${e(item.uploader_name)}</small></b><button type="button" class="icon-button" data-move="-1" data-item="${index}" aria-label="上移 ${title}" ${index===0?'disabled':''}>↑</button><button type="button" class="icon-button" data-move="1" data-item="${index}" aria-label="下移 ${title}" ${index===items.length-1?'disabled':''}>↓</button><button type="button" class="icon-button" data-remove="${index}" aria-label="移除 ${title}">${icon('x')}</button></li>`;
     };
-    const removing=removed!==undefined, count=`${items.length} 首 · 按此顺序播放`;
+    const removing=removed!==undefined;
+    const count=(visible=items.length)=>query?`${visible} / ${items.length} 首 · 仅筛选显示`:`${items.length} 首 · 按此顺序播放`;
     const rangeMarkup=(first,end)=>items.slice(first,end).map((item,i)=>rowMarkup(item,first+i)).join('');
     const append=added && query===previousQuery;
     const down=append && list.lastElementChild?.querySelector('[data-move="1"]');
@@ -1009,11 +1010,11 @@ export class PlaylistPlayer {
     if (down && !query && list.childElementCount===items.length-added) {
       down.disabled=false;
       list.insertAdjacentHTML('beforeend',rangeMarkup(items.length-added));
-      $('#playlist-item-count').textContent=count;
+      $('#playlist-item-count').textContent=count();
       return;
     }
-    // Removal shifts every song through the old last row. Filtered rows can have gaps.
-    if ((move || removing) && !query && items.length && list.childElementCount===items.length+(removing?1:0)) {
+    // With the same search and every song visible, row positions still match playlist indexes.
+    if ((move || removing) && query===previousQuery && items.length && list.childElementCount===items.length+(removing?1:0)) {
       const [from,to]=move ?? [removed,items.length],first=Math.min(from,to),end=Math.max(from,to)+1;
       const markup=rangeMarkup(first,end);
       // Remove the focused row first so dropping focus doesn't force layout midway through.
@@ -1024,7 +1025,7 @@ export class PlaylistPlayer {
       }
       row.outerHTML=markup;
       if (removing) {
-        $('#playlist-item-count').textContent=count;
+        $('#playlist-item-count').textContent=count();
         if (removed===items.length) list.lastElementChild.querySelector('[data-move="1"]').disabled=true;
       }
       return;
@@ -1033,7 +1034,7 @@ export class PlaylistPlayer {
     const keep=query && down;
     const indexes=this.matchingIndexes(items,query,append && query ? items.length-added : 0);
     const visible=indexes.length+(keep?list.childElementCount:0);
-    $('#playlist-item-count').textContent=query?`${visible} / ${items.length} 首 · 仅筛选显示`:count;
+    $('#playlist-item-count').textContent=count(visible);
     if (searchOnly && showsSearchResults(list, indexes, 'dragIndex', items.length)) return;
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.

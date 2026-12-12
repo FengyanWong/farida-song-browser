@@ -139,6 +139,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await untouched.evaluate(row=>row.isConnected),'Moving with a button rebuilt an unrelated song');
     assert.equal(await list.locator('[data-item="0"][data-move="-1"]').isDisabled(),true);
     assert.equal(await list.locator('[data-item="1"][data-move="-1"]').isEnabled(),true);
+    await page.locator('#playlist-search').fill('测试 UP');
+    await list.locator('[data-drag-index="0"]').press('ArrowDown');
+    await checkFocusedSong('[data-drag-index="1"]');
+    assert.ok(await untouched.evaluate(row=>row.isConnected),'Moving within a search matching every song rebuilt unrelated rows');
+    await page.keyboard.press('ArrowUp');
+    await checkFocusedSong('[data-drag-index="0"]');
     await save();assert.deepEqual(await ids(),expected);
     pass('Keyboard reordering keeps the same song visible past both edges of the playlist');
 
@@ -150,10 +156,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.remove),'997');
     assert.equal(await list.locator('li b').nth(997).textContent(),nextSong);
     assert.equal(await list.locator('li').nth(997).locator('[data-drag-index]').getAttribute('data-drag-index'),'997');
+    await page.locator('#playlist-search').fill('测试 UP');
     await list.locator('[data-remove="998"]').press('Enter');expected.pop();
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.remove),'997');
     assert.equal(await list.locator('[data-item="997"][data-move="1"]').isDisabled(),true);
+    assert.ok(await prefix.evaluate(row=>row.isConnected));
+    assert.match(await page.locator('#playlist-item-count').textContent(),/^998 \/ 998 首/);
+    await page.locator('#playlist-search-clear').click();
     assert.match(await page.locator('#playlist-item-count').textContent(),/^998 首/);
+    pass('Moves and removals keep unrelated rows and accurate counts when a search matches all songs');
     await save();assert.deepEqual(await ids(),expected);
     pass('Removing songs keeps earlier rows, shifts the next song into focus and disables Down at the end');
 
