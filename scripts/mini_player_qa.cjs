@@ -358,15 +358,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     const hydrate='**/api/player-state?compact=true&resume=true';
     await page.route(hydrate,r=>r.fulfill({status:503,json:{detail:'离线模拟'}}),{times:1});
-    await remembered.click();await until(async()=>(await page.locator('#toast').textContent()).includes('再次点击'));
+    await remembered.press('Enter');await until(async()=>(await page.locator('#toast').textContent()).includes('再次点击'));
     assert.equal(await remembered.isEnabled(),true);assert.equal(plays.length,playsAtRest);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-remembered','A failed queue read should allow Enter to retry');
     await writeState('PATCH',{current_id:ids[1],position:.35,segment:0,shuffle:false,repeat:'off',skip_unavailable:false,sequence:1,queue_key:firstQueue.queue_key});
-    await remembered.click();
+    await page.keyboard.press('Enter');
     await until(async()=>await remembered.textContent()==='继续播放：'+catalog[1].display_song_title);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-remembered');
     assert.equal(plays.length,playsAtRest);
     await writeState('PUT',{name:'另外的队列',clip_ids:[ids[2],ids[1],ids[0]],current_id:ids[1],position:.54,shuffle:true,repeat:'one'});
-    await remembered.click();await until(async()=>(await page.locator('#toast').textContent()).includes('另外的队列'));
+    await page.keyboard.press('Enter');await until(async()=>(await page.locator('#toast').textContent()).includes('另外的队列'));
     assert.equal(plays.length,playsAtRest);assert.equal(await remembered.isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-remembered');
 
     // Deliberately hold a real completed GET and ignore AbortSignal to exercise stale callbacks.
     async function holdResume(){
@@ -387,7 +390,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await remembered.isDisabled(),true);
     await remembered.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
     assert.equal(fullReads,readsBeforeHold+1);
+    await page.locator('#search').focus();
     await page.evaluate(()=>window.releaseHydration());await ready();assert.equal(plays.length,playsAtRest+1);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'search','A delayed resume should not interrupt Search');
     assert.equal(plays.at(-1),ids[1]);assert.equal(await page.locator('#player-position').textContent(),'2 / 3');
     assert.equal(await page.locator('#player-shuffle').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#player-repeat').textContent(),'单曲循环');
@@ -424,7 +429,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         writes.push({method:request.method(),body:request.postDataJSON()});
     };
     page.on('request',trackCheckpoint);
-    await remembered.click();await until(()=>plays.at(-1)===ids.at(-1));await ready();
+    await remembered.press('Enter');await until(()=>plays.at(-1)===ids.at(-1));await ready();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'player-compact');
     assert.equal(await page.locator('#player-position').textContent(),ids.length+' / '+ids.length);
     await until(()=>writes.some(write=>write.method==='PUT'));
     await page.locator('#player-shuffle').click();

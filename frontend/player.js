@@ -416,11 +416,14 @@ export class PlaylistPlayer {
   async resumeRemembered() {
     const saved=this.saved;
     if (!saved || this.resumeLoad || this.persistenceSuspended || !this.canPlay()) return;
+    const button=$('#player-remembered'), hadFocus=document.activeElement===button;
+    // Disabling Resume drops focus to the page. Respect any control chosen during the read.
+    const keepFocus=()=>hadFocus && (document.activeElement===button || document.activeElement===document.body);
     this.beginQueueRequest();
     if (saved.items===this.queue) {
       // Keep the original queue and its progress key. Rebuild its visible rows on demand.
       this.saved=null;
-      $('#player-remembered').hidden=true;
+      button.hidden=true;
       $('#music-player').hidden=false;
       this.logicalPlay=saved.logicalPlay;
       this.renderQueue();
@@ -444,10 +447,13 @@ export class PlaylistPlayer {
         if (this.resumeLoad===load) toast('未能读取上次播放的队列，可再次点击「继续播放」。'+error.message);
         return;
       } finally {
-        if (this.resumeLoad===load) {this.resumeLoad=null;this.updateResumeButton();}
+        if (this.resumeLoad===load) {
+          this.resumeLoad=null;this.updateResumeButton();
+          if (!button.hidden && keepFocus()) button.focus({preventScroll:true});
+        }
       }
     }
-    if (!$('#music-player').hidden) $('#player-compact').focus({preventScroll:true});
+    if (keepFocus() && !$('#music-player').hidden) $('#player-compact').focus({preventScroll:true});
   }
   modeButtons() {
     $('#player-shuffle').textContent=this.shuffle?'随机：开':'随机：关';
