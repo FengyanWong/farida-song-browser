@@ -887,6 +887,14 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.match(await page.locator('.history-play:disabled').textContent(),/当前不可用/);
     const focusedClip=history.items[0].id;
     await page.locator('.history-play').first().focus();
+    const firstHistoryButton=await page.locator('.history-play').first().elementHandle();
+    const unchangedHistory=page.waitForResponse(response=>new URL(response.url()).pathname===historyPath);
+    await page.evaluate(()=>document.dispatchEvent(new Event('farida-history-change')));
+    await (await unchangedHistory).finished();
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    assert.ok(await firstHistoryButton.evaluate(button=>button===document.activeElement));
+    await firstHistoryButton.dispose();
+    pass('Refreshing unchanged listening history keeps the original focused button');
     await api(historyPath,'POST',{clip_id:historyIds[0]});
     await page.evaluate(()=>document.dispatchEvent(new Event('farida-history-change')));
     await page.locator('#listening-history-list li:last-child .history-play:disabled').waitFor();

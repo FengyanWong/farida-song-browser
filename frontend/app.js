@@ -1333,7 +1333,15 @@ async function loadListeningHistory() {
     const result=await api('/api/listening-history');if(request!==historyRequest)return;
     const list=$('#listening-history-list'), focusedId=focusedHistoryId();
     pendingHistoryFocus=undefined;
+    const previous=listeningHistory;
     listeningHistory=result.items;
+    // Keep playback metadata fresh without replacing buttons when the visible rows are unchanged.
+    if (!awaitingFirstResult && previous.length===listeningHistory.length && listeningHistory.every((clip,i)=>{
+      const old=previous[i];
+      return old.id===clip.id && old.display_song_title===clip.display_song_title &&
+        old.uploader_name===clip.uploader_name && !!old.playback_url===!!clip.playback_url &&
+        (old.last_played_at_ms ?? old.last_played_at)===(clip.last_played_at_ms ?? clip.last_played_at);
+    })) return;
     list.innerHTML=listeningHistory.map(clip=>`<li><button class="history-play" data-history-play="${e(clip.id)}" ${clip.playback_url?'':'disabled'}><span><b>${e(clip.display_song_title)}</b><small>${e(clip.uploader_name)} · ${dateTime(clip.last_played_at_ms ?? clip.last_played_at)}</small></span>${clip.playback_url?icon('play'):'<small>当前不可用</small>'}</button></li>`).join('');
     if (focusedId) {
       const song=list.querySelector(`[data-history-play="${CSS.escape(focusedId)}"]:enabled`);
