@@ -232,7 +232,7 @@ catalogChannel?.addEventListener('message',async ({data})=>{
   if (data?.restored) {
     heldClipControl=null;
     cancelPendingDetail();
-    if (state.selected.size) clearSelection();
+    clearSelection();
   }
   const id=data?.titleId ?? (state.filter==='bookmarked' ? data?.bookmarkId : undefined);
   const selection=state.selected.get(id);
@@ -299,7 +299,7 @@ function guardCatalogResults(scope, {pendingSearch=false}={}) {
   $('#select-page').inert=stale;
   $('.table-footer').inert=stale;
   $('#bulk-bar').inert=stale;
-  if (stale && !pendingSearch && state.selected.size) clearSelection();
+  if (stale && !pendingSearch) clearSelection();
 }
 async function loadClips({retry=false}={}) {
   refreshCatalog=false;
@@ -791,7 +791,11 @@ function selectClip(clip, index, checked) {
 function selectedClips() {
   return [...state.selected.values()].sort((a,b)=>a.page-b.page || a.index-b.index).map(row=>row.clip);
 }
-function clearSelection() {state.selected.clear();updateSelection();}
+function clearSelection() {
+  if (!state.selected.size) return;
+  state.selected.clear();
+  updateSelection();
+}
 function updateSelection({syncClipCheckboxes=true}={}) {
   const bar=$('#bulk-bar'), selectPage=$('#select-page'), focused=document.activeElement;
   const items=state.clips?.items || [], totalSelected=state.selected.size;
