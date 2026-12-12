@@ -274,8 +274,9 @@ def songlist_credit(present):
 
 
 # Both catalog views display the original upload, membership credit, and bookmark.
-CATALOG_COLUMNS = f"""(SELECT COUNT(*) FROM parts siblings
- WHERE siblings.video_bvid={{video}} AND siblings.active=1) AS part_count,
+PART_COUNT = "(SELECT COUNT(*) FROM parts siblings WHERE siblings.video_bvid={video} AND siblings.active=1)"
+ROW_PART_COUNT = PART_COUNT.format(video="p.video_bvid")
+CATALOG_COLUMNS = f"""{{part_count}} AS part_count,
  v.uploader_uid,v.uploader_name,v.raw_title,v.thumbnail_url,v.published_at,
  {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
  """ + CURATED_CREDIT + "," + PLAYBACK_URL
@@ -283,7 +284,7 @@ BROWSE_COLUMNS_TEMPLATE = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUM
 DETAIL_COLUMNS_TEMPLATE = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
  v.stats_fetched_at,v.stats_scope,v.fetched_at,v.provenance,
  a.classification_reason,a.classification_version,a.manual_fields,COALESCE(u.notes,'') AS notes,""" + CATALOG_COLUMNS
-DETAIL_COLUMNS = DETAIL_COLUMNS_TEMPLATE.format(video="p.video_bvid")
+DETAIL_COLUMNS = DETAIL_COLUMNS_TEMPLATE.format(part_count=ROW_PART_COUNT)
 CLIP_SELECT = "SELECT " + DETAIL_COLUMNS + CLIP_FROM
 GROUP_KEY = """COALESCE(
     CASE WHEN a.song_group != '' THEN NULLIF(fold(a.song_group),'') END,
@@ -375,9 +376,9 @@ def clip_order(sort):
     return columns[sort] + ", p.video_bvid, p.part_number, p.id"
 
 
-def ordered_catalog_sql(columns, where, sort, grouped):
+def ordered_catalog_sql(columns, where, sort, grouped, extra_join=""):
     order = clip_order(sort)
-    query = "SELECT " + columns + CLIP_FROM
+    query = "SELECT " + columns + CLIP_FROM + extra_join
     if not grouped:
         return query + where + " ORDER BY " + order
     # Groups follow their first matching clip; each group's clips keep their individual order.
@@ -392,8 +393,8 @@ def page_columns(compact, reference):
     columns = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
     if reference and reference[1] is None:
         # Rows from one upload share the count of all its active parts.
-        return columns.format(video="?"), (reference[0],)
-    return columns.format(video="p.video_bvid"), ()
+        return columns.format(part_count=PART_COUNT.format(video="?")), (reference[0],)
+    return columns.format(part_count=ROW_PART_COUNT), ()
 
 
 def selected_page_columns(con, compact, ids, reference=None):
@@ -903,14 +904,22 @@ class Database:
     @contextmanager
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
         where, args, reference = self.filters(**filters)
-        if format == "json":
+        extra_join = ""
+        if format == "json" and where in (ACTIVE_CLIPS, CLIPS_BY_STATUS):
+            # Count once per upload for broad exports. Only multipart totals need a lookup entry.
+            columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
+            extra_join = """ LEFT JOIN (
+                SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1
+                GROUP BY video_bvid HAVING COUNT(*)>1
+            ) counts ON counts.video_bvid=p.video_bvid"""
+        elif format == "json":
             columns, column_args = page_columns(False, reference)
             # Grouped exports filter in the ranking query before selecting the detail columns.
             args = (*args, *column_args) if grouped else (*column_args, *args)
         else:
             columns = (f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
                        "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT)
-        query = ordered_catalog_sql(columns, where, sort, grouped)
+        query = ordered_catalog_sql(columns, where, sort, grouped, extra_join)
         with self.connect() as con:
             # The cursor holds one read snapshot until the export is completely spooled.
             rows = con.execute(query, args)

@@ -102,6 +102,22 @@ def test_grouped_downloads_and_queue_match_all_catalog_pages_in_display_order(se
                 assert client.get("/api/export", params=query).content == expected_csv(expected)
 
 
+@pytest.mark.parametrize("grouped", [False, True])
+def test_json_export_counts_active_parts_even_when_status_hides_them(db, source, video, grouped):
+    other = "BV0000000001"
+    db.save_video(source, video, [])
+    db.save_video(source, {**video, "bvid": other}, [])
+    db.annotate([video["bvid"] + ":200"], {"inclusion_status": "excluded"})
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (other + ":200",))
+    for status in ("included", "all"):
+        with db.export_rows("json", grouped=grouped, status=status, sort="title") as rows:
+            exported = list(rows)
+        counts = {video["bvid"] + ":100": 2, other + ":100": 1}
+        if status == "all":
+            counts[video["bvid"] + ":200"] = 2
+        assert {row["id"]: row["part_count"] for row in exported} == counts
+
+
 def test_export_uses_one_snapshot(db, source, video):
     db.save_video(source, video, [])
     with db.export_rows("csv") as rows:
