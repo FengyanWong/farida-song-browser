@@ -1079,22 +1079,24 @@ class Database:
     def saved_queue(self, clip_ids, *, compact=False, connection=None):
         if not clip_ids:
             return []
-        # json_each accepts the entire saved queue as one parameter, including
-        # lists larger than SQLite's variable limit. Read duplicates just once.
+        # Look up unique IDs in index order, then restore the saved order and repeats below.
+        by_id = dict.fromkeys(clip_ids)
+        ids = sorted(by_id)
         with self.connect() if connection is None else nullcontext(connection) as con:
-            if not compact and len(clip_ids) > 1 and (connection is None or con.in_transaction):
+            if not compact and len(ids) > 1 and (connection is None or con.in_transaction):
                 # Detect a shared upload and read its part count in the same snapshot.
                 if connection is None:
                     con.execute("BEGIN")
-                columns, params = selected_page_columns(con, False, clip_ids)
-                select = "SELECT " + columns + CLIP_FROM
+                columns, params = selected_page_columns(con, False, ids)
             else:
-                select = QUEUE_SELECT if compact else CLIP_SELECT
-                params = (encode(clip_ids),)
-            sql = select + f" WHERE {PLAYABLE} AND p.id IN (SELECT value FROM json_each(?))"
-            rows = dict_rows(con.execute(sql, params))
-            by_id = {row['id']: row if compact else self.clip_row(row) for row in rows}
-        return [by_id[clip_id] for clip_id in clip_ids if clip_id in by_id]
+                columns = QUEUE_COLUMNS if compact else DETAIL_COLUMNS
+                params = (encode(ids),)
+            # A direct join avoids building a second ID set in SQLite.
+            sql = ("SELECT " + columns + " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
+                   + CLIP_JOINS + " WHERE " + PLAYABLE)
+            for row in dict_rows(con.execute(sql, params)):
+                by_id[row['id']] = row if compact else self.clip_row(row)
+        return [item for clip_id in clip_ids if (item := by_id[clip_id]) is not None]
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
         where, args, _ = self.filters(**filters)
