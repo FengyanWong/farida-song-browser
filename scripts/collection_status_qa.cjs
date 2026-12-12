@@ -174,7 +174,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       },reopen);
     }
     const pausedEdit=card(paused).locator('[data-edit-source]'), completeEdit=card(complete).locator('[data-edit-source]');
-    await pausedEdit.click();await sourceName.fill('未保存的名称');
+    await page.locator('#add-source').press('Enter');
+    await page.keyboard.insertText('新来源');
+    assert.equal(await sourceName.inputValue(),'新来源');
+    await escapeEditor();
+    await pausedEdit.press('Enter');
+    assert.equal(await sourceName.evaluate(input=>input===document.activeElement),true);
+    assert.equal(await sourceName.inputValue(),paused.display_name);
+    pass('Add and Edit Source accept keyboard input in the name field as soon as the dialog opens');
+    await sourceName.fill('未保存的名称');
     complete.submissions++;
     await deliver(await holdPoll(),{json:overview});
     assert.equal(await sourceName.inputValue(),'未保存的名称');
