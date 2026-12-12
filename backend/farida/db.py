@@ -230,9 +230,9 @@ CREATE INDEX IF NOT EXISTS membership_video ON memberships(video_bvid);
 CREATE UNIQUE INDEX IF NOT EXISTS single_active_job ON sync_jobs((1)) WHERE state IN ('queued','running');
 """
 
-CLIP_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid
- JOIN annotations a ON a.clip_id=p.id
- LEFT JOIN user_state u ON u.clip_id=p.id """
+CLIP_METADATA_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid
+ JOIN annotations a ON a.clip_id=p.id"""
+CLIP_JOINS = CLIP_METADATA_JOINS + " LEFT JOIN user_state u ON u.clip_id=p.id "
 CLIP_FROM = " FROM parts p" + CLIP_JOINS
 # Walk uploads in date order and look up their parts until the requested page is full.
 DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
@@ -880,6 +880,8 @@ class Database:
                     count_from = CLIP_FROM
                     if where in (ACTIVE_CLIPS, CLIPS_BY_STATUS):
                         count_from = " FROM parts p JOIN annotations a ON a.clip_id=p.id"
+                    elif not filters.get("bookmarked"):
+                        count_from = " FROM parts p" + CLIP_METADATA_JOINS
                     total = con.execute("SELECT COUNT(*)" + count_from + where, args).fetchone()[0]
         if not compact:
             for item in items:

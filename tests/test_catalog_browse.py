@@ -32,6 +32,17 @@ def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, 
             assert list(rows) == saved["items"]
 
 
+def test_source_page_totals_only_filter_by_bookmarks_when_requested(db, source, video):
+    db.save_video(source, video, [])
+    db.bookmark(video["bvid"] + ":200", True)
+    for bookmarked, total in ((False, 2), (True, 1)):
+        filters = dict(source_id=source["id"], bookmarked=bookmarked, page_size=1)
+        first = db.clips(**filters)
+        assert first["total"] == total
+        assert first["items"][0]["bookmarked"] == bookmarked
+        assert db.clips(**filters, page=3)["total"] == total
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, video, grouped):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
