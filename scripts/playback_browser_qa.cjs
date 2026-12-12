@@ -260,9 +260,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const beforeDeletion=requests.length;
     const deleted=await fetch(base+'/api/playlists/'+savedId,{method:'DELETE',headers:{'X-Farida-Token':token}});
     assert.ok(deleted.ok);
-    await page.locator('#playlist-play').click();
+    await page.locator('#playlist-play').press('Enter');
     await page.locator(`#playlist-select option[value="${savedId}"]`).waitFor({state:'detached',timeout:5000});
     assert.equal(await page.locator('#playlist-select').evaluate(el=>el.selectedIndex),0,'A removed playlist falls back to the chooser prompt');
+    assert.ok(await page.locator('#playlist-select').evaluate(el=>document.activeElement===el),'A missing playlist returns keyboard focus to the chooser');
     assert.equal(await page.locator('#playlist-play').isDisabled(),true);
     assert.equal(await page.locator('#playlist-edit').isDisabled(),true);
     assert.equal(await page.locator('#player-queue-name').textContent(),saved.name);

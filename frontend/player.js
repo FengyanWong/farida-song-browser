@@ -733,8 +733,10 @@ export class PlaylistPlayer {
     this.updatePlaylistButtons();
   }
   updatePlaylistButtons() {
-    const empty=!$('#playlist-select').value;
-    $('#playlist-play').disabled=empty;$('#playlist-edit').disabled=empty;
+    const select=$('#playlist-select'), play=$('#playlist-play'), edit=$('#playlist-edit');
+    const empty=!select.value;
+    if (empty && (document.activeElement===play || document.activeElement===edit)) select.focus({preventScroll:true});
+    play.disabled=empty;edit.disabled=empty;
   }
   async playSaved() {
     if (!this.canPlay()) return;
@@ -1147,7 +1149,6 @@ export class PlaylistPlayer {
       // A list read started before the deletion can still contain this option.
       ++this.playlistListRequest;
       $('#playlist-select option[value="'+edit.id+'"]')?.remove();
-      this.updatePlaylistButtons();
       if (this.currentEditor(edit)) {
         if (name!==$('#playlist-name').value || ids.length!==edit.items.length || ids.some((id,i)=>id!==edit.items[i].id)) {
           edit.deleted=true;
@@ -1155,6 +1156,8 @@ export class PlaylistPlayer {
           this.showEditorMessage(edit);
         } else $('#playlist-dialog').close();
       }
+      // Let the dialog return focus to its opener before disabling it.
+      this.updatePlaylistButtons();
       toast('歌单已删除，片段仍然保留。');
       try {await this.refreshAfterPlaylistChange(edit);}
       catch {if (this.currentEditor(edit)) this.refreshListsOnClose={};}

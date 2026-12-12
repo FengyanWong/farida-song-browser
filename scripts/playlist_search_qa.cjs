@@ -92,13 +92,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-select').inputValue(),'0');
     const renamed=await zero();assert.equal(renamed.name,'恢复后改名');
     assert.deepEqual(renamed.items.map(item=>item.id),[...restoredIds].reverse());
-    await page.locator('#playlist-edit').click();
+    await page.locator('#playlist-edit').press('Enter');
+    await page.locator('#playlist-dialog').waitFor();
     assert.equal(await page.locator('#playlist-dialog-title').textContent(),'编辑歌单');
     const removing=page.waitForRequest(req=>req.method()==='DELETE');
     page.once('dialog',dialog=>dialog.accept());await page.locator('#playlist-delete').click();
     const deletion=await removing;assert.equal(new URL(deletion.url()).pathname,zeroPath);
     assert.equal(deletion.headers()['x-farida-playlist-revision'],renamed.revision);
     await page.locator('#playlist-dialog').waitFor({state:'hidden'});
+    assert.ok(await page.locator('#playlist-select').evaluate(el=>document.activeElement===el),'Deleting the edited playlist returns focus to the chooser');
     assert.equal((await fetch(base+zeroPath)).status,404);
     assert.equal((await(await fetch(base+'/api/playlists')).json()).items.length,listCount);
     pass('Restored playlist ID zero can be renamed and deleted in place, using the current revision for both changes');
@@ -591,6 +593,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await Promise.all([respond('confirm',true),close.last().click()]);
       await until(async()=>await page.locator('#playlist-select option[value="'+recoveredId+'"]').count()===0);
       pass('A remotely deleted original can still be copied; a delayed Delete response leaves a newly opened draft intact');
+      const search=second.locator('#search');
+      assert.equal(await second.locator('#playlist-select').inputValue(),recoveredId);
+      await second.route(listRead,async route=>{await search.focus();await route.continue();},{times:1});
+      await second.locator('#playlist-edit').press('Enter');
+      await until(async()=>await second.locator('#playlist-edit').isDisabled());
+      assert.ok(await hasFocus(search));
+      pass('Refreshing a deleted playlist leaves focus in Search if the user moved there');
     } finally {await second.close();}
     const resolver='**/api/playlists/resolve-links';
     let lookups=0;
