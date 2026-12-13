@@ -1073,13 +1073,22 @@ document.addEventListener('click',async event=>{
     if(button.dataset.copyClip) {
       if (button.getAttribute('aria-disabled')==='true') return;
       const current=()=>detailDialog.open && button.isConnected;
+      $('#detail-copy-fallback')?.remove();
       button.setAttribute('aria-disabled','true');
       try {
         const result=await copyClipLinks(api,[button.dataset.copyClip],current);
         if (result) {
           if (!result.count) toast('这个片段当前不可用，没有可复制的链接。');
           else if (result.copied) toast('已复制原视频链接。');
-          else window.prompt('复制原视频链接',result.text);
+          else {
+            button.closest('.review-actions').insertAdjacentHTML('afterend',
+              '<label class="field" id="detail-copy-fallback">请手动复制原视频链接<input readonly></label>');
+            const link=$('#detail-copy-fallback input');
+            link.value=result.text;
+            if (document.activeElement===button || document.activeElement===document.body) {
+              link.focus();link.select();
+            }
+          }
         }
       } catch(error) {if(current())toast(error.message);}
       finally {button.removeAttribute('aria-disabled');}
