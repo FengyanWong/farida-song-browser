@@ -444,7 +444,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
-        return JSONResponse(db.playlist_copy_links(body.clip_ids))
+        return Response(db.playlist_copy_links(body.clip_ids, as_json=True), media_type='application/json')
 
     @app.post('/api/playlists/resolve-links')
     def resolve_playlist_links(body: PlaylistLinks):

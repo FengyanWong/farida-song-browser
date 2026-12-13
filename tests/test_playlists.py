@@ -440,9 +440,11 @@ def test_copy_links_resolves_current_parts_in_draft_order(settings, video):
         def copy(ids):
             response = client.post(endpoint, json={"clip_ids": ids})
             assert response.status_code == 200
+            assert response.headers["content-type"] == "application/json"
             return response.json()
 
         assert copy(draft) == {"links": [url(3), url(1), url(2)], "skipped": 1}
+        assert copy(draft * 5000) == {"links": [url(3), url(1), url(2)] * 5000, "skipped": 5000}
         first, second, _ = video["pages"]
         video["pages"] = [{**second, "page": 1}, {**first, "page": 2, "cid": 400}, {**first, "page": 3}]
         db.save_video(db.source(1), video, [])

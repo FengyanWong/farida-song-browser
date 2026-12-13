@@ -1119,16 +1119,21 @@ class Database:
                 groups.setdefault(row[-1], []).append(dict(zip(fields, row)))
         return [item for group in groups.values() for item in group]
 
-    def playlist_copy_links(self, clip_ids):
+    def playlist_copy_links(self, clip_ids, *, as_json=False):
         # A saved CID stays the same when a multipart video is reordered.
-        # Join in draft order and read all current part numbers in one snapshot.
-        sql = ("SELECT " + PART_URL + " FROM json_each(?) requested"
-               " CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid"
-               f" WHERE {PLAYABLE} ORDER BY requested.key")
+        # Assemble the ordered response in SQLite so copying a large draft needs
+        # no intermediate Python list of URL strings.
+        sql = f"""
+            SELECT json_object('links', json_group_array(link), 'skipped', ? - count(*))
+            FROM (
+                SELECT {PART_URL} AS link FROM json_each(?) requested
+                CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid
+                WHERE {PLAYABLE} ORDER BY requested.key
+            )"""
         with self.connect() as con:
-            con.row_factory = None
-            links = [row[0] for row in con.execute(sql, (encode(clip_ids),))]
-        return {"links": links, "skipped": len(clip_ids) - len(links)}
+            con.text_factory = bytes
+            payload = con.execute(sql, (len(clip_ids), encode(clip_ids))).fetchone()[0]
+        return payload if as_json else json.loads(payload)
 
     def resolve_playlist_links(self, links, *, break_before=()):
         targets = {}
