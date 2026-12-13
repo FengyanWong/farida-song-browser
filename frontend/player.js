@@ -166,6 +166,10 @@ export class PlaylistPlayer {
       if (!row || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       let next;
       switch (event.key) {
+        case 'Enter':
+          // A held key would restart the song and request its media on every repeat.
+          if (event.repeat) event.preventDefault();
+          return;
         case 'ArrowUp': next = row.previousElementSibling; break;
         case 'ArrowDown': next = row.nextElementSibling; break;
         case 'Home': next = queueList.firstElementChild; break;

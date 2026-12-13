@@ -210,7 +210,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.keyboard.press('End');assert.equal(await focusedQueueIndex(),'4');
     await page.keyboard.press('ArrowUp');assert.equal(await focusedQueueIndex(),'1');
     assert.equal(plays.length,1);
-    await page.keyboard.press('Enter');await until(()=>plays.at(-1)===fixtures[1].id);
+    await page.keyboard.down('Enter');await until(()=>plays.at(-1)===fixtures[1].id);
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    await page.locator('#player-retry').waitFor();
+    assert.deepEqual(plays.slice(1),[fixtures[1].id],'Holding Enter should request the focused song once');
+    assert.equal(await focusedQueueIndex(),'1');
+    await page.keyboard.press('Enter');await page.locator('#player-retry').waitFor();
+    assert.deepEqual(plays.slice(1),[fixtures[1].id,fixtures[1].id]);
+    pass('Holding Enter on a filtered queue song makes one request and a fresh press retries it');
     assert.equal(await page.locator('#player-queue [aria-current]').getAttribute('data-queue-index'),'1');
     pass('Arrow keys, Home and End browse filtered songs by original index; Enter alone starts the focused song');
     await page.locator('#player-queue-search').fill('clannador ＣＡＦＥ́');
