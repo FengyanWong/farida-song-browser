@@ -1211,10 +1211,12 @@ class Database:
 
     @staticmethod
     def _playlist_clip_ids(con, playlist_id):
-        rows = con.execute(
-            'SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id', (playlist_id,))
-        rows.row_factory = None
-        return [clip_id for (clip_id,) in rows]
+        # Read the revision's ordered IDs in one value, including the same tie-break as _read_playlist.
+        row = con.execute("""
+            SELECT json_group_array(clip_id) FROM (
+                SELECT clip_id FROM playlist_items WHERE playlist_id=? ORDER BY position,clip_id
+            )""", (playlist_id,)).fetchone()
+        return json.loads(row[0])
 
     @staticmethod
     def _check_playlist_revision(con, playlist_id, expected_revision):

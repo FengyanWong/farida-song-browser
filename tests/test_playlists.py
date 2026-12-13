@@ -203,6 +203,19 @@ def test_playlist_detail_and_write_response_are_coherent_under_concurrent_edits(
     assert saved['revision'] != other.playlist(original['id'])['revision']
 
 
+def test_playlist_revision_matches_display_order_for_tied_positions(db, source, video):
+    db.save_video(source, video, [])
+    ids = sorted(part['id'] for part in db.clips()['items'])
+    original = db.save_playlist('旧歌单', ids[::-1])
+    db.execute('UPDATE playlist_items SET position=0 WHERE playlist_id=?', (original['id'],))
+    opened = db.playlist(original['id'])
+    assert [item['id'] for item in opened['items']] == ids
+    with pytest.raises(PlaylistConflict):
+        db.delete_playlist(original['id'], expected_revision=original['revision'])
+    renamed = db.save_playlist('改名', playlist_id=opened['id'], expected_revision=opened['revision'], summary=True)
+    assert renamed['revision'] == db.playlist(opened['id'])['revision']
+
+
 def test_playlist_revision_checks_saved_backup_state_and_legacy_ids(db, source, video, monkeypatch):
     db.save_video(source, video, [])
     ids = [part['id'] for part in db.clips()['items']]
