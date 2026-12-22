@@ -352,7 +352,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get("/api/overview")
     def overview(compact: bool=False):
-        return with_exact_source_ids(db.overview(compact=compact))
+        return PydanticJSONResponse(with_exact_source_ids(db.overview(compact=compact)))
 
     def real_login_only():
         if preview_mode:
