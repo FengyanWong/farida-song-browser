@@ -19,6 +19,14 @@ function playlistOption(id) {
   return $('#playlist-select option[value="'+id+'"]');
 }
 
+function samePlaylistOrder(items, ids) {
+  if (items.length!==ids.length) return false;
+  for (let i=0; i<items.length; i++) {
+    if (items[i].id!==ids[i]) return false;
+  }
+  return true;
+}
+
 function playlistNameForSave(edit,inputName) {
   if (inputName!==edit.savedInputName) return inputName;
   return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
@@ -907,9 +915,7 @@ export class PlaylistPlayer {
     const edit = this.editing;
     if (!edit) return false;
     if (edit.deleted) return true; // The draft is the only remaining copy, even after undo.
-    return $('#playlist-name').value.trim() !== edit.savedInputName ||
-      edit.items.length !== edit.savedIds.length ||
-      edit.items.some((item, index) => item.id !== edit.savedIds[index]);
+    return $('#playlist-name').value.trim() !== edit.savedInputName || !samePlaylistOrder(edit.items,edit.savedIds);
   }
   edit(list=null,add=[]) {
     if ($('#playlist-dialog').open) return;
@@ -1269,15 +1275,15 @@ export class PlaylistPlayer {
       }
       data.name=name;
     }
-    const ids=edit.items.map(item=>item.id);
+    if (!updating || !samePlaylistOrder(edit.items,edit.savedIds)) data.clip_ids=edit.items.map(item=>item.id);
     const finish=this.beginEditorAction(edit,asCopy?'#playlist-save-copy':'#playlist-save-button');
     try {
-      if (!updating || ids.length!==edit.savedIds.length || ids.some((id,index)=>id!==edit.savedIds[index])) data.clip_ids=ids;
       const result=await this.api('/api/playlists'+(updating?'/'+edit.id:'')+'?summary=true',{
         method:updating?'PATCH':'POST',headers:updating?this.revisionHeaders(edit):{},body:JSON.stringify(data)});
       this.notifyPlaylistChange();
       if (!this.currentEditor(edit)) {await this.refreshAfterPlaylistChange(edit);return;}
-      edit.id=result.id_text ?? result.id;edit.revision=result.revision;edit.savedIds=ids;
+      edit.id=result.id_text ?? result.id;edit.revision=result.revision;
+      if (data.clip_ids) edit.savedIds=data.clip_ids;
       edit.conflict='';edit.deleted=false;
       edit.savedName=data.name ?? edit.savedName;edit.savedInputName=inputName;
       $('#playlist-error').textContent='';$('#playlist-dialog-title').textContent='编辑歌单';
@@ -1313,7 +1319,7 @@ export class PlaylistPlayer {
       ++this.playlistListRequest;
       playlistOption(edit.id)?.remove();
       if (this.currentEditor(edit)) {
-        if (name!==$('#playlist-name').value || ids.length!==edit.items.length || ids.some((id,i)=>id!==edit.items[i].id)) {
+        if (name!==$('#playlist-name').value || !samePlaylistOrder(edit.items,ids)) {
           edit.deleted=true;
           edit.conflict='原歌单已删除。删除期间的修改已保留，可另存为新歌单。';
           this.showEditorMessage(edit);
