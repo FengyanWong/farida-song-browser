@@ -65,7 +65,7 @@ function songRows(items, indexes, rowMarkup) {
   return rows.join('');
 }
 
-function sameQueueMatches(previous, next) {
+function sameMatches(previous, next) {
   // Null means every song is visible. An empty array means no songs matched.
   if (!previous || !next) return previous===next;
   if (previous.length!==next.length) return false;
@@ -386,7 +386,7 @@ export class PlaylistPlayer {
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     const matches=indexes?.length===this.queue.length ? null : indexes;
-    if (searchOnly && sameQueueMatches(this.queueMatches,matches)) {
+    if (searchOnly && sameMatches(this.queueMatches,matches)) {
       // Clearing a search can leave every row intact while the playing song is offscreen.
       const current=!query && !hadFocus && this.queueButton(list,this.index);
       if (current) revealQueueButton(list,current);
@@ -1094,6 +1094,8 @@ export class PlaylistPlayer {
   renderEditing({searchOnly=false,added=0,move,removed}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
+      // Even edits that update only a few rows can shift the previous search positions.
+      this.editing.matches=null;
       // A changed song list can be copied immediately, even while an older lookup finishes.
       this.editing.pendingCopyIds=null;
       this.updateCopyButton();
@@ -1171,11 +1173,16 @@ export class PlaylistPlayer {
     }
     // With the same filter, only newly appended songs can add matches. An empty hint counts as zero.
     const keep=query && down;
+    const previous=this.editing.matches;
+    const candidates=query.startsWith(previousQuery) ? previous : null;
     // If the only match was removed, the unchanged search has no results left.
-    const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0);
+    const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0,candidates);
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
-    if (searchOnly && showsPlaylistResults(list, indexes, items.length)) return;
+    if (searchOnly) {
+      this.editing.matches=indexes?.length===items.length ? null : indexes;
+      if (previous ? sameMatches(previous,indexes) : showsPlaylistResults(list,indexes,items.length)) return;
+    }
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
       if (!indexes.length) return;

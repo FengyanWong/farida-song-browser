@@ -265,6 +265,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     pass('Playlist titles with quotes, ampersands and angle brackets appear unchanged in text, tooltips and button labels');
     const editor=page.locator('#playlist-dialog'),nameInput=page.locator('#playlist-name');
+    const visibleIndexes=()=>editor.locator('[data-remove]').evaluateAll(rows=>rows.map(el=>el.dataset.remove));
     const listMethods=[];
     const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
     page.on('request',trackList);
@@ -313,9 +314,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-items [data-item="4"][data-move="-1"]').click();
     assert.equal(await page.locator('#playlist-items [data-item="3"][data-move="-1"]').count(),1);
     assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-item="3"][data-move="-1"]')),true);
+    await page.locator('#playlist-search').fill('月亮之');
+    assert.deepEqual(await visibleIndexes(),['3']);
+    await page.locator('#playlist-search').fill('月亮');
     await page.locator('#playlist-items [data-remove="1"]').click();
     assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-remove="2"]')),true);
     assert.match(await page.locator('#playlist-item-count').textContent(),/^1 \/ 5 首/);
+    for(const [query,expected] of [['月亮之',['2']],['月亮之 阿',['2']],['月亮之 阿月',[]],['月亮之 阿月光',[]],['月亮',['2']]]){
+      await page.locator('#playlist-search').fill(query);
+      assert.deepEqual(await visibleIndexes(),expected);
+    }
+    pass('Extending and shortening a playlist search follows a moved song after another match is removed');
     const links=[fixtures[0],fixtures[4],fixtures[3],fixtures[5]].map(item=>item.playback_url).join('\n');
     await page.locator('#playlist-copy-links').click();
     await until(async()=>await page.evaluate(()=>window.__copied)===links);
@@ -673,7 +682,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await ime.send('Input.imeSetComposition',{text:'yueliang',selectionStart:8,selectionEnd:8});
     assert.equal(await composingSearch.inputValue(),'yueliang');
     finish();await until(async()=>await saveButton.isEnabled());
-    const visibleIndexes=()=>editor.locator('[data-remove]').evaluateAll(rows=>rows.map(el=>el.dataset.remove));
     assert.deepEqual(await visibleIndexes(),['0','5']);
     await ime.send('Input.insertText',{text:'月亮'});await ime.detach();
     assert.deepEqual(await visibleIndexes(),['1','4']);
@@ -722,6 +730,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await down.isEnabled(),true);
       assert.match(await page.locator('#playlist-item-count').textContent(),query?new RegExp('^'+visible.length+' / 6 '):/^6 首/);
       if(!query)assert.equal(await editor.locator('[data-item="5"][data-move="1"]').isDisabled(),true);
+      if(query==='法里达'){
+        await composingSearch.fill('法里达 第一');
+        assert.deepEqual(await visibleIndexes(),['5'],'Extending a search should find the newly added song');
+      }
     }
     await composingSearch.fill('第一首');
     await editor.locator('[data-remove="5"]').click();
