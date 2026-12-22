@@ -66,7 +66,8 @@ async function until(fn){for(let i=0;i<300;i++){if(await fn())return;await pause
     assert.deepEqual(writes.filter(r=>r.method==='PUT').map(r=>[r.length,r.status]),[[20000,200],[20000,200]]);
     assert.ok(writes.every(r=>r.status===200));
     const state=await api('/api/player-state?summary=true');assert.equal(state.current_id,id(20002));assert.equal(state.compact,true);assert.equal(state.volume,.4);
-    const resume=await api('/api/player-state?compact=true&resume=true');assert.equal(resume.clip_ids.length,20000);assert.equal(resume.clip_ids[0],id(4));assert.equal(resume.clip_ids.at(-1),id(size));
+    const resume=await api('/api/player-state?compact=true&resume=true');assert.equal(resume.clip_ids.length,20000);
+    assert.ok(resume.clip_ids.every((clipId,i)=>clipId===id(i+4)),'The last 20,000 songs should resume in queue order');
     assert.equal(resume.items.length,20000);
     // Observe the production editor without creating hundreds of thousands of DOM elements in QA.
     await page.evaluate(async()=>{const {PlaylistPlayer}=await import('/player.js');const render=PlaylistPlayer.prototype.renderEditing;

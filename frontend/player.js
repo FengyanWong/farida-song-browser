@@ -674,10 +674,11 @@ export class PlaylistPlayer {
         await this.api('/api/player-state',{method:'PATCH',body,keepalive});
       }else{
         // Send the full order only when establishing a queue (including a resumed queue).
-        const savedQueue=queue.length>maxPlaylistItems ? queue.slice(queueSave.start,queueSave.start+maxPlaylistItems) : queue;
+        const ids=new Array(Math.min(queue.length-queueSave.start,maxPlaylistItems));
+        for(let i=0;i<ids.length;i++)ids[i]=queue[queueSave.start+i].id;
         // PlayerState allows 200 Unicode code points; generated group labels can be longer.
         const savedName=name.length>200 ? Array.from(name).slice(0,200).join('') : name;
-        const body=JSON.stringify({name:savedName,clip_ids:savedQueue.map(item=>item.id),...progress,...preferences});
+        const body=JSON.stringify({name:savedName,clip_ids:ids,...progress,...preferences});
         const headers=this.preferenceWriter?{'X-Farida-Preference-Writer':this.preferenceWriter}:{};
         // Checkpoint early playback without replacing unread preferences with defaults.
         const path=this.preferencesReady?'/api/player-state':'/api/player-state?preserve_preferences=true';
