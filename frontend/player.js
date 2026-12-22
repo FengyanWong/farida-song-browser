@@ -340,12 +340,14 @@ export class PlaylistPlayer {
       }
     };
   }
-  matchingIndexes(items,query,start=0) {
+  matchingIndexes(items,query,start=0,candidates=null) {
     // An unfiltered list can use the original items directly. An empty array means no matches.
     if(!query)return null;
     const terms=query.split(' ');
     const matches=[];
-    for (let index=start;index<items.length;index++) {
+    const count=candidates?.length ?? items.length;
+    for (let i=start;i<count;i++) {
+      const index=candidates ? candidates[i] : i;
       const item=items[index];
       let text=item[searchText];
       if(text===undefined){
@@ -375,9 +377,12 @@ export class PlaylistPlayer {
   }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
+    const previousQuery=this.queueSearch.appliedQuery;
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
-    const indexes=this.matchingIndexes(this.queue,query);
+    // Extending the normalized query can only narrow the current matches.
+    const candidates=searchOnly && query.startsWith(previousQuery) ? this.queueMatches : null;
+    const indexes=this.matchingIndexes(this.queue,query,0,candidates);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     const matches=indexes?.length===this.queue.length ? null : indexes;

@@ -206,6 +206,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#player-queue-count').textContent(),'2 / 6 首');
     assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),['1','4']);
     pass('Different queries keep the same queue rows only when the matching songs agree, even with equal counts');
+    for (const [query,expected] of [['月亮之',['4']],['月亮之 阿',['4']],['月亮之 阿月',[]],['月亮之 阿月光',[]],['月亮',['1','4']]]) {
+      await page.locator('#player-queue-search').fill(query);
+      assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),expected);
+    }
+    pass('Extending and shortening queue searches preserves original song positions and restores hidden matches');
     const focusedQueueIndex=()=>page.evaluate(()=>document.activeElement.dataset.queueIndex);
     await page.locator('#player-queue-clear').focus();await page.keyboard.press('Tab');
     assert.equal(await focusedQueueIndex(),'1');
