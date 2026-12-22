@@ -435,7 +435,7 @@ def multipart_rows_sql(compact, page_sql=None):
     {CLIP_JOINS} JOIN counts ON counts.video_bvid=p.video_bvid{order}"""
 
 
-def text_search_page(con, compact, where, args, order, offset, size):
+def text_search_page(con, compact, where, args, order, offset, size, multipart):
     # Count matches in display order, keeping only the IDs needed for this page.
     ordered = "SELECT p.id" + CLIP_FROM + where + " ORDER BY " + order
     page_ids = []
@@ -448,8 +448,13 @@ def text_search_page(con, compact, where, args, order, offset, size):
             page_ids.append(clip_id)
     if not page_ids:
         return [], total
-    columns, params = selected_page_columns(con, compact, page_ids)
-    return list(dict_rows(con.execute(page_rows_sql(columns, "?"), params))), total
+    if multipart and len(page_ids) > 1:
+        query = multipart_rows_sql(compact, REQUESTED_PARTS_FROM + " ORDER BY requested.key")
+        params = (encode(page_ids),)
+    else:
+        columns, params = selected_page_columns(con, compact, page_ids)
+        query = page_rows_sql(columns, "?")
+    return list(dict_rows(con.execute(query, params))), total
 
 
 class SourceConflict(Exception):
@@ -893,8 +898,10 @@ class Database:
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
+            # Group counts only when the average upload can fill a page.
+            multipart = not reference and 1 < page_size <= self._average_parts_per_upload
             if q.strip() and reference is None:
-                items, total = text_search_page(con, compact, where, args, order, offset, page_size)
+                items, total = text_search_page(con, compact, where, args, order, offset, page_size, multipart)
             else:
                 # SQLite already uses the date range efficiently for All with both bounds.
                 status = filters.get("status", "included")
@@ -906,8 +913,7 @@ class Database:
                              and not filters.get("uploader") and not filters.get("bookmarked"))
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
-                # Group counts only when the average upload can fill a page.
-                if not reference and 1 < page_size <= self._average_parts_per_upload:
+                if multipart:
                     query = multipart_rows_sql(compact, page_sql)
                     column_args = ()
                 else:

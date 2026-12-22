@@ -70,13 +70,17 @@ def test_multipart_pages_keep_order_and_count_active_siblings_after_overview(db,
     expected = [(first + ":400", 4), (second + ":100", 3), (second + ":200", 3)]
     shared = [first + ":400", second + ":200"]
     db.annotate(shared, {"song_group": "Shared"})
-    for clip_id, _ in expected:
+    for (clip_id, _), title in zip(expected, ("Match B", "Match A", "Match C")):
+        db.annotate([clip_id], {"display_song_title": title})
         db.bookmark(clip_id, True)
     for compact in (False, True):
         for filters, total in (({"page": 2}, 7), ({"bookmarked": True}, 3)):
             result = db.clips(page_size=3, compact=compact, **filters)
             assert result["total"] == total
             assert [(row["id"], row["part_count"]) for row in result["items"]] == expected
+        search = db.clips(q="Match", sort="title", page_size=3, compact=compact)
+        assert search["total"] == 3
+        assert [(row["id"], row["part_count"]) for row in search["items"]] == [expected[1], expected[0], expected[2]]
         grouped = db.grouped_clips(page_size=2, bookmarked=True, compact=compact)
         assert [group["clip_ids"] for group in grouped["groups"]] == [shared, [second + ":100"]]
         assert [(row["id"], row["part_count"]) for row in grouped["items"]] == [expected[0], expected[2], expected[1]]
