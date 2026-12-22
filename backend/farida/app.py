@@ -638,7 +638,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.get("/api/player-state")
     def player_state(compact: bool = False, summary: bool = False, resume: bool = False):
         if resume and not summary:
-            return JSONResponse(db.resume_state(summary=False))
+            return QueueResponse(db.resume_state(summary=False))
         with ExitStack() as stack:
             with preference_lock:
                 if summary:
@@ -661,7 +661,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if writer:
             result["preference_writer"] = writer
         # Summaries and compact queues contain only fixed player fields and JSON-native values.
-        return JSONResponse(result) if compact or summary else result
+        return QueueResponse(result) if compact or summary else result
 
     @app.put("/api/player-state")
     def save_player_state(body: PlayerState, request: Request, preserve_preferences: bool = False):
