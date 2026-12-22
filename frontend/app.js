@@ -463,9 +463,12 @@ let heldClipControl;
 function groupClipIds(input) {
   return state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
 }
+$('#catalog-view').addEventListener('keydown',event=>{
+  // A held key can restart a queue or activate a new control after focus moves.
+  if (event.target.matches('#play-all,#play-selected,#playlist-play,[data-play-group],[data-bookmark],[data-detail]'))
+    preventRepeatedEnter(event);
+});
 $('#clip-rows').addEventListener('keydown',event=>{
-  // Removing a favorite or closing Details can move focus before Enter is released.
-  if (event.target.matches('[data-bookmark],[data-detail]')) preventRepeatedEnter(event);
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
   const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],button[data-play-group],'+
     'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
