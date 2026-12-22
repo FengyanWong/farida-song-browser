@@ -49,6 +49,14 @@ function normalizeSearchQuery(value) {
   return /\s/.test(query)?[...new Set(query.split(/\s+/))].join(' '):query;
 }
 
+function matchesTerms(text, terms) {
+  // Avoid creating a callback for each song on every keystroke.
+  for (let i=0; i<terms.length; i++) {
+    if (!text.includes(terms[i])) return false;
+  }
+  return true;
+}
+
 function songRows(items, indexes, rowMarkup) {
   const rows=indexes ? indexes.map(index=>rowMarkup(items[index],index)) : items.map(rowMarkup);
   return rows.join('');
@@ -330,7 +338,7 @@ export class PlaylistPlayer {
         // A renamed selection is a spread copy. Keep the cached text non-enumerable.
         if(Object.isExtensible(item))Object.defineProperty(item,searchText,{value:text});
       }
-      if(terms.every(term=>text.includes(term)))matches.push(index);
+      if (matchesTerms(text,terms)) matches.push(index);
     }
     return matches;
   }
