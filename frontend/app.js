@@ -1258,6 +1258,7 @@ $('#page-jump').onfocusout=event=>{
 $('#sync-button').onclick=()=>startSync();$('#first-scan').onclick=()=>startSync();$('#full-scan').onclick=()=>startSync('full');
 let exportFrame;
 const exportError='导出失败，请重试。';
+$('#export-button').onkeydown=preventRepeatedEnter;
 $('#export-button').onclick=async()=>{
   const params=parameters();
   if (!params) { notice(searchLimitMessage,true); return; }

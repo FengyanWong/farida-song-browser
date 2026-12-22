@@ -1197,9 +1197,11 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await range.getByLabel('结束上传日期').fill('2030-01-01');
     await until(()=>page.locator('#notice').isHidden());
     const reads=catalogReads;
-    const downloading=page.waitForEvent('download');await page.locator('#export-button').click();
+    const downloading=page.waitForEvent('download');await page.locator('#export-button').focus();await holdEnter();
     const catalogFile=await downloading;assert.equal(catalogFile.suggestedFilename(),'farida-clips.csv');
     assert.equal(await catalogFile.failure(),null);assert.equal(catalogReads,reads);
+    assert.equal(exportRequests,1,'Holding Enter on Export must only request one file');
+    pass('Holding Enter on Export downloads the filtered catalog once');
     await page.route(url=>url.pathname==='/api/export',route=>route.fulfill({status:500,body:'temporary error'}),{times:1});
     await page.locator('#export-button').click();
     await until(async()=>(await page.locator('#notice').innerText()).includes('导出失败'));
