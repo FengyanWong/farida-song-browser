@@ -151,9 +151,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.screenshot({path:path.join(output,'mini-desktop.png'),fullPage:false});
     pass('Source-tab navigation preserves playback; volume and mute use the same video and persist, and the original-video link follows the current song');
 
-    await page.locator('#mini-player-show').click();await page.locator('#mini-player').waitFor({state:'hidden'});
+    await page.locator('#mini-player-show').focus();
+    await page.keyboard.down('Enter');await page.locator('#mini-player').waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-compact');
-    await page.locator('#player-compact').click();await until(async()=>(await state()).compact===true);
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await page.locator('#player-compact').getAttribute('aria-expanded'),'true','Holding Enter on Show must keep the player expanded');
+    await page.keyboard.press('Enter');await until(async()=>(await state()).compact===true);
     await scrollBottom();await page.locator('#mini-player-show').click();
     await until(async()=>(await state()).compact===false);assert.equal(await page.locator('#music-player').evaluate(el=>el.classList.contains('compact')),false);
     assert.equal(plays.length,3);await scrollBottom();
@@ -198,11 +201,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#song-video').evaluate(video=>{
       video.addEventListener('seeked',()=>{window.resumedPosition=video.currentTime;},{once:true});
     });
-    await page.keyboard.press('Enter');await ready();
+    await page.keyboard.down('Enter');await ready();
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await page.locator('#player-compact').getAttribute('aria-expanded'),'false','Holding Enter on Resume must preserve compact mode');
     await page.waitForFunction(()=>window.resumedPosition!==undefined);
     assert.ok(Math.abs(await page.evaluate(()=>window.resumedPosition)-stoppedAt)<.2);
     assert.equal(plays.length,beforeStop+1);assert.equal(plays.at(-1),all[1].id);
-    pass('Holding Enter on Close leaves the player stopped until a fresh press on Resume');
+    pass('Holding Enter on Close leaves the player stopped and holding Enter on Resume preserves the compact layout');
     assert.equal(await page.locator('#player-position').textContent(),'2 / 3');
     assert.equal(await page.locator('#player-compact').evaluate(el=>document.activeElement===el),true);
     assert.equal(await page.locator('#player-shuffle').getAttribute('aria-pressed'),'true');

@@ -5,6 +5,11 @@ const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
 const searchText = Symbol('searchText');
 
+// Close, Resume and Show move focus. A held Enter must not activate the next button.
+function preventRepeatedEnter(event) {
+  if (event.key==='Enter' && event.repeat) event.preventDefault();
+}
+
 function hidePlaybackPrompt(button) {
   if (document.activeElement===button) $('#player-toggle').focus({preventScroll:true});
   button.hidden=true;
@@ -81,10 +86,7 @@ export class PlaylistPlayer {
     $('#player-repeat').onclick=()=>{this.repeat={off:'all',all:'one',one:'off'}[this.repeat];this.modeButtons();this.remember();};
     const remembered=$('#player-remembered');
     remembered.onclick=()=>this.resumeRemembered();
-    remembered.onkeydown=event=>{
-      // Close moves focus here. A held Enter must not immediately restart playback.
-      if(event.key==='Enter' && event.repeat)event.preventDefault();
-    };
+    remembered.onkeydown=preventRepeatedEnter;
     this.video.addEventListener('timeupdate',()=>{if(Date.now()-(this.lastSave||0)>5000)this.remember();});
     this.video.addEventListener('pause',()=>this.remember());
     this.video.addEventListener('volumechange',()=>this.schedulePreferences());
@@ -157,7 +159,9 @@ export class PlaylistPlayer {
     $('#player-retry').onclick=()=>this.retry();
     $('#player-resume').onclick=()=>this.resume(this.generation);
     $('#player-toggle').onclick=()=>{if(this.failed){this.retry();return;}if(this.video.getAttribute('src'))this.video.paused?this.resume(this.generation):this.pause();};
-    $('#player-compact').onclick=()=>this.setCompact(!this.compact);
+    const compact=$('#player-compact');
+    compact.onclick=()=>this.setCompact(!this.compact);
+    compact.onkeydown=preventRepeatedEnter;
     const queueList = $('#player-queue');
     queueList.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
     queueList.addEventListener('focusin', event => this.setQueueTabStop(event.target.closest('[data-queue-index]')));
