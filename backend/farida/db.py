@@ -416,19 +416,23 @@ def page_rows_sql(columns, ids_json):
             + CLIP_JOINS + " ORDER BY requested.key")
 
 
-def multipart_page_sql(compact, page_sql):
-    # Keep the page order, but count all active siblings just once per visible upload.
+def multipart_page_sql(compact, page_sql=None):
+    # Count active siblings once per visible upload. Grouped pages already have the display order.
+    if page_sql is None:
+        page = "SELECT p.id, p.video_bvid FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
+        order = ""
+    else:
+        page = ("SELECT id, video_bvid, ROW_NUMBER() OVER () AS ordinal "
+                f"FROM (SELECT p.id, p.video_bvid{page_sql})")
+        order = " ORDER BY page.ordinal"
     template = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
     columns = template.format(part_count="counts.total")
     count = PART_COUNT.format(video="page.video_bvid")
-    return f"""WITH page AS (
-        SELECT id, video_bvid, ROW_NUMBER() OVER () AS ordinal
-        FROM (SELECT p.id, p.video_bvid{page_sql})
-    ), counts AS (
+    return f"""WITH page AS ({page}), counts AS (
         SELECT video_bvid, {count} AS total FROM page GROUP BY video_bvid
     )
     SELECT {columns} FROM page CROSS JOIN parts p ON p.id=page.id
-    {CLIP_JOINS} JOIN counts ON counts.video_bvid=p.video_bvid ORDER BY page.ordinal"""
+    {CLIP_JOINS} JOIN counts ON counts.video_bvid=p.video_bvid{order}"""
 
 
 def text_search_page(con, compact, where, args, order, offset, size):
@@ -989,9 +993,12 @@ class Database:
             rows_by_id = {}
             if selected:
                 ids = [clip_id for group in selected.values() for clip_id in group]
-                columns, params = selected_page_columns(con, compact, ids, reference)
-                rows = con.execute("SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))",
-                                   params)
+                if not reference and len(ids) > 1 and self._average_parts_per_upload >= max(2, page_size):
+                    rows = con.execute(multipart_page_sql(compact), (encode(ids),))
+                else:
+                    columns, params = selected_page_columns(con, compact, ids, reference)
+                    query = "SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))"
+                    rows = con.execute(query, params)
                 rows_by_id = {row["id"]: row for row in dict_rows(rows)}
         groups, items = [], []
         for key, ids in selected.items():

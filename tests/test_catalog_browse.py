@@ -68,6 +68,8 @@ def test_multipart_pages_keep_order_and_count_active_siblings_after_overview(db,
     # Change the live counts after the planner has seen two four-part uploads.
     db.execute("UPDATE parts SET active=0 WHERE id=?", (second + ":400",))
     expected = [(first + ":400", 4), (second + ":100", 3), (second + ":200", 3)]
+    shared = [first + ":400", second + ":200"]
+    db.annotate(shared, {"song_group": "Shared"})
     for clip_id, _ in expected:
         db.bookmark(clip_id, True)
     for compact in (False, True):
@@ -75,6 +77,9 @@ def test_multipart_pages_keep_order_and_count_active_siblings_after_overview(db,
             result = db.clips(page_size=3, compact=compact, **filters)
             assert result["total"] == total
             assert [(row["id"], row["part_count"]) for row in result["items"]] == expected
+        grouped = db.grouped_clips(page_size=2, bookmarked=True, compact=compact)
+        assert [group["clip_ids"] for group in grouped["groups"]] == [shared, [second + ":100"]]
+        assert [(row["id"], row["part_count"]) for row in grouped["items"]] == [expected[0], expected[2], expected[1]]
 
 
 def test_source_page_totals_only_filter_by_bookmarks_when_requested(db, source, video):
