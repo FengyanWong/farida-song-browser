@@ -65,7 +65,17 @@ function songRows(items, indexes, rowMarkup) {
   return rows.join('');
 }
 
-function showsSearchResults(list, indexes, indexKey, total) {
+function sameQueueMatches(previous, next) {
+  // Null means every song is visible. An empty array means no songs matched.
+  if (!previous || !next) return previous===next;
+  if (previous.length!==next.length) return false;
+  for (let i=0; i<next.length; i++) {
+    if (previous[i]!==next[i]) return false;
+  }
+  return true;
+}
+
+function showsPlaylistResults(list, indexes, total) {
   const count = indexes?.length ?? total;
   let row = list.firstElementChild;
   if (!count) return row?.classList.contains('playlist-search-empty');
@@ -73,7 +83,7 @@ function showsSearchResults(list, indexes, indexKey, total) {
   // Search preserves order. If every song is visible, only the empty hint can mimic a one-song list.
   if (count === total) return !row.classList.contains('playlist-search-empty');
   for (const index of indexes) {
-    if (row.firstElementChild?.dataset[indexKey] !== String(index)) return false;
+    if (row.firstElementChild?.dataset.dragIndex !== String(index)) return false;
     row = row.nextElementSibling;
   }
   return true;
@@ -370,15 +380,15 @@ export class PlaylistPlayer {
     const indexes=this.matchingIndexes(this.queue,query);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
-    if (searchOnly && showsSearchResults(list, indexes, 'queueIndex', this.queue.length)) {
+    const matches=indexes?.length===this.queue.length ? null : indexes;
+    if (searchOnly && sameQueueMatches(this.queueMatches,matches)) {
       // Clearing a search can leave every row intact while the playing song is offscreen.
       const current=!query && !hadFocus && this.queueButton(list,this.index);
       if (current) revealQueueButton(list,current);
       return;
     }
-    // Reuse the filtered indexes for track changes instead of searching the entire list in the DOM.
-    this.queueMatches=indexes && indexes.length!==this.queue.length ? indexes : null;
-    list.innerHTML=songRows(this.queue,indexes,(item,index)=>{
+    this.queueMatches=matches;
+    list.innerHTML=songRows(this.queue,matches,(item,index)=>{
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
     }) || '<li class="playlist-search-empty">没有匹配的歌曲</li>';
     const selected=this.queueButton(list,this.index);
@@ -1160,7 +1170,7 @@ export class PlaylistPlayer {
     const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0);
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
-    if (searchOnly && showsSearchResults(list, indexes, 'dragIndex', items.length)) return;
+    if (searchOnly && showsPlaylistResults(list, indexes, items.length)) return;
     if (keep) {
       down.disabled=false; // The new last song may be hidden by the search.
       if (!indexes.length) return;

@@ -198,10 +198,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       await page.locator('#player-queue-search').fill(query);
       assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),['0','5']);
     }
+    const firstQueueMatch=await page.locator('#player-queue button').first().elementHandle();
+    await page.locator('#player-queue-search').fill('歌切');
+    assert.ok(await firstQueueMatch.evaluate(button=>button.isConnected));
     await page.locator('#player-queue-search').fill('月亮');
     assert.equal(await page.locator('#player-queue button').count(),2);
     assert.equal(await page.locator('#player-queue-count').textContent(),'2 / 6 首');
     assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),['1','4']);
+    pass('Different queries keep the same queue rows only when the matching songs agree, even with equal counts');
     const focusedQueueIndex=()=>page.evaluate(()=>document.activeElement.dataset.queueIndex);
     await page.locator('#player-queue-clear').focus();await page.keyboard.press('Tab');
     assert.equal(await focusedQueueIndex(),'1');
