@@ -660,7 +660,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         release();await (await response).finished();await page.unroute(catalogPattern,handler);
       }};
     }
-    await page.locator('#next-page').click();await onPage(2);
+    const jump=await holdCatalogResponse(params=>params.get('page')==='2');
+    const holdEnter=async()=>{
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    };
+    await page.locator('#page-number').focus();await holdEnter();
+    assert.ok(await pageTarget.isVisible(),'Holding Enter to open the page picker must not submit it');
+    await pageTarget.fill('2');await holdEnter();await jump.started;
+    assert.ok(await pageTarget.isHidden(),'Holding Enter to submit must not reopen the page picker');
+    await jump.finish();await onPage(2);
+    assert.ok(await page.locator('#clip-rows [data-select]').first().evaluate(el=>el===document.activeElement));
+    pass('Holding Enter opens or submits the page picker only once while the next page loads');
     const exportQuery='独立歌曲 02', exportPages=[];
     const slowSearch=async route=>{
       const params=new URL(route.request().url()).searchParams;

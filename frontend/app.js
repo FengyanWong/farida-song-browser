@@ -1,4 +1,4 @@
-import { $, $$, escape as e, avatarInitial, icon, hydrateIcons, toast, dateTime, copyClipLinks } from './ui.js';
+import { $, $$, escape as e, avatarInitial, icon, hydrateIcons, toast, dateTime, copyClipLinks, preventRepeatedEnter } from './ui.js';
 import { Pet } from './pet.js';
 import { AccountLogin } from './account.js';
 import { AppLifetime } from './lifetime.js';
@@ -1219,6 +1219,8 @@ async function goToPage(page) {
 }
 $('#prev-page').onclick=()=>goToPage(state.page-1);
 $('#next-page').onclick=()=>goToPage(state.page+1);
+$('#page-number').onkeydown=preventRepeatedEnter;
+$('#page-target').onkeydown=preventRepeatedEnter;
 $('#page-number').onclick=()=>{
   $('#page-controls').hidden=true;
   $('#page-jump').hidden=false;

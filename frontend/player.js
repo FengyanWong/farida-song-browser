@@ -1,14 +1,9 @@
-import { $, escape as e, icon, toast, copyClipLinks } from './ui.js';
+import { $, escape as e, icon, toast, copyClipLinks, preventRepeatedEnter } from './ui.js';
 import { bindPlaylistDrag, playlistControl } from './playlist-drag.js';
 
 const maxPlaylistItems = 20000;
 const maxPlaylistNameLength = 80;
 const searchText = Symbol('searchText');
-
-// Close, Resume and Show move focus. A held Enter must not activate the next button.
-function preventRepeatedEnter(event) {
-  if (event.key==='Enter' && event.repeat) event.preventDefault();
-}
 
 function hidePlaybackPrompt(button) {
   if (document.activeElement===button) $('#player-toggle').focus({preventScroll:true});

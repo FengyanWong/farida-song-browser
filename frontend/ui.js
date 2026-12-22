@@ -1,5 +1,9 @@
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+// When focus moves, holding Enter must not activate the newly focused control.
+export function preventRepeatedEnter(event) {
+  if (event.key==='Enter' && event.repeat) event.preventDefault();
+}
 export function escape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 export function avatarInitial(name) {
