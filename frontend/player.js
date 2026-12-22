@@ -131,6 +131,9 @@ export class PlaylistPlayer {
       if(this.editing)this.editing.linksChecked=false;
       $('#playlist-import-status').textContent='';
     };
+    // Enter follows focus into the suggested name and back to the opener after saving.
+    for (const selector of ['#playlist-name','#player-save','#playlist-new','#playlist-edit','#playlist-add-selected'])
+      $(selector).onkeydown=preventRepeatedEnter;
     $('#playlist-name').oninput=event=>{
       const error=$('#playlist-name-error');
       if (!error.textContent) return;

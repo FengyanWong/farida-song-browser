@@ -254,7 +254,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#player-queue [aria-current]').getAttribute('data-queue-index'),'4');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-queue-search');
     pass('Queue search handles Chinese, uploader, original video/part titles, Unicode width/case and empty results while preserving real playback indexes');
-    await page.locator('#player-queue-search').fill('月亮');await page.locator('#player-save').click();
+    const editor=page.locator('#playlist-dialog'),nameInput=page.locator('#playlist-name');
+    const listMethods=[];
+    const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
+    page.on('request',trackList);
+    await page.locator('#player-queue-search').fill('月亮');
+    const saveQueue=page.locator('#player-save');
+    await saveQueue.focus();await page.keyboard.down('Enter');
+    assert.ok(await nameInput.evaluate(el=>el===document.activeElement && !!el.value));
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.ok(await page.locator('#playlist-save-button').isEnabled(),'Holding Enter must not submit the suggested name');
+    assert.deepEqual(listMethods,[]);
     assert.equal(await page.locator('#playlist-items li').count(),6);
     for (const index of [2,5]) {
       const row=page.locator('#playlist-items li').nth(index),title=fixtures[index].display_song_title;
@@ -264,11 +274,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         ['拖动调整 '+title+' 的顺序','上移 '+title,'下移 '+title,'移除 '+title]);
     }
     pass('Playlist titles with quotes, ampersands and angle brackets appear unchanged in text, tooltips and button labels');
-    const editor=page.locator('#playlist-dialog'),nameInput=page.locator('#playlist-name');
     const visibleIndexes=()=>editor.locator('[data-remove]').evaluateAll(rows=>rows.map(el=>el.dataset.remove));
-    const listMethods=[];
-    const trackList=req=>{if(/^\/api\/playlists(?:\/\d+)?$/.test(new URL(req.url()).pathname))listMethods.push(req.method());};
-    page.on('request',trackList);
     const unicodeName='曲'.repeat(78)+'𠮷🎵';
     const nameError=page.locator('#playlist-name-error');
     await nameInput.fill('   ');await page.locator('#playlist-save-button').click();
@@ -285,9 +291,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await nameInput.inputValue(),unicodeName+'春');
     assert.deepEqual(listMethods,[]);
     await nameInput.press('Backspace');assert.equal(await nameError.textContent(),'');
-    await page.locator('#playlist-save-button').click();await editor.waitFor({state:'hidden'});
+    await page.keyboard.down('Enter');await editor.waitFor({state:'hidden'});
+    assert.ok(await saveQueue.evaluate(el=>el===document.activeElement));
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.ok(await editor.isHidden(),'Holding Enter after saving must not reopen the editor');
     page.off('request',trackList);
     assert.deepEqual(listMethods.filter(method=>method!=='GET'),['POST']);
+    pass('Holding Enter on Save as Playlist opens the draft and a fresh press saves it exactly once');
     const savedId=await page.locator('#playlist-select').inputValue();
     let saved=await(await fetch(base+'/api/playlists/'+savedId)).json();
     assert.deepEqual(saved.items.map(item=>item.id),fixtures.map(item=>item.id));
