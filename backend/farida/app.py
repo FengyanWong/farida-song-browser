@@ -35,7 +35,15 @@ from .backup import BackupTooLarge, LIMIT, open_latest_recovery, restore_validat
 
 CatalogDate = AwareDatetime | date
 CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "uploader_desc", "discovered"]
-PLAY_QUEUE_JSON = TypeAdapter(dict[str, list[dict]])
+
+
+class QueueResponse(JSONResponse):
+    """Encode large queues and playlists directly to UTF-8 without a second copy as text."""
+
+    _encoder = TypeAdapter(dict[str, object])
+
+    def render(self, content):
+        return self._encoder.dump_json(content)
 
 
 def with_exact_id(record):
@@ -406,8 +414,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         items = db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
                                   after=after, before=before, before_exclusive=before_exclusive,
                                   bookmarked=bookmarked, sort=sort, grouped=grouped)
-        # Encode directly to UTF-8 bytes so a large queue needs no intermediate Unicode string.
-        return Response(PLAY_QUEUE_JSON.dump_json({"items": items}), media_type="application/json")
+        return QueueResponse({"items": items})
 
     @app.get('/api/listening-history')
     def listening_history():
@@ -442,7 +449,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, summary=summary)
-        return JSONResponse(with_exact_id(saved), status_code=201)
+        return QueueResponse(with_exact_id(saved), status_code=201)
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
@@ -454,13 +461,13 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
-        return JSONResponse(with_exact_id(db.playlist(playlist_id)))
+        return QueueResponse(with_exact_id(db.playlist(playlist_id)))
 
     @app.patch('/api/playlists/{playlist_id}')
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
                                  expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
-        return JSONResponse(with_exact_id(saved))
+        return QueueResponse(with_exact_id(saved))
 
     @app.delete('/api/playlists/{playlist_id}')
     def remove_playlist(playlist_id: int, request: Request):
