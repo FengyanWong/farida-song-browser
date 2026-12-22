@@ -945,14 +945,14 @@ export class PlaylistPlayer {
   }
   setDraft(list, add=[]) {
     const original=list?.items ?? [], id=list?.id_text ?? list?.id ?? null;
-    const items=id===null && original.length>maxPlaylistItems ? original.slice(0,maxPlaylistItems) : original;
+    const items=id===null ? original.slice(0,maxPlaylistItems) : original.slice();
     const savedName=list?.name ?? '', nameInput=$('#playlist-name');
     nameInput.value=savedName;
     $('#playlist-name-error').textContent='';
     // A single-line input can display a stored name differently, or even as an empty string.
     nameInput.required=id===null || !!nameInput.value;
     this.editing = {id, revision:list?.revision, savedName, savedInputName:nameInput.value.trim(),
-                    savedIds:items.map(item=>item.id), items:[...items]};
+                    savedIds:items.map(item=>item.id), items};
     const overflow=original.length-items.length+this.addItems(add).overflow;
     $('#playlist-import').open=false;
     $('#playlist-import-text').value='';
