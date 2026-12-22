@@ -362,6 +362,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const queue=(await(await fetch(base+'/api/play-queue')).json()).items;
     const videos=[...new Set(queue.map(item=>item.id.split(':')[0]))].slice(0,2);
     const template=tables.sources.find(source=>source.source_type==='uploader');
+    template.display_name='  原始\n名称 🎵  ';
     for(const [i,id] of wideIds.entries()){
       const uid=String(98123001+i);
       tables.sources.push({...template,id,uid,canonical_url:'https://space.bilibili.com/'+uid,display_name:names[i],enabled:1});
@@ -413,6 +414,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const scan=(await scanning).postDataJSON();assert.equal(scan.mode,'full');
     assert.deepEqual(scan.source_ids.map(String),[wideIds[1]]);assert.deepEqual(errors,[]);
     pass('Adjacent restored 64-bit source IDs filter the correct songs, rename independently and request a scan of the selected source');
+    const restoredEdit=page.locator('[data-edit-source="'+template.id+'"]');
+    await restoredEdit.click();
+    assert.equal(await sourceName.inputValue(),template.display_name.replace('\n',''));
+    await sourceDialog.locator('#source-url').fill('https://space.bilibili.com/98123009');
+    const retarget=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/sources/'+template.id && r.request().method()==='PATCH');
+    await saveSource.click();
+    const changed=await retarget;
+    assert.equal(changed.status(),200);
+    assert.equal((await changed.json()).display_name,template.display_name);
+    const patch=changed.request().postDataJSON();
+    assert.ok(!('display_name' in patch) && !('display_name' in patch.expected));
+    pass('Editing a source URL keeps an untouched restored name with line breaks and surrounding spaces');
     for(const [url,type,id] of [
       ['https://space.bilibili.com/12345/favlist?from=web&#38;fid=82751','favorites','82751'],
       ['https://www.bilibili.com/medialist/play/12345?business=space_series&amp;business_id=82752','series','82752'],

@@ -1285,11 +1285,11 @@ $('#source-form').onsubmit=async event=>{
   if(!dialog.open || !draft || draft.saving)return;
   const {source}=draft;
   const data=sourceFormValues();
-  if(!data.display_name && source)data.display_name=source.display_name;
   if(source){
     const expected={canonical_url:source.canonical_url};
     if(data.url===source.canonical_url)delete data.url;
-    if(data.display_name===source.display_name)delete data.display_name;
+    // A single-line field cannot represent every restored name. Compare what the user saw.
+    if(!data.display_name || data.display_name===draft.original.display_name)delete data.display_name;
     else expected.display_name=source.display_name;
     if(data.singing_collection===!!source.singing_collection)delete data.singing_collection;
     else expected.singing_collection=!!source.singing_collection;
