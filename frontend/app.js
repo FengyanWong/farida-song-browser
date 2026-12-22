@@ -871,21 +871,27 @@ function validFieldLengths(form,values,feedback) {
   }
   return true;
 }
-function updateSingingCollectionControl() {
-  const checkbox=$('#singing-collection');
-  let collection=false;
+function isCollectionUrl(value) {
   try {
-    const pasted=$('#source-url').value.trim().replace(/&(?:amp|AMP|#0*38|#[xX]0*26);/g,'&');
+    const pasted=value.replace(/&(?:amp|AMP|#0*38|#[xX]0*26);/g,'&');
     const url=new URL(pasted),params=url.searchParams;
     if(url.protocol==='https:' && url.hostname==='space.bilibili.com') {
-      collection=!!(params.get('fid') || params.get('sid') || /^\/\d+\/lists\/\d+(?:\/|$)/.test(url.pathname));
+      return !!(params.get('fid') || params.get('sid') || /^\/\d+\/lists\/\d+(?:\/|$)/.test(url.pathname));
     } else if(url.protocol==='https:' && url.hostname==='www.bilibili.com') {
-      collection=/^\/medialist\/play\/\d+\/?$/.test(url.pathname) && !!params.get('business_id')
+      return /^\/medialist\/play\/\d+\/?$/.test(url.pathname) && !!params.get('business_id')
         && ['space_series','space_collection'].includes(params.get('business'));
     }
   } catch {}
+  return false;
+}
+function updateSingingCollectionControl() {
+  const checkbox=$('#singing-collection'), value=$('#source-url').value.trim();
+  const {source,original,singingCollection}=state.editSource;
+  // A restored collection can have a legacy link. Use its saved type until the URL changes.
+  const collection=source && (!original || value===original.url)
+    ? ['season','series','favorites'].includes(source.source_type) : isCollectionUrl(value);
   checkbox.disabled=!collection;
-  checkbox.checked=collection && state.editSource.singingCollection;
+  checkbox.checked=collection && singingCollection;
 }
 $('#source-url').addEventListener('input',updateSingingCollectionControl);
 $('#singing-collection').addEventListener('change',event=>{

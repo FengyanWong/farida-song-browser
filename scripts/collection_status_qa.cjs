@@ -363,6 +363,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const videos=[...new Set(queue.map(item=>item.id.split(':')[0]))].slice(0,2);
     const template=tables.sources.find(source=>source.source_type==='uploader');
     template.display_name='  原始\n名称 🎵  ';
+    const legacySeries={...template,id:82753,source_type:'series',uid:'98123007',collection_id:'4455',
+      canonical_url:'http://space.bilibili.com/98123007/lists/4455?type=series',display_name:'旧系列',singing_collection:1};
+    tables.sources.push(legacySeries);
     const legacyUrl=' https://space.bilibili.com/98123001?tracking='+'x'.repeat(1000)+'\n';
     for(const [i,id] of wideIds.entries()){
       const uid=String(98123001+i);
@@ -440,6 +443,23 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     });
     assert.equal((await renamedSource.json()).canonical_url,legacyUrl);
     pass('Renaming a restored source preserves its untouched URL even when it exceeds the current input limit');
+    await page.locator('[data-edit-source="'+legacySeries.id+'"]').click();
+    await sourceName.fill('保留歌曲系列');
+    const [seriesSave]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/sources/'+legacySeries.id && r.request().method()==='PATCH'),
+      saveSource.click()
+    ]);
+    assert.equal((await seriesSave.json()).singing_collection,1);
+    await sourceDialog.waitFor({state:'hidden'});
+    await page.locator('[data-edit-source="'+legacySeries.id+'"]').click();
+    const flag=sourceDialog.locator('#singing-collection'), target=sourceDialog.locator('#source-url');
+    assert.ok(await flag.isEnabled() && await flag.isChecked());
+    await target.fill('98123007');
+    assert.ok(await flag.isDisabled() && !await flag.isChecked());
+    await target.fill(legacySeries.canonical_url);
+    assert.ok(await flag.isEnabled() && await flag.isChecked());
+    await escapeEditor();
+    pass('A restored series keeps its singing setting through rename and undoing a URL change');
     for(const [url,type,id] of [
       ['https://space.bilibili.com/12345/favlist?from=web&#38;fid=82751','favorites','82751'],
       ['https://www.bilibili.com/medialist/play/12345?business=space_series&amp;business_id=82752','series','82752'],
