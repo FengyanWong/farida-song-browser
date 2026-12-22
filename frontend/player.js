@@ -355,14 +355,13 @@ export class PlaylistPlayer {
   }
   releaseQueueRows() {
     this.setQueueTabStop(null);
+    this.queueMatches=null;
     $('#player-queue').replaceChildren();
   }
   queueButton(list,index) {
-    if (index<0 || !list.firstElementChild) return null;
-    // A filtered row can sit earlier in the list than its original queue index.
-    const button=list.children[index]?.firstElementChild;
-    if (button?.dataset.queueIndex===String(index)) return button;
-    return list.querySelector(`[data-queue-index="${index}"]`);
+    if (index<0) return null;
+    const row=this.queueMatches ? this.queueMatches.indexOf(index) : index;
+    return row<0 ? null : list.children[row]?.firstElementChild ?? null;
   }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
@@ -377,6 +376,8 @@ export class PlaylistPlayer {
       if (current) revealQueueButton(list,current);
       return;
     }
+    // Reuse the filtered indexes for track changes instead of searching the entire list in the DOM.
+    this.queueMatches=indexes && indexes.length!==this.queue.length ? indexes : null;
     list.innerHTML=songRows(this.queue,indexes,(item,index)=>{
       return `<li><button tabindex="-1" data-queue-index="${index}" ${index===this.index?'aria-current="true"':''} title="${e(item.raw_title||item.display_song_title)}"><span>${index+1}</span><b>${e(item.display_song_title)}</b><small>${e(item.uploader_name)}</small></button></li>`;
     }) || '<li class="playlist-search-empty">没有匹配的歌曲</li>';

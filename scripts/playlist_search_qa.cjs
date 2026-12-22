@@ -230,9 +230,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-queue-search').fill('古典');
     await page.locator('#player-queue button').click();await until(()=>plays.at(-1)===fixtures[3].id);
     assert.equal(await page.locator('#player-position').textContent(),'4 / 6');
+    await page.locator('#player-compact').click();await page.locator('#player-compact').click();
+    assert.equal(await page.locator('#player-queue [aria-current]').getAttribute('data-queue-index'),'3');
     await page.locator('#player-next').click();await until(()=>plays.at(-1)===fixtures[4].id);
     assert.equal(await page.locator('#player-position').textContent(),'5 / 6');
     assert.equal(await page.locator('#player-queue button').count(),1);
+    assert.equal(await page.locator('#player-queue [aria-current]').count(),0);
+    pass('A filtered queue restores the current song after expansion and clears its highlight when the next song is hidden by search');
     await page.locator('#player-queue-search').fill('不存在的歌曲');
     assert.equal(await page.locator('#player-queue-count').textContent(),'0 / 6 首');
     assert.match(await page.locator('#player-queue').textContent(),/没有匹配/);
