@@ -234,6 +234,7 @@ CLIP_METADATA_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid
  JOIN annotations a ON a.clip_id=p.id"""
 CLIP_JOINS = CLIP_METADATA_JOINS + " LEFT JOIN user_state u ON u.clip_id=p.id "
 CLIP_FROM = " FROM parts p" + CLIP_JOINS
+REQUESTED_PARTS_FROM = " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
 # Walk uploads in date order and look up their parts until the requested page is full.
 DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
  CROSS JOIN parts p INDEXED BY parts_video_part_active ON p.video_bvid=v.bvid
@@ -403,8 +404,7 @@ def selected_page_columns(con, compact, ids, reference=None):
     encoded_ids = encode(ids)
     if not reference and len(ids) > 1:
         # Stop at the first different upload. Single-upload pages can share one part count.
-        videos = con.execute("SELECT DISTINCT p.video_bvid FROM json_each(?) requested "
-                             "CROSS JOIN parts p ON p.id=requested.value LIMIT 2", (encoded_ids,)).fetchall()
+        videos = con.execute("SELECT DISTINCT p.video_bvid" + REQUESTED_PARTS_FROM + " LIMIT 2", (encoded_ids,)).fetchall()
         if len(videos) == 1:
             reference = (videos[0][0], None)
     columns, args = page_columns(compact, reference)
@@ -416,10 +416,10 @@ def page_rows_sql(columns, ids_json):
             + CLIP_JOINS + " ORDER BY requested.key")
 
 
-def multipart_page_sql(compact, page_sql=None):
-    # Count active siblings once per visible upload. Grouped pages already have the display order.
+def multipart_rows_sql(compact, page_sql=None):
+    # Count active siblings once per upload. Grouped pages and saved queues restore their own order.
     if page_sql is None:
-        page = "SELECT p.id, p.video_bvid FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
+        page = "SELECT p.id, p.video_bvid" + REQUESTED_PARTS_FROM
         order = ""
     else:
         page = ("SELECT id, video_bvid, ROW_NUMBER() OVER () AS ordinal "
@@ -908,7 +908,7 @@ class Database:
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
                 # Group counts only when the average upload can fill a page.
                 if not reference and 1 < page_size <= self._average_parts_per_upload:
-                    query = multipart_page_sql(compact, page_sql)
+                    query = multipart_rows_sql(compact, page_sql)
                     column_args = ()
                 else:
                     columns, column_args = page_columns(compact, reference)
@@ -994,7 +994,7 @@ class Database:
             if selected:
                 ids = [clip_id for group in selected.values() for clip_id in group]
                 if not reference and len(ids) > 1 and self._average_parts_per_upload >= max(2, page_size):
-                    rows = con.execute(multipart_page_sql(compact), (encode(ids),))
+                    rows = con.execute(multipart_rows_sql(compact), (encode(ids),))
                 else:
                     columns, params = selected_page_columns(con, compact, ids, reference)
                     query = "SELECT " + columns + CLIP_FROM + " WHERE p.id IN (SELECT value FROM json_each(?))"
@@ -1113,20 +1113,15 @@ class Database:
         by_id = dict.fromkeys(clip_ids)
         ids = sorted(by_id)
         with self.connect() if connection is None else nullcontext(connection) as con:
-            if not compact and len(ids) > 1 and (connection is None or con.in_transaction):
-                # Detect a shared upload and read its part count in the same snapshot.
-                if connection is None:
-                    con.execute("BEGIN")
-                columns, params = selected_page_columns(con, False, ids)
+            # Skip grouping if the last overview contained only single-part uploads.
+            if not compact and len(ids) > 1 and self._average_parts_per_upload != 1:
+                sql = multipart_rows_sql(compact=False)
             else:
                 # The WHERE clause already excludes unavailable recordings.
                 columns = PLAYABLE_QUEUE_COLUMNS if compact else DETAIL_COLUMNS
-                params = (encode(ids),)
-            # A direct join avoids building a second ID set in SQLite.
-            joins = CLIP_METADATA_JOINS if compact else CLIP_JOINS
-            sql = ("SELECT " + columns + " FROM json_each(?) requested CROSS JOIN parts p ON p.id=requested.value"
-                   + joins + " WHERE " + PLAYABLE)
-            for row in dict_rows(con.execute(sql, params)):
+                joins = CLIP_METADATA_JOINS if compact else CLIP_JOINS
+                sql = "SELECT " + columns + REQUESTED_PARTS_FROM + joins
+            for row in dict_rows(con.execute(sql + " WHERE " + PLAYABLE, (encode(ids),))):
                 by_id[row['id']] = row if compact else self.clip_row(row)
         return [item for clip_id in clip_ids if (item := by_id[clip_id]) is not None]
 
@@ -1409,7 +1404,7 @@ class Database:
                 SUM(COALESCE(u.bookmarked,0)) AS bookmarked
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
             # Query plan hints only. Even if stale, the page query checks every filter and count.
-            self._average_parts_per_upload = counts["entries"] // max(1, counts["submissions"])
+            self._average_parts_per_upload = counts["entries"] / max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
                                           if (counts[status] or 0) * 2 > counts["entries"]), None)
             # Only compare fetch times for accounts with more than one observed name.

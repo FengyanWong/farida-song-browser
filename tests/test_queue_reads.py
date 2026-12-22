@@ -85,6 +85,15 @@ def test_detailed_saved_queue_counts_active_parts_outside_the_queue(db, source, 
     assert [row['id'] for row in rows] == [second, first, second]
     assert [row['part_count'] for row in rows] == [3, 3, 3]
 
+    other = 'BV0000000001'
+    db.save_video(source, {**video, 'bvid': other, 'pages': video['pages'][:2]}, [])
+    mixed = [second, other + ':100', 'missing', first, archived, second]
+    with db.connect() as con:
+        rows = db.saved_queue(mixed, connection=con)
+        assert not con.in_transaction
+    assert [row['id'] for row in rows] == [second, other + ':100', first, second]
+    assert [row['part_count'] for row in rows] == [3, 2, 3, 3]
+
 
 def test_player_summary_skips_queue_hydration_and_keeps_full_contracts(settings, video, monkeypatch):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
