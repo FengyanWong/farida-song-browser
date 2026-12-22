@@ -253,6 +253,16 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await neighbor.press('Space');await dialog.waitFor({timeout:3000});
   assert.deepEqual(opened,[clips[1],clips[2]]);
   console.log('Space opens Details once after refresh and a removed song never forwards the press to its neighbor.');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await neighbor.focus();await page.keyboard.down('Enter');await dialog.waitFor({timeout:3000});
+  assert.ok(await dialog.locator('.close-dialog').evaluate(button=>button===document.activeElement));
+  await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+  assert.ok(await dialog.isVisible(),'Held Enter must not close the details it just opened');
+  await page.keyboard.down('Enter');await dialog.waitFor({state:'hidden',timeout:3000});
+  assert.ok(await neighbor.evaluate(button=>button===document.activeElement));
+  await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+  assert.deepEqual(opened,[clips[1],clips[2],clips[2]],'Held Enter on Close must not request Details again');
+  console.log('Holding Enter opens or closes Details once and keeps focus on the intended button.');
   assert.deepEqual(errors,[]);await page.close();await until(()=>service.exitCode!==null);assert.equal(service.exitCode,0);
  }finally{if(browser)await browser.close();if(service.exitCode===null)spawnSync('taskkill',['/PID',String(service.pid),'/T','/F'],{stdio:'ignore'});}
 })().catch(error=>{console.error(error);process.exitCode=1;});
