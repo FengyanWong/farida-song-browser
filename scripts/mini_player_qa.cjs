@@ -138,10 +138,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#mini-player-next').press('Enter');await until(()=>plays.length===2);await ready();assert.equal(plays.at(-1),all[1].id);
     await until(async()=>await page.locator('#mini-player-position').textContent()==='2 / 3');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-next');
-    await page.locator('#mini-player-prev').press('Enter');await until(()=>plays.length===3);await ready();assert.equal(plays.at(-1),all[0].id);
+    await page.locator('#mini-player-prev').focus();await page.keyboard.down('Enter');
+    await until(()=>plays.length===3);await ready();assert.equal(plays.at(-1),all[0].id);
     await until(async()=>await page.locator('#mini-player-prev').isDisabled());
     assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-show');
-    pass('Keyboard focus stays in the pinned player when Previous becomes unavailable');
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-show','Holding Enter on Previous must not expand the player');
+    assert.ok(await page.locator('#mini-player').isVisible());
+    pass('Holding Enter on Previous at the start of the queue keeps the pinned player visible and focused');
     pass('Pinned controls appear off-screen without duplicating or restarting media; pause, resume, next and previous operate the existing player');
 
     await page.locator('[data-view=sources]').click();await page.locator('#source-list .source-card').first().waitFor();await scrollBottom();

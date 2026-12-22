@@ -11,7 +11,9 @@ export class MiniPlayer {
     toggle.onkeydown=preventRepeatedEnter;
     $('#mini-player-prev').onclick=()=>$('#player-prev').click();
     $('#mini-player-next').onclick=()=>$('#player-next').click();
-    $('#mini-player-show').onclick=()=>this.showMain();
+    const show=$('#mini-player-show');
+    show.onclick=()=>this.showMain();
+    show.onkeydown=preventRepeatedEnter;
     $('#mini-player-mute').onclick=()=>{
       if(this.video.muted||this.video.volume===0){if(!this.video.volume)this.video.volume=this.lastVolume;this.video.muted=false;}
       else this.video.muted=true;
