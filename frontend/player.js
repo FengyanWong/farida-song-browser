@@ -944,8 +944,12 @@ export class PlaylistPlayer {
   addItems(items) {
     if (!items.length) return {added:0,existing:0,overflow:0};
     const current=this.editing.items;
-    // Check one song directly to avoid building a set of every playlist ID.
-    const ids=items.length>1 ? new Set(current.map(item=>item.id)) : null;
+    // Check one song directly. For batches, build the set without a temporary ID array.
+    let ids;
+    if (items.length>1) {
+      ids=new Set();
+      for (const song of current) ids.add(song.id);
+    }
     let added=0, existing=0, overflow=0;
     for (const item of items) {
       if (ids ? ids.has(item.id) : current.some(song=>song.id===item.id)) { existing++; continue; }
