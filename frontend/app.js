@@ -464,6 +464,8 @@ function groupClipIds(input) {
   return state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
 }
 $('#clip-rows').addEventListener('keydown',event=>{
+  // Removing a favorite can move focus to the next star before Enter is released.
+  if (event.target.hasAttribute('data-bookmark')) preventRepeatedEnter(event);
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
   const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],button[data-play-group],'+
     'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
