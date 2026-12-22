@@ -118,6 +118,24 @@ def test_json_export_counts_active_parts_even_when_status_hides_them(db, source,
         assert {row["id"]: row["part_count"] for row in exported} == counts
 
 
+@pytest.mark.parametrize("grouped", [False, True])
+def test_filtered_json_export_keeps_live_part_counts_and_order(db, source, video, grouped):
+    first, second = "BV0000000001", video["bvid"]
+    video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
+    for bvid in (second, first):
+        db.save_video(source, {**video, "bvid": bvid}, [])
+    db.overview(compact=True)
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (first + ":300",))
+    db.annotate([first + ":100", second + ":100"], {"song_group": "Shared"})
+    for query in ("", "月亮", "Shared"):
+        filters = dict(q=query, source_id=source["id"], status="all")
+        expected = (db.grouped_clips if grouped else db.clips)(**filters)["items"]
+        with db.export_rows("json", grouped=grouped, **filters) as rows:
+            exported = list(rows)
+        assert exported == expected
+        assert {row["video_bvid"]: row["part_count"] for row in exported} == {first: 2, second: 3}
+
+
 def test_export_uses_one_snapshot(db, source, video):
     db.save_video(source, video, [])
     with db.export_rows("csv") as rows:

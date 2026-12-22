@@ -943,8 +943,13 @@ class Database:
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
         where, args, reference = self.filters(**filters)
         extra_join = ""
-        if format == "json" and where in (ACTIVE_CLIPS, CLIPS_BY_STATUS):
-            # Count once per upload for broad exports. Only multipart totals need a lookup entry.
+        # Text searches and large sources can match thousands of parts per upload.
+        # Keep indexed counts for narrower filters.
+        broad_multipart = (self._average_parts_per_upload >= 2 and not reference
+                           and filters.get("source_id") not in self._small_sources
+                           and not any(filters.get(key) for key in ("bookmarked", "uploader", "after", "before")))
+        if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
+            # Count all active siblings once per upload, including those outside the filter.
             columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
             extra_join = """ LEFT JOIN (
                 SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1
