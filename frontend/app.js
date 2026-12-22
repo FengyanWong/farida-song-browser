@@ -917,6 +917,11 @@ function guardSourceUnload(event) {
     event.returnValue=true;
   }
 }
+// Focus moves between the name field and the opener while Enter may still be held.
+$('#source-name').onkeydown=preventRepeatedEnter;
+$('#sources-view').addEventListener('keydown',event=>{
+  if(event.target.matches('#add-source,[data-edit-source]'))preventRepeatedEnter(event);
+});
 $('#source-dialog').addEventListener('close',event=>{
   const dialog=event.currentTarget, active=document.activeElement;
   if (dialog.open) return;

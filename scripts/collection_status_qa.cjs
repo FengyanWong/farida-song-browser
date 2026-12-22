@@ -174,7 +174,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       },reopen);
     }
     const pausedEdit=card(paused).locator('[data-edit-source]'), completeEdit=card(complete).locator('[data-edit-source]');
-    await page.locator('#add-source').press('Enter');
+    async function holdEnter(){
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    }
+    await pausedEdit.focus();await holdEnter();
+    assert.ok(await sourceDialog.isVisible(),'Holding Enter on Edit must not submit the source form');
+    assert.ok(await sourceName.evaluate(input=>input===document.activeElement));
+    await holdEnter();
+    assert.ok(await sourceDialog.isHidden(),'Holding Enter on the unchanged name must not reopen the editor');
+    assert.ok(await pausedEdit.evaluate(button=>button===document.activeElement));
+    pass('Holding Enter opens the source editor once and a new press submits the unchanged form once');
+    await page.locator('#add-source').focus();await holdEnter();
     await page.keyboard.insertText('新来源');
     assert.equal(await sourceName.inputValue(),'新来源');
     await escapeEditor();
