@@ -1034,17 +1034,16 @@ export class PlaylistPlayer {
   updateCopyButton() {
     const button=$('#playlist-copy-links');
     button.disabled=!this.editing.items.length;
-    if(this.editing.copying)button.setAttribute('aria-disabled','true');
+    if(this.editing.pendingCopyIds)button.setAttribute('aria-disabled','true');
     else button.removeAttribute('aria-disabled');
   }
   async copyPlaylistLinks() {
     const edit=this.editing;
-    if (!edit || edit.copying || !edit.items.length) return;
+    if (!edit || edit.pendingCopyIds || !edit.items.length) return;
     const ids=edit.items.map(item=>item.id);
-    const current=()=>this.currentEditor(edit) && edit.items.length===ids.length &&
-      ids.every((id,index)=>id===edit.items[index].id);
+    const current=()=>this.currentEditor(edit) && edit.pendingCopyIds===ids;
     const button=$('#playlist-copy-links'),status=$('#playlist-copy-status'),fallback=$('#playlist-copy-text');
-    edit.copying=true;this.updateCopyButton();fallback.hidden=true;
+    edit.pendingCopyIds=ids;this.updateCopyButton();fallback.hidden=true;
     status.textContent='正在读取当前链接…';
     try {
       const result=await copyClipLinks(this.api,ids,current);
@@ -1063,13 +1062,17 @@ export class PlaylistPlayer {
       }
     } catch(error) {if(current())status.textContent=error.message;}
     finally {
-      edit.copying=false;
-      if (this.currentEditor(edit)) this.updateCopyButton();
+      if (current()) {
+        edit.pendingCopyIds=null;
+        this.updateCopyButton();
+      }
     }
   }
   renderEditing({searchOnly=false,added=0,move,removed}={}) {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
+      // A changed song list can be copied immediately, even while an older lookup finishes.
+      this.editing.pendingCopyIds=null;
       this.updateCopyButton();
       $('#playlist-copy-status').textContent = '';
       $('#playlist-copy-text').hidden = true;
