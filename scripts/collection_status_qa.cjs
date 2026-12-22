@@ -363,9 +363,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const videos=[...new Set(queue.map(item=>item.id.split(':')[0]))].slice(0,2);
     const template=tables.sources.find(source=>source.source_type==='uploader');
     template.display_name='  原始\n名称 🎵  ';
+    const legacyUrl=' https://space.bilibili.com/98123001?tracking='+'x'.repeat(1000)+'\n';
     for(const [i,id] of wideIds.entries()){
       const uid=String(98123001+i);
-      tables.sources.push({...template,id,uid,canonical_url:'https://space.bilibili.com/'+uid,display_name:names[i],enabled:1});
+      const canonical_url=i===0?legacyUrl:'https://space.bilibili.com/'+uid;
+      tables.sources.push({...template,id,uid,canonical_url,display_name:names[i],enabled:1});
       tables.memberships.push({...tables.memberships.find(row=>row.video_bvid===videos[i]),source_id:id});
     }
     const token=(await(await fetch(base+'/api/session')).json()).token;
@@ -426,6 +428,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const patch=changed.request().postDataJSON();
     assert.ok(!('display_name' in patch) && !('display_name' in patch.expected));
     pass('Editing a source URL keeps an untouched restored name with line breaks and surrounding spaces');
+    await page.locator('[data-edit-source="'+wideIds[0]+'"]').click();
+    await sourceName.fill('只改名称');
+    const [renamedSource]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/sources/'+wideIds[0] && r.request().method()==='PATCH'),
+      saveSource.click()
+    ]);
+    assert.equal(renamedSource.status(),200);
+    assert.deepEqual(renamedSource.request().postDataJSON(),{
+      display_name:'只改名称',expected:{display_name:names[0],canonical_url:legacyUrl}
+    });
+    assert.equal((await renamedSource.json()).canonical_url,legacyUrl);
+    pass('Renaming a restored source preserves its untouched URL even when it exceeds the current input limit');
     for(const [url,type,id] of [
       ['https://space.bilibili.com/12345/favlist?from=web&#38;fid=82751','favorites','82751'],
       ['https://www.bilibili.com/medialist/play/12345?business=space_series&amp;business_id=82752','series','82752'],

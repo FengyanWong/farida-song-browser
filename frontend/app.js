@@ -1287,8 +1287,8 @@ $('#source-form').onsubmit=async event=>{
   const data=sourceFormValues();
   if(source){
     const expected={canonical_url:source.canonical_url};
-    if(data.url===source.canonical_url)delete data.url;
-    // A single-line field cannot represent every restored name. Compare what the user saw.
+    // Compare with the original inputs but keep exact restored values for conflict checks.
+    if(data.url===draft.original.url)delete data.url;
     if(!data.display_name || data.display_name===draft.original.display_name)delete data.display_name;
     else expected.display_name=source.display_name;
     if(data.singing_collection===!!source.singing_collection)delete data.singing_collection;
