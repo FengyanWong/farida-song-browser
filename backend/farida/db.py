@@ -416,6 +416,21 @@ def page_rows_sql(columns, ids_json):
             + CLIP_JOINS + " ORDER BY requested.key")
 
 
+def multipart_page_sql(compact, page_sql):
+    # Keep the page order, but count all active siblings just once per visible upload.
+    template = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
+    columns = template.format(part_count="counts.total")
+    count = PART_COUNT.format(video="page.video_bvid")
+    return f"""WITH page AS (
+        SELECT id, video_bvid, ROW_NUMBER() OVER () AS ordinal
+        FROM (SELECT p.id, p.video_bvid{page_sql})
+    ), counts AS (
+        SELECT video_bvid, {count} AS total FROM page GROUP BY video_bvid
+    )
+    SELECT {columns} FROM page CROSS JOIN parts p ON p.id=page.id
+    {CLIP_JOINS} JOIN counts ON counts.video_bvid=p.video_bvid ORDER BY page.ordinal"""
+
+
 def text_search_page(con, compact, where, args, order, offset, size):
     # Count matches in display order, keeping only the IDs needed for this page.
     ordered = "SELECT p.id" + CLIP_FROM + where + " ORDER BY " + order
@@ -454,6 +469,7 @@ class Database:
     def __init__(self, path):
         self.path = Path(path)
         self._majority_status = None
+        self._average_parts_per_upload = 0
         self._small_sources = set()
 
     @contextmanager
@@ -876,7 +892,6 @@ class Database:
             if q.strip() and reference is None:
                 items, total = text_search_page(con, compact, where, args, order, offset, page_size)
             else:
-                columns, column_args = page_columns(compact, reference)
                 # SQLite already uses the date range efficiently for All with both bounds.
                 status = filters.get("status", "included")
                 bounded = filters.get("after") is not None and filters.get("before") is not None
@@ -887,12 +902,18 @@ class Database:
                              and not filters.get("uploader") and not filters.get("bookmarked"))
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
                 page_sql = page_from + where + f" ORDER BY {order} LIMIT ? OFFSET ?"
-                if offset or date_page:
-                    # Resolve page IDs before reading metadata or counting siblings, including tied uploads.
-                    ids_json = "(SELECT json_group_array(id) FROM (SELECT p.id" + page_sql + "))"
-                    query = page_rows_sql(columns, ids_json)
+                # Group counts only when the average upload can fill a page.
+                if not reference and 1 < page_size <= self._average_parts_per_upload:
+                    query = multipart_page_sql(compact, page_sql)
+                    column_args = ()
                 else:
-                    query = "SELECT " + columns + page_sql
+                    columns, column_args = page_columns(compact, reference)
+                    if offset or date_page:
+                        # Resolve page IDs before reading metadata or counting siblings, including tied uploads.
+                        ids_json = "(SELECT json_group_array(id) FROM (SELECT p.id" + page_sql + "))"
+                        query = page_rows_sql(columns, ids_json)
+                    else:
+                        query = "SELECT " + columns + page_sql
                 # Any offset beyond SQLite's signed integer range is already past the last row.
                 sql_offset = min(offset, 2**63 - 1)
                 items = list(dict_rows(con.execute(query, [*column_args, *args, page_size, sql_offset])))
@@ -1380,7 +1401,8 @@ class Database:
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
                 SUM(COALESCE(u.bookmarked,0)) AS bookmarked
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
-            # A hint for choosing the date index. Even if stale, the page query checks every filter.
+            # Query plan hints only. Even if stale, the page query checks every filter and count.
+            self._average_parts_per_upload = counts["entries"] // max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
                                           if (counts[status] or 0) * 2 > counts["entries"]), None)
             # Only compare fetch times for accounts with more than one observed name.

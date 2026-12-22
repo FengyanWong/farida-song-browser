@@ -58,6 +58,25 @@ def test_page_counts_include_unmatched_active_siblings_per_upload(db, source, vi
             assert {row["id"]: row["part_count"] for row in result["items"]} == expected
 
 
+def test_multipart_pages_keep_order_and_count_active_siblings_after_overview(db, source, video):
+    first, second = "BV0000000001", video["bvid"]
+    video["pages"].extend({**video["pages"][0], "page": i, "cid": i * 100} for i in (3, 4))
+    for bvid in (second, first):
+        db.save_video(source, {**video, "bvid": bvid}, [])
+    assert db.overview()["entries"] == 8
+
+    # Change the live counts after the planner has seen two four-part uploads.
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (second + ":400",))
+    expected = [(first + ":400", 4), (second + ":100", 3), (second + ":200", 3)]
+    for clip_id, _ in expected:
+        db.bookmark(clip_id, True)
+    for compact in (False, True):
+        for filters, total in (({"page": 2}, 7), ({"bookmarked": True}, 3)):
+            result = db.clips(page_size=3, compact=compact, **filters)
+            assert result["total"] == total
+            assert [(row["id"], row["part_count"]) for row in result["items"]] == expected
+
+
 def test_source_page_totals_only_filter_by_bookmarks_when_requested(db, source, video):
     db.save_video(source, video, [])
     db.bookmark(video["bvid"] + ":200", True)
