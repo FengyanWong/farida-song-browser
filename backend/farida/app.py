@@ -37,8 +37,8 @@ CatalogDate = AwareDatetime | date
 CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "uploader_desc", "discovered"]
 
 
-class QueueResponse(JSONResponse):
-    """Encode large queues and playlists directly to UTF-8 without a second copy as text."""
+class PydanticJSONResponse(JSONResponse):
+    """Encode large JSON objects directly to UTF-8 without a second copy as text."""
 
     _encoder = TypeAdapter(dict[str, object])
 
@@ -404,8 +404,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         result = query(q=q, status=status, source_id=source_id, uploader=uploader, after=after, before=before,
                        before_exclusive=before_exclusive, bookmarked=bookmarked, sort=sort, page=page,
                        page_size=page_size, compact=compact)
-        # Compact pages contain only fixed fields and JSON-native values.
-        return JSONResponse(result) if compact else result
+        # A compact page can include every recording of a song, even with page_size=1.
+        return PydanticJSONResponse(result) if compact else result
 
     @app.get('/api/play-queue')
     def play_queue(q: str='', status: Literal['included','excluded','needs_review','all']='included', source_id: int | None=None,
@@ -414,7 +414,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         items = db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
                                   after=after, before=before, before_exclusive=before_exclusive,
                                   bookmarked=bookmarked, sort=sort, grouped=grouped)
-        return QueueResponse({"items": items})
+        return PydanticJSONResponse({"items": items})
 
     @app.get('/api/listening-history')
     def listening_history():
@@ -449,7 +449,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.post('/api/playlists', status_code=201)
     def create_playlist(body: PlaylistCreate, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, summary=summary)
-        return QueueResponse(with_exact_id(saved), status_code=201)
+        return PydanticJSONResponse(with_exact_id(saved), status_code=201)
 
     @app.post('/api/playlists/copy-links')
     def copy_playlist_links(body: PlaylistClipIds):
@@ -457,17 +457,17 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.post('/api/playlists/resolve-links')
     def resolve_playlist_links(body: PlaylistLinks):
-        return QueueResponse(db.resolve_playlist_links(body.links, break_before=body.break_before))
+        return PydanticJSONResponse(db.resolve_playlist_links(body.links, break_before=body.break_before))
 
     @app.get('/api/playlists/{playlist_id}')
     def get_playlist(playlist_id: int):
-        return QueueResponse(with_exact_id(db.playlist(playlist_id)))
+        return PydanticJSONResponse(with_exact_id(db.playlist(playlist_id)))
 
     @app.patch('/api/playlists/{playlist_id}')
     def edit_playlist(playlist_id: int, body: PlaylistUpdate, request: Request, summary: bool=False):
         saved = db.save_playlist(body.name, body.clip_ids, playlist_id, summary=summary,
                                  expected_revision=request.headers.get('X-Farida-Playlist-Revision'))
-        return QueueResponse(with_exact_id(saved))
+        return PydanticJSONResponse(with_exact_id(saved))
 
     @app.delete('/api/playlists/{playlist_id}')
     def remove_playlist(playlist_id: int, request: Request):
@@ -638,7 +638,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.get("/api/player-state")
     def player_state(compact: bool = False, summary: bool = False, resume: bool = False):
         if resume and not summary:
-            return QueueResponse(db.resume_state(summary=False))
+            return PydanticJSONResponse(db.resume_state(summary=False))
         with ExitStack() as stack:
             with preference_lock:
                 if summary:
@@ -661,7 +661,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if writer:
             result["preference_writer"] = writer
         # Summaries and compact queues contain only fixed player fields and JSON-native values.
-        return QueueResponse(result) if compact or summary else result
+        return PydanticJSONResponse(result) if compact or summary else result
 
     @app.put("/api/player-state")
     def save_player_state(body: PlayerState, request: Request, preserve_preferences: bool = False):
