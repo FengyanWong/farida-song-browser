@@ -17,7 +17,7 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.background import BackgroundTask
 
@@ -35,6 +35,7 @@ from .backup import BackupTooLarge, LIMIT, open_latest_recovery, restore_validat
 
 CatalogDate = AwareDatetime | date
 CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "uploader_desc", "discovered"]
+PLAY_QUEUE_JSON = TypeAdapter(dict[str, list[dict]])
 
 
 def with_exact_id(record):
@@ -405,7 +406,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         items = db.playback_queue(q=q, status=status, source_id=source_id, uploader=uploader,
                                   after=after, before=before, before_exclusive=before_exclusive,
                                   bookmarked=bookmarked, sort=sort, grouped=grouped)
-        return JSONResponse({"items": items})
+        # Encode directly to UTF-8 bytes so a large queue needs no intermediate Unicode string.
+        return Response(PLAY_QUEUE_JSON.dump_json({"items": items}), media_type="application/json")
 
     @app.get('/api/listening-history')
     def listening_history():
