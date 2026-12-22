@@ -1519,6 +1519,8 @@ function reloadVisibleHistory() {
   invalidateHistory(focusedHistoryId());
   loadListeningHistory();
 }
+$('#listening-history-open').onkeydown=preventRepeatedEnter;
+historyDialog.onkeydown=preventRepeatedEnter;
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};
 historyDialog.addEventListener('close',()=>{if(!historyDialog.open)invalidateHistory();});
 document.addEventListener('visibilitychange',()=>{if(historyDialog.open)reloadVisibleHistory();});

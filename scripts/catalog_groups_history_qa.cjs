@@ -55,6 +55,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const context=await browser.newContext({locale:'zh-CN',timezoneId:'UTC',viewport:{width:1440,height:1000}});
     const page=await context.newPage(),checks=[],errors=[],plays=[],dialogs=[],blocked=[];
     const pass=message=>{checks.push(message);console.log('Passed: '+message);};
+    const holdEnter=async()=>{
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    };
     page.on('pageerror',error=>errors.push(error.message));
     let dismissNextDialog=false;
     page.on('dialog',async dialog=>{
@@ -124,10 +127,20 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }));
       await api(historyPath,'POST',{clip_id:localQueue[1].id});
       await recent.goto(base);
+      const openHistory=page.locator('#listening-history-open');
+      const closeHistory=page.locator('#listening-history-dialog .close-dialog').first();
+      await openHistory.focus();await holdEnter();
+      assert.ok(await closeHistory.isVisible(),'Holding Enter must not immediately close listening history');
+      assert.ok(await closeHistory.evaluate(el=>el===document.activeElement));
+      await page.locator('.history-play').first().waitFor();
+      await holdEnter();
+      assert.ok(await closeHistory.isHidden(),'Holding Enter on Close must not reopen listening history');
+      assert.ok(await openHistory.evaluate(el=>el===document.activeElement));
+      pass('Holding Enter opens or closes listening history once and returns focus to the opener');
       await page.route(historyURL,route=>route.fulfill({
         status:503,json:{detail:'History read failed'}
       }),{times:1});
-      await page.locator('#listening-history-open').click();
+      await openHistory.click();
       await page.getByText('History read failed',{exact:true}).waitFor();
       assert.equal(await page.getByText('正在读取最近播放…',{exact:true}).isVisible(),false);
       assert.equal(await page.locator('#listening-history-empty').isVisible(),false);
@@ -135,7 +148,6 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       assert.equal(await page.locator('#listening-history-error').textContent(),'');
       pass('A failed history read clears the loading message and Refresh loads the saved songs');
       const refresh=page.locator('#listening-history-refresh');
-      const closeHistory=page.locator('#listening-history-dialog .close-dialog').first();
       for (const moveFocus of [false,true]) {
         await page.locator('.history-play').first().focus();
         await page.route(historyURL,async route=>{
@@ -661,9 +673,6 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       }};
     }
     const jump=await holdCatalogResponse(params=>params.get('page')==='2');
-    const holdEnter=async()=>{
-      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
-    };
     await page.locator('#page-number').focus();await holdEnter();
     assert.ok(await pageTarget.isVisible(),'Holding Enter to open the page picker must not submit it');
     await pageTarget.fill('2');await holdEnter();await jump.started;
