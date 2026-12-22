@@ -131,7 +131,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     });
     assert.deepEqual(volumeUpdates,{readings:[['26','26%'],['27','27%'],['25','25%']],unrelated:0});
     pass('Adjusting volume updates the pinned slider without rewriting unrelated playback controls');
-    await page.locator('#mini-player-toggle').click();await ready();
+    await page.locator('#mini-player-toggle').focus();await page.keyboard.down('Enter');await ready();
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await nativeVideo.evaluate(video=>video.paused),false,'Holding Enter must not undo Play');
+    pass('Holding Enter on the pinned Play button resumes playback only once');
     await page.locator('#mini-player-next').press('Enter');await until(()=>plays.length===2);await ready();assert.equal(plays.at(-1),all[1].id);
     await until(async()=>await page.locator('#mini-player-position').textContent()==='2 / 3');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-next');

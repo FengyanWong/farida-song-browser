@@ -1,4 +1,4 @@
-import { $ } from './ui.js';
+import { $, preventRepeatedEnter } from './ui.js';
 
 /** A second set of controls for the single video owned by PlaylistPlayer. */
 export class MiniPlayer {
@@ -6,7 +6,9 @@ export class MiniPlayer {
     this.player=mainPlayer;this.video=mainPlayer.video;
     this.main=$('#music-player');this.element=$('#mini-player');this.lastVolume=this.video.volume||1;
     this.sync=this.sync.bind(this);this.schedule=this.schedule.bind(this);
-    $('#mini-player-toggle').onclick=()=>$('#player-toggle').click();
+    const toggle=$('#mini-player-toggle');
+    toggle.onclick=()=>$('#player-toggle').click();
+    toggle.onkeydown=preventRepeatedEnter;
     $('#mini-player-prev').onclick=()=>$('#player-prev').click();
     $('#mini-player-next').onclick=()=>$('#player-next').click();
     $('#mini-player-show').onclick=()=>this.showMain();

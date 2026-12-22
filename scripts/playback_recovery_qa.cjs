@@ -79,9 +79,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.05));await pause(1.3);
     assert.equal(requests.at(-1),all[0].id);assert.equal(history.length,1);
     const after=requests.length;await error();await page.locator('#player-retry').waitFor({state:'visible'});await delay(300);assert.equal(requests.length,after);
-    await page.locator('#player-retry').press('Enter');await until(()=>requests.length===after+1);await ready();
+    await page.locator('#player-retry').focus();await page.keyboard.down('Enter');
+    await until(()=>requests.length===after+1);await ready();
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-toggle','Retry should return keyboard focus to Play/Pause');
-    assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.25));await pause();assert.equal(history.length,1);
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await page.locator('#song-video').evaluate(v=>v.paused),false,'Holding Enter on Retry must not pause the recovered song');
+    assert.ok(await page.locator('#song-video').evaluate(v=>v.currentTime>=1.25));
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#song-video').evaluate(v=>v.paused),true);
+    pass('Holding Enter on Retry keeps the song playing until a fresh press pauses it');
+    assert.equal(history.length,1);
     pass('One automatic URL refresh and manual retry resume at the saved position; pause/resume/retry do not duplicate history');await stop();
 
     const resume=page.locator('#player-resume');
