@@ -193,8 +193,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const uploadsBefore=queueUploads, readsBefore=fullReads;
     await remembered.click();await ready();
     await page.locator('#player-next').click();await ready();
-    await page.locator('#player-shuffle').click();await page.locator('#player-repeat').click();
-    await page.locator('#player-skip-unavailable').click();
+    for(const id of ['player-shuffle','player-repeat','player-skip-unavailable']){
+      const mode=page.locator('#'+id);
+      await mode.focus();
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      if(id==='player-repeat')assert.equal(await mode.textContent(),'列表循环');
+      else assert.equal(await mode.getAttribute('aria-pressed'),'true',id);
+    }
+    pass('Holding Enter changes shuffle, repeat and skip unavailable only once per press');
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>.6);
     const stoppedAt=await page.locator('#song-video').evaluate(video=>{video.pause();return video.currentTime;});
     const beforeStop=plays.length;
