@@ -479,7 +479,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await until(async()=>await remembered.textContent()==='继续播放：'+catalog[1].display_song_title);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-remembered');
     assert.equal(plays.length,playsAtRest);
-    await writeState('PUT',{name:'另外的队列',clip_ids:[ids[2],ids[1],ids[0]],current_id:ids[1],position:.54,shuffle:true,repeat:'one'});
+    await writeState('PUT',{name:'另外的队列',clip_ids:[ids[2],ids[2],ids[1],ids[0],ids[1]],current_id:ids[1],position:.54,shuffle:true,repeat:'one'});
     await page.keyboard.press('Enter');await until(async()=>(await page.locator('#toast').textContent()).includes('另外的队列'));
     assert.equal(plays.length,playsAtRest);assert.equal(await remembered.isEnabled(),true);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-remembered');
@@ -507,6 +507,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.evaluate(()=>window.releaseHydration());await ready();assert.equal(plays.length,playsAtRest+1);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'search','A delayed resume should not interrupt Search');
     assert.equal(plays.at(-1),ids[1]);assert.equal(await page.locator('#player-position').textContent(),'2 / 3');
+    pass('Resuming a queue with duplicate IDs keeps the first occurrence of each song and the selected position');
     assert.equal(await page.locator('#player-shuffle').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#player-repeat').textContent(),'单曲循环');
     await until(()=>queueWriter===summary.preference_writer);

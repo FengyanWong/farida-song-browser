@@ -763,14 +763,16 @@ export class PlaylistPlayer {
   start(items,name,id,resume=null) {
     if (!this.canPlay()) return;
     this.beginQueueRequest();
-    const seen=new Set(), playable=[];
+    // Catalog results, playlists, history and selections have unique clip IDs.
+    // Only a restored playback queue can contain repeats.
+    const seen=resume ? new Set() : null, playable=[];
     let startIndex=id?-1:0;
     for(const item of items){
       if(!item.playback_url)continue;
       const clipId=item.id;
-      if(seen.has(clipId))continue;
+      if(seen?.has(clipId))continue;
       if(startIndex<0 && clipId===id)startIndex=playable.length;
-      seen.add(clipId);
+      seen?.add(clipId);
       playable.push(item);
     }
     if(!playable.length){toast('这个列表中还没有可播放的片段。');return;}
