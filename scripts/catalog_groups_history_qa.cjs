@@ -175,8 +175,23 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
         assert.equal(await page.locator('#listening-history-error').textContent(),'');
       }
       pass('After a failed history reload, Enter retries from Refresh and focus moved to Close stays there');
+      let recoveryRead;
+      await page.route(historyURL,route=>{
+        if(route.request().method()==='DELETE')return route.fulfill({status:503,json:{detail:'Clear failed'}});
+        recoveryRead=route;
+      },{times:2});
+      await page.locator('#listening-history-clear').press('Enter');
+      await until(()=>!!recoveryRead);
+      assert.equal(await page.locator('#listening-history-error').textContent(),'Clear failed');
+      await closeHistory.click();await openHistory.click();await page.locator('.history-play').first().waitFor();
       await recent.locator('#listening-history-open').click();await recent.locator('.history-play').first().waitFor();
       await page.locator('#listening-history-clear').press('Enter');await page.locator('#listening-history-empty').waitFor();preparedGeneration++;
+      const recovered=page.waitForResponse(response=>response.request()===recoveryRead.request());
+      await recoveryRead.continue();await (await recovered).finished();
+      await page.evaluate(()=>new Promise(requestAnimationFrame));
+      assert.equal(await page.locator('#listening-history-error').textContent(),'');
+      assert.ok(await page.locator('#listening-history-empty').isVisible());
+      pass('A late history reload cannot restore a Clear warning after a successful retry');
       assert.equal(await page.evaluate(()=>document.activeElement.id),'listening-history-refresh',
         'Clearing history with the keyboard should keep focus inside the dialog');
       await until(async()=>await recent.locator('.history-play').count()===0);

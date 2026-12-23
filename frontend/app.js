@@ -1616,9 +1616,10 @@ function invalidateHistory(focusedId) {
   $('#listening-history-count').textContent=historyClearing?'正在清空最近播放…':'';
   $('#listening-history-error').textContent='';
 }
-async function loadListeningHistory() {
+async function loadListeningHistory(clearError='') {
   if (!historyDialog.open || document.hidden || historyClearing) return;
-  const request=++historyRequest;$('#listening-history-error').textContent='';
+  // Show a failed Clear immediately. Its recovery read can finish after a newer retry.
+  const request=++historyRequest;$('#listening-history-error').textContent=clearError;
   historyRefresh.setAttribute('aria-disabled','true');
   const count=$('#listening-history-count');
   const awaitingFirstResult=!listeningHistory.length && $('#listening-history-empty').hidden;
@@ -1647,7 +1648,7 @@ async function loadListeningHistory() {
   }catch(error){
     if(request!==historyRequest)return;
     if(awaitingFirstResult)count.textContent='';
-    $('#listening-history-error').textContent=error.message;
+    if (!clearError) $('#listening-history-error').textContent=error.message;
     if (pendingHistoryFocus && document.activeElement===document.body) {
       historyRefresh.focus({preventScroll:true});
     }
@@ -1695,8 +1696,7 @@ $('#listening-history-clear').onclick=async()=>{
     historyChannel?.postMessage('reset');toast('最近播放记录已清空。');
   } catch(error) { failure=error.message; }
   finally { historyClearing=false; }
-  await loadListeningHistory();
-  if (failure && historyDialog.open) $('#listening-history-error').textContent=failure;
+  await loadListeningHistory(failure);
 };
 document.addEventListener('farida-history-change',()=>{
   historyChannel?.postMessage('played');
