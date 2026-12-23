@@ -504,16 +504,16 @@ export class PlaylistPlayer {
       if (this.playlistRetry) await this.playlistRetry;
       if (!this.persistenceSuspended) this.refreshAfterPlaylistChange().catch(error=>toast(error.message));
     });
-    const lists=this.loadPlaylists().catch(()=>toast('暂时无法读取本地歌单。刷新页面可重试。'));
+    // Retry only the initial reads. Later playlist edits have their own recovery paths.
+    const startupRead=read=>read().catch(error=>{
+      if(this.persistenceSuspended || error.name==='AbortError' || (error.status && error.status<500))throw error;
+      return read();
+    });
+    const lists=startupRead(()=>this.loadPlaylists()).catch(()=>toast('暂时无法读取本地歌单。刷新页面可重试。'));
     try {
       const initial=this.preferences();
       this.startupPreferences=initial;
-      // A temporary startup failure would disable Resume and preference saves until reload.
-      const readSummary=()=>this.api('/api/player-state?summary=true');
-      const summary=await readSummary().catch(error=>{
-        if(this.persistenceSuspended || error.name==='AbortError' || (error.status && error.status<500))throw error;
-        return readSummary();
-      });
+      const summary=await startupRead(()=>this.api('/api/player-state?summary=true'));
       this.preferenceWriter=summary.preference_writer;this.preferenceSequence=0;
       // A saved playlist can start while the playback summary is still loading.
       const stored={volume:summary.volume??1,muted:!!summary.muted,compact:!!summary.compact};
@@ -902,7 +902,10 @@ export class PlaylistPlayer {
   async loadPlaylists(id, editor) {
     this.refreshListsOnClose=null;
     const select=$('#playlist-select'), initial=select.value, request=++this.playlistListRequest;
-    const result=await this.api('/api/playlists');
+    const result=await this.api('/api/playlists').catch(error=>{
+      // A newer refresh supersedes this failure too. Don't retry or warn over its selection.
+      if(request===this.playlistListRequest)throw error;
+    });
     if (request!==this.playlistListRequest) return;
     const previous=id!=null && (editor ? this.currentEditor(editor) : !$('#playlist-dialog').open) && initial===select.value ? id : select.value;
     select.innerHTML='<option value="">我的歌单</option>'+result.items.map(list=>`<option value="${e(list.id_text ?? list.id)}">${e(list.name)} (${list.count})</option>`).join('');

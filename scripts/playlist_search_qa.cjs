@@ -68,7 +68,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const token=(await(await fetch(base+'/api/session')).json()).token;
     const restored=await fetch(base+'/api/restore',{method:'POST',headers:{'Content-Type':'application/json','X-Farida-Token':token},body:JSON.stringify(backup)});
     assert.ok(restored.ok,await restored.text());
+    let startupReads=0;
+    await page.route(base+'/api/playlists',route=>++startupReads===1
+      ? route.fulfill({status:503,json:{detail:'歌单暂时无法读取'}}) : route.continue(),{times:2});
     await page.goto(base);await page.locator('#clip-rows tr').first().waitFor();
+    assert.equal(startupReads,2);
+    assert.equal(await page.locator('#playlist-select option').count(),backup.tables.playlists.length+1);
+    pass('A temporary startup failure retries once and restores every saved playlist without reloading');
     const zeroPath='/api/playlists/0', zero=async()=>(await(await fetch(base+zeroPath)).json());
     await page.locator('#playlist-select').selectOption('0');await page.locator('#playlist-edit').click();
     const prompts=[],recordPrompt=dialog=>{prompts.push(dialog.message());return dialog.accept();};
