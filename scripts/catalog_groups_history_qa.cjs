@@ -269,8 +269,11 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await form.getAttribute('data-id'),clipA);assert.equal(await note.inputValue(),'另一个片段的草稿');
     assert.deepEqual(mutations[1],{song_group:'正在编辑的分组'});
     const include=dialog.locator('[data-classify=included]');
-    await include.press('Enter');await until(async()=>await save.isEnabled());
+    await include.focus();await page.keyboard.down('Enter');await until(async()=>await save.isEnabled());
     assert.equal(await include.evaluate(el=>el===document.activeElement),true,'An open draft keeps the review button focused');
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    await until(async()=>await save.isEnabled());
+    assert.equal(mutations.length,3,'Holding Enter must not submit the same review twice');
     assert.equal(await note.inputValue(),'另一个片段的草稿');assert.deepEqual(mutations[2],{inclusion_status:'included'});
     dismissNextDialog=true;
     await page.keyboard.press('Escape');
@@ -302,18 +305,20 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await note.inputValue(),multilineNote);
     await note.focus();await note.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
     const beforeNewline=mutations.length;
-    await note.press('Enter');await page.keyboard.insertText('第三段');
-    const editedNote=multilineNote+'\n第三段';
+    await holdEnter();await page.keyboard.insertText('第三段');
+    const editedNote=multilineNote+'\n\n第三段';
     assert.equal(await note.inputValue(),editedNote);assert.equal(mutations.length,beforeNewline);
     await page.route(url=>url.pathname===detailPath(clipB)+'/annotation',
       route=>route.fulfill({status:503,json:{detail:'备注保存失败'}}),{times:1});
-    await save.press('Enter');await dialog.getByText('备注保存失败',{exact:true}).waitFor();
+    await save.focus();await page.keyboard.down('Enter');await dialog.getByText('备注保存失败',{exact:true}).waitFor();
     assert.equal(await save.evaluate(el=>el===document.activeElement),true);
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.deepEqual(mutations.slice(beforeNewline),[{notes:editedNote}],'A failed save requires a fresh press to retry');
     await page.keyboard.press('Enter');await dialog.waitFor({state:'hidden'});
     assert.deepEqual(mutations.slice(beforeNewline),[{notes:editedNote},{notes:editedNote}]);
     await openDetail(clipB);await expand();assert.equal(await note.inputValue(),editedNote);
     await dialog.locator('.close-dialog').click();
-    pass('Enter retries a failed note save and preserves leading and internal line breaks when reopened');
+    pass('Holding Enter preserves blank lines in notes and submits a review or save once, with a fresh press to retry');
     const manualA=await api(detailPath(clipA)),manualB=await api(detailPath(clipB));
     await openDetail(clipB);await expand();
     const beforeLimits=mutations.length,atLimit={};
