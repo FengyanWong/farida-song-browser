@@ -175,6 +175,19 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       },reopen);
     }
     const pausedEdit=card(paused).locator('[data-edit-source]'), completeEdit=card(complete).locator('[data-edit-source]');
+    await pausedEdit.focus();await page.keyboard.down('Space');
+    await deliver(await holdPoll(),{json:{...overview,sources:[...overview.sources].reverse()}});
+    await page.keyboard.up('Space');
+    assert.ok(await sourceDialog.isVisible(),'Space should still edit the same source after a reorder');
+    assert.equal(await sourceName.inputValue(),paused.display_name);
+    await escapeEditor();
+    await pausedEdit.focus();await page.keyboard.down('Space');
+    const retargeted={...paused,uid:'777777',canonical_url:'https://space.bilibili.com/777777'};
+    await deliver(await holdPoll(),{json:{...overview,sources:overview.sources.map(s=>s===paused?retargeted:s)}});
+    await page.keyboard.down('Space');await page.keyboard.up('Space');
+    assert.ok(await sourceDialog.isHidden(),'Space must not transfer to a different source URL');
+    await deliver(await holdPoll(),{json:overview});
+    pass('Space opens the intended source after a reorder and ignores a retargeted card, even on key repeat');
     async function holdEnter(){
       await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     }
@@ -309,8 +322,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await toggle.isEnabled(),'A repeated Enter must not start another source update');
     assert.equal(await toggle.textContent(),'停用');
     assert.equal(toggleWrites,2);
-    await page.keyboard.press('Enter');
+    await page.keyboard.down('Space');await page.keyboard.press('Enter');
     await until(async()=>await toggle.textContent()==='启用' && await toggle.isEnabled());
+    await page.keyboard.up('Space');
+    assert.ok(await toggle.isEnabled(),'Releasing Space must not undo the switch already changed by Enter');
     assert.equal(toggleWrites,3);
     pass('Holding Enter across a source refresh changes its enabled state once and a fresh press changes it back');
     await page.screenshot({path:path.join(output,'collection-status-desktop.png'),fullPage:true});

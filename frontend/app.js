@@ -231,7 +231,7 @@ try { catalogChannel=new BroadcastChannel('farida-catalog'); } catch {}
 catalogChannel?.addEventListener('message',async ({data})=>{
   if (state.stopping) return;
   if (data?.restored) {
-    heldClipControl=null;
+    heldSpace=null;
     cancelPendingDetail();
     clearSelection();
   }
@@ -465,7 +465,7 @@ function restoreCatalogFocus(previous) {
   target?.focus({preventScroll:true});
 }
 // Replacing a focused control between Space down and up cancels its native click.
-let heldClipControl;
+let heldSpace;
 function groupClipIds(input) {
   return state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
 }
@@ -479,23 +479,23 @@ $('#clip-rows').addEventListener('keydown',event=>{
   const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],button[data-play-group],'+
     'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
   const focus=original && catalogFocus(state.clips.page);
-  heldClipControl=focus && {original,selector:focus.selector};
-  if (heldClipControl && original.dataset.playGroup!==undefined) heldClipControl.catalog=state.clips;
-  if (heldClipControl && original.dataset.selectGroup!==undefined) {
+  heldSpace=focus && {original,selector:focus.selector};
+  if (heldSpace && original.dataset.playGroup!==undefined) heldSpace.catalog=state.clips;
+  if (heldSpace && original.dataset.selectGroup!==undefined) {
     // A group can keep its name and size while its recordings change.
     const selection=new Map();
     for (const id of groupClipIds(original)) selection.set(id,state.selected.has(id));
-    heldClipControl.selection=selection;
+    heldSpace.selection=selection;
   }
 });
-window.addEventListener('blur',()=>{heldClipControl=null;});
+window.addEventListener('blur',()=>{heldSpace=null;});
 document.addEventListener('focusin',event=>{
-  if (heldClipControl && !event.target.matches(heldClipControl.selector)) heldClipControl=null;
+  if (heldSpace && !event.target.matches(heldSpace.selector)) heldSpace=null;
 });
 document.addEventListener('keyup',event=>{
   if (event.key!==' ') return;
-  const {original,selector,selection,catalog}=heldClipControl||{},control=event.target;
-  heldClipControl=null;
+  const {original,selector,selection,catalog}=heldSpace||{},control=event.target;
+  heldSpace=null;
   if (!original || original.isConnected || event.defaultPrevented || control!==document.activeElement ||
       !control.matches(selector)) return;
   event.preventDefault();
@@ -712,8 +712,22 @@ function focusedSourceControl() {
   const action=attribute ? `[${attribute}="${CSS.escape(control.getAttribute(attribute))}"]` : control.localName;
   return scope+' '+action;
 }
+$('#sources-view').addEventListener('keydown',event=>{
+  const original=event.target;
+  if (event.key!==' ' || event.defaultPrevented || !original.matches('#source-list button,#job-history button')) return;
+  // A repeat must not arm a new button after a refresh cancelled the original press.
+  if (event.repeat || original.getAttribute('aria-disabled')==='true') return event.preventDefault();
+  const id=original.closest('[data-source-id]')?.dataset.sourceId;
+  const source=state.overview.sources.find(s=>s.id===id);
+  // toggleSource can update the current overview in place before the next poll.
+  heldSpace={original,selector:focusedSourceControl(),source:source && {...source}};
+});
 function renderSources() {
   if(!state.overview)return;
+  // A card can keep its ID when another window retargets it or reverses its switch.
+  const source=heldSpace?.source;
+  if (source && !state.overview.sources.some(s=>s.id===source.id && s.canonical_url===source.canonical_url &&
+      !!s.enabled===!!source.enabled)) heldSpace=null;
   const active=state.overview.jobs.some(j=>['running','queued'].includes(j.state))||!accountLogin.canCollect();
   const list=$('#source-list'), history=$('#job-history'), focus=focusedSourceControl();
   const openKeys=new Set($$('#sources-view details[open] > summary[data-skipped-key]').map(summary=>summary.dataset.skippedKey));
@@ -1524,7 +1538,7 @@ function updateHistoryClearButton() {
 }
 function invalidateHistory(focusedId) {
   ++historyRequest;
-  if (heldClipControl?.original.dataset.historyPlay) heldClipControl=null;
+  if (heldSpace?.original.dataset.historyPlay) heldSpace=null;
   pendingHistoryFocus=focusedId;
   listeningHistory=[];
   $('#listening-history-list').replaceChildren();
@@ -1580,7 +1594,7 @@ historyDialog.onkeydown=preventRepeatedEnter;
 $('#listening-history-list').onkeydown=event=>{
   const original=event.target, id=original.dataset.historyPlay;
   if (id && event.key===' ' && !event.repeat && !event.defaultPrevented)
-    heldClipControl={original,selector:`[data-history-play="${CSS.escape(id)}"]:enabled`};
+    heldSpace={original,selector:`[data-history-play="${CSS.escape(id)}"]:enabled`};
 };
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};
 historyDialog.addEventListener('close',()=>{if(!historyDialog.open)invalidateHistory();});
