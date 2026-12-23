@@ -465,8 +465,8 @@ function groupClipIds(input) {
   return state.clips.groups[Number(input.dataset.selectGroup)].clip_ids;
 }
 $('#catalog-view').addEventListener('keydown',event=>{
-  // A held key can restart a queue or activate a new control after focus moves.
-  if (event.target.matches('#filter-button,#reset-filters,#play-all,#play-selected,#playlist-play,[data-group],[data-play-group],[data-bookmark],[data-detail]'))
+  // A held key can retry a failed edit or activate a new control after focus moves.
+  if (event.target.matches('#filter-button,#reset-filters,#play-all,#play-selected,#playlist-play,[data-bulk],[data-group],[data-play-group],[data-bookmark],[data-detail]'))
     preventRepeatedEnter(event);
 });
 $('#clip-rows').addEventListener('keydown',event=>{

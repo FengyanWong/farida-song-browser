@@ -446,13 +446,27 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await dialog.locator('.close-dialog').click();
     await Promise.all([catalogResponse(),classify(page,clipA,'needs_review')]);
     await Promise.all([catalogResponse(),lateStatus.release()]);
-    const bulkReview=page.waitForResponse(reply=>new URL(reply.url()).pathname==='/api/review/bulk');
     const includeSelected=page.locator('[data-bulk=included]');
-    await Promise.all([catalogResponse(),includeSelected.press('Enter')]);
+    const bulkUrl=base+'/api/review/bulk';
+    let bulkAttempts=0;
+    await page.route(bulkUrl,route=>{
+      bulkAttempts++;
+      return route.fulfill({status:503,json:{detail:'批量修改失败测试'}});
+    });
+    await includeSelected.focus();await page.keyboard.down('Enter');
+    await page.locator('#toast').filter({hasText:'批量修改失败测试'}).waitFor();
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    await until(()=>includeSelected.isEnabled());
+    assert.equal(bulkAttempts,1,'Holding Enter should not retry a failed bulk review');
+    assert.ok(await checkRow(page,clipA).isChecked());
+    await page.unroute(bulkUrl);
+    const bulkReview=page.waitForResponse(bulkUrl);
+    await Promise.all([catalogResponse(),page.keyboard.press('Enter')]);
     const reviewed=await bulkReview;
     assert.equal(reviewed.request().postDataJSON().expected_statuses[clipA],'needs_review');
     assert.deepEqual(await reviewed.json(),{updated:1,conflicts:[]});
     assert.equal((await api(detailPath(clipA))).inclusion_status,'included');
+    pass('A failed bulk review keeps the selection and only retries on a fresh Enter press');
     await until(async()=>await includeSelected.isEnabled());
     assert.ok(await page.locator('#select-page').evaluate(el=>el===document.activeElement),
       'Completing a keyboard bulk review should return focus to Select page');
