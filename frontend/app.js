@@ -1228,6 +1228,7 @@ document.addEventListener('click',async event=>{
           for(const item of batch) if(state.selected.get(item.id)===item.selection) state.selected.delete(item.id);
           updateSelection();
         }
+        clearActionError('bulk',button.dataset.bulk);
         await refresh();toast(resultMessage());
       } catch(error) {
         if(saved || skipped){await refresh();error.message=resultMessage()+'其余片段未能处理。'+error.message;}
@@ -1256,7 +1257,7 @@ document.addEventListener('click',async event=>{
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){
     notice(error.message,true);toast(error.message);
-    const action=['detail','bookmark','cancel','toggleSource'].find(name=>button.dataset[name]);
+    const action=['detail','bookmark','cancel','toggleSource','bulk'].find(name=>button.dataset[name]);
     if(action) actionError={action,id:button.dataset[action],notice:$('#notice').firstChild,toast:$('#toast').firstChild};
     if(error.status===401)await accountLogin.requireLogin();
   }

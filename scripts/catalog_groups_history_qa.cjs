@@ -483,6 +483,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     await until(()=>includeSelected.isEnabled());
     assert.equal(bulkAttempts,1,'Holding Enter should not retry a failed bulk review');
+    assert.equal(await page.locator('#notice').textContent(),'批量修改失败测试');
     assert.ok(await checkRow(page,clipA).isChecked());
     await page.unroute(bulkUrl);
     const bulkReview=page.waitForResponse(bulkUrl);
@@ -493,6 +494,9 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal((await api(detailPath(clipA))).inclusion_status,'included');
     pass('A failed bulk review keeps the selection and only retries on a fresh Enter press');
     await until(async()=>await includeSelected.isEnabled());
+    assert.ok(await page.locator('#notice').isHidden());
+    assert.equal(await page.locator('#toast').textContent(),'已保存 1 个片段的决定。');
+    pass('A successful bulk review retry replaces the failure warning with the saved count');
     assert.ok(await page.locator('#select-page').evaluate(el=>el===document.activeElement),
       'Completing a keyboard bulk review should return focus to Select page');
     await page.keyboard.press('Space');assert.ok(await page.locator('#select-page').isChecked());
