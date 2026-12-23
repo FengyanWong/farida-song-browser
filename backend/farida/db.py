@@ -381,7 +381,10 @@ def normalize_catalog_metadata(con):
         con.execute("UPDATE videos SET tags=? WHERE bvid=?", (tags, bvid))
 
 
-def clip_order(sort):
+def clip_order(sort, reference):
+    # All parts of a referenced video share its uploader, upload time and discovery time.
+    if reference and sort in ("newest", "oldest", "uploader", "uploader_desc", "discovered"):
+        return "p.part_number, p.id"
     columns = {
         "newest": "v.published_at DESC",
         "oldest": "v.published_at ASC",
@@ -398,8 +401,7 @@ def clip_order(sort):
     return columns[sort] + ", p.video_bvid, p.part_number, p.id"
 
 
-def ordered_catalog_sql(columns, where, sort, grouped, extra_join=""):
-    order = clip_order(sort)
+def ordered_catalog_sql(columns, where, order, grouped, extra_join=""):
     query = "SELECT " + columns + CLIP_FROM + extra_join
     if not grouped:
         return query + where + " ORDER BY " + order
@@ -918,7 +920,7 @@ class Database:
 
     def clips(self, page=1, page_size=40, sort="newest", *, compact=False, q="", **filters):
         where, args, reference = self.filters(q=q, **filters)
-        order = clip_order(sort)
+        order = clip_order(sort, reference)
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
@@ -992,7 +994,7 @@ class Database:
         else:
             columns = (f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
                        "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT)
-        query = ordered_catalog_sql(columns, where, sort, grouped, extra_join)
+        query = ordered_catalog_sql(columns, where, clip_order(sort, reference), grouped, extra_join)
         with self.connect() as con:
             # The cursor holds one read snapshot until the export is completely spooled.
             rows = con.execute(query, args)
@@ -1013,7 +1015,7 @@ class Database:
             con.execute("BEGIN")
             # A group's first recording determines its position. Count and select in
             # the same pass to avoid repeating expensive text filters and sorting.
-            ordered = "SELECT p.id," + GROUP_KEY + CLIP_FROM + where + " ORDER BY " + clip_order(sort)
+            ordered = "SELECT p.id," + GROUP_KEY + CLIP_FROM + where + " ORDER BY " + clip_order(sort, reference)
             con.row_factory = None
             for clip_id, key in con.execute(ordered, args):
                 total_clips += 1
@@ -1161,9 +1163,9 @@ class Database:
         return [item for clip_id in clip_ids if (item := by_id[clip_id]) is not None]
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
-        where, args, _ = self.filters(**filters)
+        where, args, reference = self.filters(**filters)
         columns = QUEUE_COLUMNS + ("," + GROUP_KEY + " AS group_key" if grouped else "")
-        sql = ordered_catalog_sql(columns, where, sort, grouped=False)
+        sql = ordered_catalog_sql(columns, where, clip_order(sort, reference), grouped=False)
         with self.connect() as con:
             rows = con.execute(sql, args)
             if not grouped:

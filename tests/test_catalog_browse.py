@@ -34,6 +34,21 @@ def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, 
             assert list(rows) == saved["items"]
 
 
+def test_single_video_search_keeps_part_order_except_when_sorting_titles(db, source, video):
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    db.annotate([bvid + ":100"], {"display_song_title": "Z"})
+    db.annotate([bvid + ":200"], {"display_song_title": "A"})
+    for sort in ("newest", "oldest", "uploader", "uploader_desc", "discovered", "title", "title_desc"):
+        query = dict(q=f"https://www.bilibili.com/video/{bvid}/", sort=sort)
+        expected = [2, 1] if sort == "title" else [1, 2]
+        assert db.clips(**query, page_size=1, page=2)["items"][0]["part_number"] == expected[1]
+        assert [row["part_number"] for row in db.grouped_clips(**query)["items"]] == expected
+        assert [row["part_number"] for row in db.playback_queue(**query)] == expected
+        with db.export_rows("json", **query) as rows:
+            assert [row["part_number"] for row in rows] == expected
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_page_counts_include_unmatched_active_siblings_per_upload(db, source, video, grouped):
     bvid = video["bvid"]
