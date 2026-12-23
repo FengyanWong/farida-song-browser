@@ -416,20 +416,34 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#player-shuffle').getAttribute('aria-pressed'),'true');
     pass('Single-song repeat uses real ended events; shuffle visits different songs; Previous follows history; reload remembers song, position and modes without autoplay');
 
+    mode='held';await startClick('#player-next');await until(()=>!!release);
+    const pendingId=requests.at(-1);assert.notEqual(pendingId,lastId);
     await page.locator('#account-toggle').click();
     const downloaded=page.waitForEvent('download');await page.locator('#backup-download').click();
     const download=await downloaded;const backupPath=path.join(output,'backup.json');await download.saveAs(backupPath);
     const backup=JSON.parse(fs.readFileSync(backupPath,'utf8'));assert.equal(backup.format,'farida-backup');
     assert.ok(backup.tables.playlists.length>0);assert.ok(!('credentials' in backup.tables));
+    const savedPlayer=JSON.parse(backup.tables.playback_state[0].value);
+    assert.equal(savedPlayer.current_id,pendingId);assert.equal(savedPlayer.position,0);
+    release();release=null;
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    await page.evaluate(()=>document.querySelector('#song-video').pause());
+    mode='held';await startClick('#player-prev');await until(()=>!!release);
+    assert.equal(requests.at(-1),lastId);
     await fetch(base+'/api/clips/'+encodeURIComponent(lastId)+'/bookmark',{method:'PATCH',headers:{'Content-Type':'application/json','X-Farida-Token':token},body:JSON.stringify({bookmarked:true})});
     page.on('dialog',async dialog=>dialog.accept());
     await page.locator('#backup-file').setInputFiles(backupPath);
     await page.waitForEvent('load');await page.locator('#clip-rows tr').first().waitFor();
+    release();release=null;
+    const recovery=await(await fetch(base+'/api/backup/recovery')).json();
+    assert.equal(JSON.parse(recovery.tables.playback_state[0].value).current_id,lastId);
     const restored=await(await fetch(base+'/api/backup')).json();
     assert.deepEqual(restored.tables.user_state,backup.tables.user_state);
     assert.deepEqual(restored.tables.playlists,backup.tables.playlists);
     pass('Chinese backup download and confirmed restore preserve playlists and restore favorites from an actual file');
-    await startClick('#player-remembered');await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    await startClick('#player-remembered');assert.equal(requests.at(-1),pendingId);
+    pass('Manual and pre-restore backups remember the song selected while its playback lookup is pending');
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
     await page.evaluate(()=>document.querySelector('#song-video').pause());
 
     await page.setViewportSize({width:390,height:844});

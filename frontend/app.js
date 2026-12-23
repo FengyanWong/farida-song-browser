@@ -1458,7 +1458,7 @@ $('#backup-download').onkeydown=preventRepeatedEnter;
 $('#backup-download').onclick=async()=>{
   try {
     await playlistPlayer.persistPreferences();
-    await playlistPlayer.remember();
+    await playlistPlayer.remember({includePending:true});
     const file=await api('/api/backup',{asBlob:true});
     const url=URL.createObjectURL(file);
     const today=new Date();
@@ -1477,7 +1477,7 @@ $('#backup-file').onchange=async event=>{
   $('#backup-restore').disabled=true;
   try {
     await playlistPlayer.persistPreferences();
-    await playlistPlayer.remember();
+    await playlistPlayer.remember({includePending:true});
     // Keep the current player intact while validating the file. Once replaced,
     // stale saves from this page must never reach the restored catalog.
     playlistPlayer.persistenceSuspended=true;

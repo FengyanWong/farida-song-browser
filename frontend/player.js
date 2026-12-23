@@ -688,7 +688,7 @@ export class PlaylistPlayer {
   }
   remember({keepalive=false,includePending=keepalive}={}) {
     const current=this.queue[this.index];
-    // On close, save the selected song and its target position even before its URL arrives.
+    // Closing or backing up saves the selected song and position even before its URL arrives.
     const pending=includePending && this.loading && this.resumePoint;
     if(this.persistenceSuspended||!current||(!this.segments.length&&!this.failed&&!pending)){
       return this.saveChain;
