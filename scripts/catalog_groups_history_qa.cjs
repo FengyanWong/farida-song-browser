@@ -255,6 +255,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const firstReply=await holdDetailReply(clipA);
     await openDetail(clipA);await firstReply.received;await openDetail(clipB);
     await expand();const originalGroup=await group.inputValue();await note.fill('本地备注');
+    assert.ok((await dialog.locator('.detail-stats').textContent()).endsWith(' · https://api.bilibili.com/x/web-interface/view'));
     await firstReply.release();await page.evaluate(()=>new Promise(requestAnimationFrame));
     assert.equal(await form.getAttribute('data-id'),clipB);assert.equal(await note.inputValue(),'本地备注');
     const noteReply=await holdDetailReply(clipB,'annotation');
@@ -1136,7 +1137,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const legacy=structuredClone(snapshot);legacy.version=1;delete legacy.tables.listening_history;
     legacy.tables.annotations.find(row=>row.clip_id===clipA).display_song_title='\r\n';
     const legacyStats={view:4200,like:0,coin:-1,favorite:null,share:{count:5},reply:true,legacy:['旧统计']};
-    legacy.tables.videos.find(row=>row.bvid===clipA.split(':')[0]).statistics=JSON.stringify(legacyStats);
+    const legacyVideo=legacy.tables.videos.find(row=>row.bvid===clipA.split(':')[0]);
+    legacyVideo.statistics=JSON.stringify(legacyStats);
+    const legacySource={details:{toString:'旧来源'}};
+    legacyVideo.provenance=JSON.stringify(legacySource);
     await restoreFromUI(legacy,'legacy-v1.json');
     assert.equal((await api('/api/listening-history')).items.length,0);
     assert.equal((await api('/api/overview')).entries,94);
@@ -1162,6 +1166,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const statsLine=await dialog.locator('.detail-stats').evaluate(el=>el.firstChild.textContent);
     assert.equal(statsLine,'播放：4,200 · 点赞：0 · 投币：未知 · 收藏：未知 · 分享：未知 · 评论：未知 · 弹幕：未知');
     pass('Details show zero and valid counts, mark invalid or missing statistics unknown and ignore legacy fields');
+    assert.match(await dialog.locator('.detail-stats').evaluate(el=>el.lastChild.textContent),/^获取于 [^·]+$/);
     assert.equal(await titleInput.inputValue(),'');
     await note.fill('恢复后添加的备注');
     assert.ok(await form.evaluate(el=>el.checkValidity()),'An unchanged imported title must allow note edits');
@@ -1169,6 +1174,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.deepEqual(mutations.at(-1),{notes:'恢复后添加的备注'});
     const annotated=await api(detailPath(clipA));
     assert.deepEqual(annotated.statistics,legacyStats);
+    assert.deepEqual(annotated.provenance,legacySource);
+    pass('Details omit non-text sources while preserving the original metadata when saving notes');
     assert.equal(annotated.notes,'恢复后添加的备注');
     assert.equal(annotated.display_song_title,'\r\n');
     await openDetail(clipA);await expand();await autoTitle.click();await autoTitle.waitFor({state:'hidden'});
