@@ -61,9 +61,12 @@ def with_exact_source_ids(result):
 
 
 def csv_cell(value):
-    # Prefix values that a spreadsheet could interpret as a formula.
-    text = str(value or "")
-    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else value
+    if not value:
+        return value
+    # Detect spreadsheet formulas after whitespace, preserving the original spacing.
+    text = str(value)
+    stripped = text.lstrip()
+    return "'" + text if stripped and stripped[0] in "=+-@" else value
 
 
 class DownloadResponse(StreamingResponse):

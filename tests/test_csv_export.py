@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 
-from farida.app import create_app
+from farida.app import create_app, csv_cell
 
 
 FIELDS = ("display_song_title", "raw_title", "uploader_name", "published_at", "video_bvid", "cid",
@@ -28,6 +28,15 @@ def expected_csv(entries):
             row.append("'" + text if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else value)
         writer.writerow(row)
     return output.getvalue().encode("utf-8-sig")
+
+
+def test_csv_formula_check_preserves_whitespace_and_empty_cells():
+    for prefix in "=+-@":
+        cell = "\t\r\u3000" + prefix + "曲名"
+        assert csv_cell(cell) == "'" + cell
+    for cell in (None, "", 0, 2, " \t\r", "曲名=1"):
+        assert csv_cell(cell) == cell
+    assert csv_cell(-2) == "'-2"
 
 
 def test_csv_bytes_match_the_full_export_for_filters_and_sorts(settings, video):
