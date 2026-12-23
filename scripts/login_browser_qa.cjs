@@ -139,7 +139,15 @@ const connected=()=>({state:'connected',stored:true,account:{uid:'123',name:'测
   await page.keyboard.press('Escape');assert.equal(await page.locator('#login-dialog').isVisible(),true);
   checkOverride={state:'connected',message:''};await page.locator('#login-check').click();await signedIn();
   checks.push('Unverifiable saved login remains locked; successful recheck unlocks without rescan');
-  mode='expired';await menu();await page.locator('#logout-button').click();
+  const quit=page.locator('#login-dialog [data-quit-app]');
+  // Simulate the desktop Quit button without shutting down the test server.
+  await quit.evaluate(button=>{button.hidden=false;button.onclick=()=>{button.dataset.clicked='true';};});
+  mode='expired';await menu();await page.locator('#logout-button').focus();await page.keyboard.down('Enter');
+  await page.locator('#login-qr').waitFor();
+  assert.ok(await quit.evaluate(button=>button===document.activeElement));
+  await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+  assert.equal(await quit.getAttribute('data-clicked'),null);
+  checks.push('Holding Enter on Sign Out leaves the app running when focus moves to Quit');
   await page.waitForFunction(()=>document.querySelector('#login-message').textContent.includes('二维码已过期'));
   assert.equal(await page.locator('#account-status').textContent(),'未登录');
   const expiredAttempt=attempt;await page.waitForTimeout(3200);assert.equal(attempt,expiredAttempt);
@@ -149,7 +157,10 @@ const connected=()=>({state:'connected',stored:true,account:{uid:'123',name:'测
   await page.locator('#login-qr').waitFor({state:'visible'});assert.equal(await page.locator('#sync-button').isDisabled(),true);
   await signedIn();checks.push('Expired saved session requires fresh confirmation');
   mode='waiting';delayGeneration=true;const firstAttempt=attempt+1;
-  await menu();await page.locator('#login-button').click();while(!creating)await page.waitForTimeout(10);
+  await menu();await page.locator('#login-button').focus();await page.keyboard.down('Enter');
+  while(!creating)await page.waitForTimeout(10);
+  await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+  assert.ok(await page.locator('#login-dialog').isVisible(),'Holding Enter must not dismiss the account switch');
   await page.keyboard.press('Escape');await menu();await page.locator('#login-button').click();
   await page.locator('#login-qr').waitFor({state:'visible'});
   assert.ok(cancelled.includes('offline-qr-'+firstAttempt));assert.equal(attempt,firstAttempt+1);assert.ok(!cancelled.includes('offline-qr-'+attempt));

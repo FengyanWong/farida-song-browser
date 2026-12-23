@@ -16,6 +16,8 @@ export class AccountLogin {
       ++this.peerEpoch;this.refresh(true);
     });
     this.dialog=$('#login-dialog');
+    // Opening the dialog can move a held Enter press onto Close or Quit.
+    this.dialog.addEventListener('keydown',preventRepeatedEnter);
     $('#account-toggle').onkeydown=preventRepeatedEnter;
     $('#account-toggle').onclick=()=>this.toggleMenu();
     $('#login-button').onclick=()=>this.openQR();
