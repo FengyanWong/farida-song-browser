@@ -29,6 +29,8 @@ PART_NUMBER = re.compile(r"[0-9]{1,9}")
 SHARE_SPACING = r"[\t \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*"
 SHARE_TEXT = re.compile(rf"【([^\r\n]+)】{SHARE_SPACING}(?:\r?\n{SHARE_SPACING})?((?ai:https?)://\S+)")
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
+# Preserve tracking values such as from=https://b23.tv/abc.
+JOINED_SHORT_LINK = re.compile(r"(?:(?<!=)https?://|[,，、;；|#?])b23\.tv/[a-z0-9]", re.ASCII | re.IGNORECASE)
 
 
 def video_reference(query, *, caption=""):
@@ -55,6 +57,8 @@ def video_reference(query, *, caption=""):
     bvid, query_string = match.groups()
     # A second pasted URL can be swallowed by the first link's query or fragment.
     if query.count("/video/BV") > 1 and VIDEO_LINK.search(query, match.end(1)):
+        return bvid, 0
+    if "23." in query and JOINED_SHORT_LINK.search(query, match.end(1)):
         return bvid, 0
     if not query_string:
         return bvid, None
