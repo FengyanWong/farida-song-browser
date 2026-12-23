@@ -256,6 +256,7 @@ DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
  CROSS JOIN annotations a ON a.clip_id=p.id"""
 ACTIVE_CLIPS = " WHERE p.active=1"
 CLIPS_BY_STATUS = ACTIVE_CLIPS + " AND a.inclusion_status=?"
+BOOKMARK_FILTER = "u.bookmarked=1"
 SOURCE_VIDEOS = "SELECT video_bvid FROM memberships WHERE source_id=?"
 
 SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.source_id=s.id) AS submissions,
@@ -549,6 +550,7 @@ class Database:
         self.path = Path(path)
         self._majority_status = None
         self._average_parts_per_upload = 0
+        self._many_bookmarked_parts = False
         self._cache_uploader_names = False
         self._small_sources = set()
 
@@ -944,7 +946,7 @@ class Database:
             clauses.append(upload_where)
             args.extend(upload_args)
         if bookmarked:
-            clauses.append("u.bookmarked=1")
+            clauses.append(BOOKMARK_FILTER)
         # Let SQLite discard rows before calling the Python text normalizer.
         if text_search:
             clauses.append(
@@ -1021,8 +1023,12 @@ class Database:
         where, args, reference, order = self.catalog_query(sort, **filters)
         extra_join = ""
         count_args = ()
-        # Even a source with a single upload can match thousands of parts.
-        broad_multipart = self._average_parts_per_upload >= 2 and not reference and not filters.get("bookmarked")
+        if filters.get("bookmarked"):
+            # The overview estimates the full Favorites list. Additional filters can narrow it to one song.
+            broad_multipart = self._many_bookmarked_parts and where == f"{ACTIVE_CLIPS} AND {BOOKMARK_FILTER}"
+        else:
+            # Even a source with a single upload can match thousands of parts.
+            broad_multipart = self._average_parts_per_upload >= 2 and not reference
         if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
             # Count all active siblings once per upload, including those outside the filter.
             columns = catalog_columns(False, "COALESCE(counts.total,1)")
@@ -1492,6 +1498,8 @@ class Database:
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
             # Query plan hints only. Even if stale, the page query checks every filter and count.
             self._average_parts_per_upload = counts["entries"] / max(1, counts["submissions"])
+            # Grouping all uploads pays off when several parts per upload are starred.
+            self._many_bookmarked_parts = (counts["bookmarked"] or 0) >= 4 * max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
                                           if (counts[status] or 0) * 2 > counts["entries"]), None)
             # Only compare fetch times for accounts with more than one observed name.

@@ -150,6 +150,20 @@ def test_filtered_json_export_keeps_live_part_counts_and_order(db, source, video
         assert {row["video_bvid"]: row["part_count"] for row in exported} == {first: 2, second: 3}
 
 
+@pytest.mark.parametrize("grouped", [False, True])
+def test_favorites_json_export_counts_unstarred_siblings_after_changes(db, source, video, grouped):
+    video["pages"].extend({**video["pages"][0], "page": i, "cid": i * 100} for i in range(3, 6))
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    for cid in (100, 200, 300, 400):
+        db.bookmark(f"{bvid}:{cid}", True)
+    assert db.overview()["bookmarked"] == 4
+    db.bookmark(bvid + ":200", False)
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (bvid + ":400",))
+    with db.export_rows("json", grouped=grouped, bookmarked=True, status="all") as rows:
+        assert [(row["part_number"], row["part_count"]) for row in rows] == [(1, 4), (3, 4)]
+
+
 def test_export_uses_one_snapshot(db, source, video):
     db.save_video(source, video, [])
     with db.export_rows("csv") as rows:
