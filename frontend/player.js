@@ -73,6 +73,11 @@ function songRows(items, indexes, rowMarkup) {
   return rows.join('');
 }
 
+function updateSearchCount(label, text) {
+  // Both counts are live regions. Only announce a change to the displayed text.
+  if (label.textContent!==text) label.textContent=text;
+}
+
 function sameMatches(previous, next) {
   // Null means every song is visible. An empty array means no songs matched.
   if (previous===next) return true;
@@ -423,7 +428,7 @@ export class PlaylistPlayer {
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
     const matches=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : undefined);
-    $('#player-queue-count').textContent=query?`${matches?.length ?? this.queue.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
+    updateSearchCount($('#player-queue-count'),query?`${matches?.length ?? this.queue.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`);
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     if (searchOnly && sameMatches(this.queueMatches,matches)) {
       // Clearing a search can leave every row intact while the playing song is offscreen.
@@ -1256,7 +1261,7 @@ export class PlaylistPlayer {
     const start=append && query ? items.length-added : 0;
     const indexes=removedMatch ? [] : this.matchingIndexes(items,query,previousQuery,previous,start);
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
-    $('#playlist-item-count').textContent=count(visible);
+    updateSearchCount($('#playlist-item-count'),count(visible));
     if (searchOnly) {
       this.editing.matches=indexes;
       if (previous ? sameMatches(previous,indexes) : showsPlaylistResults(list,indexes,items.length)) return;

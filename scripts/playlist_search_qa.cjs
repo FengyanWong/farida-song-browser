@@ -200,6 +200,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         const label=count.firstChild;
         input.value='Farida  Ｆａｒｅｅｄａ　法里達';
         input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        input.value='Farida 歌切';
+        input.dispatchEvent(new InputEvent('input',{bubbles:true}));
         return [unchanged,enter.defaultPrevented,list.children.length,afterCommit,list.firstElementChild===committed,count.firstChild===label];
       },listSelector);
       assert.deepEqual(actual,[true,false,2,true,true,true]);
@@ -340,6 +342,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('A freshly loaded playlist can find changed metadata on a clip already searched in the queue');
     await checkComposition('#playlist-search','#playlist-items');
     pass('Chinese IME keeps both lists stable until confirmation and searches all performer spellings after one redraw');
+    pass('Refining a queue or playlist search with the same two matches leaves the live count untouched');
     await page.locator('#playlist-search').fill('月亮');
     assert.equal(await page.locator('#playlist-items li').count(),2);
     assert.match(await page.locator('#playlist-item-count').textContent(),/^2 \/ 6 首/);
