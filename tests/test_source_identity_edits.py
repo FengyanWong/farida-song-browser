@@ -144,12 +144,15 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         space = "https://space.bilibili.com/394803911"
         legacy = client.patch(path, json={"url": space + "/channel/collectiondetail?sid=678"})
         assert legacy.status_code == 200 and legacy.json() == old
-        tracking = "&from=https://www.bilibili.com/video/BV1br4y1R7BP&ref=https%3A%2F%2Fspace.bilibili.com%2F123"
+        tracking = "&from=https://www.bilibili.com/video/BV1br4y1R7BP&ref=https%3A%2F%2Fspace.bilibili.com%2F123&tag=a%20b+c"
         assert client.patch(path, json={"url": url + tracking}).json() == old
         for ambiguous in ("https://space.bilibili.com/123?sid=", "https://space.bilibili.com/123?fid=",
                           space + "/lists/701?type=season&from=copy，" + url,
                           space + "/favlist?fid=789#details," + alias.replace("www.", "WWW."),
                           space + "/lists/701/" + url,
+                          space + "/lists/701?type=season&from=copy UID: 98765",
+                          space + "/favlist?fid=789#details 456",
+                          space + "?from=share\u3000８７６５４",
                           other + "&from=share\nhttps://fareeda.songlist.cc/",
                           space + "/lists/678?type=", space + "/favlist?fid=700&fid=",
                           space + "/favlist?sid=700",
