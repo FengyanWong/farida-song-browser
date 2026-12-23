@@ -116,14 +116,12 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def decode_manual_fields(value):
-    # Most clips still have the empty list stored by default.
-    return [] if value == "[]" else json.loads(value)
-
-
-def decode_source_metadata(raw):
+def decode_metadata(raw):
+    # Most clips have no manual overrides.
+    if raw == "[]":
+        return []
     value = json.loads(raw)
-    if "\\ud" in raw or "\\uD" in raw:
+    if "\\" in raw and ("\\ud" in raw or "\\uD" in raw):
         # Decode first to preserve emoji pairs and literal escapes. Repair only
         # lone surrogates in the response, leaving the original backup fields intact.
         cleaned, changed = re.subn(r"[\ud800-\udfff]", "\ufffd", encode(value))
@@ -652,8 +650,8 @@ class Database:
         row = dict(row)
         if row["source_type"] not in SINGING_COLLECTION_TYPES:
             row["singing_collection"] = 0
-        row["required_tags"] = decode_source_metadata(row["required_tags"])
-        row["last_error"] = decode_source_metadata(row["last_error"]) if row["last_error"] else None
+        row["required_tags"] = decode_metadata(row["required_tags"])
+        row["last_error"] = decode_metadata(row["last_error"]) if row["last_error"] else None
         return row
 
     def _read_source(self, con, source_id, *, include_counts=True):
@@ -831,7 +829,7 @@ class Database:
                     added_clips += 1
                     added_included += int(status == "included")
                 if previous is not None and previous["manual_fields"] is not None:
-                    manual = decode_manual_fields(previous["manual_fields"])
+                    manual = decode_metadata(previous["manual_fields"])
                     if "display_song_title" in manual:
                         title = previous["display_song_title"]
                     if "inclusion_status" in manual:
@@ -936,9 +934,8 @@ class Database:
 
     @staticmethod
     def clip_row(row):
-        for key in ("tags", "statistics", "provenance"):
-            row[key] = json.loads(row[key])
-        row["manual_fields"] = decode_manual_fields(row["manual_fields"])
+        for key in ("tags", "statistics", "provenance", "manual_fields"):
+            row[key] = decode_metadata(row[key])
         row['songlist_attribution'], row['songlist_url'] = songlist_credit(row['has_curated_credit'])
         return row
 
@@ -1442,7 +1439,7 @@ class Database:
             if values:
                 # All clips in this edit get the same patch, often on the same set of overrides.
                 if raw not in merged_fields:
-                    fields = {field for field in decode_manual_fields(raw) if isinstance(field, str)}
+                    fields = {field for field in decode_metadata(raw) if isinstance(field, str)}
                     fields.update(manual_keys)
                     merged_fields[raw] = encode(sorted(fields))
                 updates.append((*values.values(), merged_fields[raw], clip_id))

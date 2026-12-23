@@ -24,6 +24,34 @@ def test_restored_tags_with_unpaired_surrogates_render_in_detail_and_export(sett
         assert [row["tags"] for row in exported.json()] == [expected, expected]
 
 
+def test_restored_clip_metadata_with_lone_surrogates_allows_export_and_editing(settings, video):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        db.save_video(db.source(1), video, [])
+        backup = export_backup(db)
+        stored = backup["tables"]["videos"][0]
+        stored["statistics"] = json.dumps({"view": 42, "legacy": ["低\udfff"]})
+        stored["provenance"] = json.dumps({"details": "前\ud800后🎵", "text": r"\uD800"})
+        annotation = backup["tables"]["annotations"][0]
+        annotation["manual_fields"] = json.dumps(["display_song_title", "旧\ud800"])
+        restore_backup(db, backup)
+
+        path = "/api/clips/" + annotation["clip_id"]
+        detail = client.get(path)
+        assert detail.status_code == 200
+        assert detail.json()["statistics"] == {"view": 42, "legacy": ["低�"]}
+        assert detail.json()["provenance"] == {"details": "前�后🎵", "text": r"\uD800"}
+        exported = client.get("/api/export", params={"format": "json"}).json()
+        clip = next(row for row in exported if row["id"] == annotation["clip_id"])
+        assert clip["manual_fields"] == ["display_song_title", "旧�"]
+        assert export_backup(db)["tables"] == backup["tables"]
+
+        authorize(client)
+        edited = client.patch(path + "/annotation", json={"song_group": "Live"})
+        assert edited.status_code == 200
+        assert edited.json()["manual_fields"] == ["display_song_title", "song_group", "旧�"]
+
+
 def client_app(settings,video=None):
     opened=[]
     app=create_app(settings,browser_opener=lambda url:opened.append(url) or True,scan_on_start=False)
