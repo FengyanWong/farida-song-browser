@@ -149,6 +149,7 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         assert trailing.status_code == 200 and trailing.json() == old
         tracking = "&from=https://www.bilibili.com/video/BV1br4y1R7BP&ref=https%3A%2F%2Fspace.bilibili.com%2F123&tag=a%20b+c"
         assert client.patch(path, json={"url": url + tracking}).json() == old
+        assert client.patch(path, json={"url": url + "&from=https://b23.tv/abc"}).json() == old
         for ambiguous in ("https://space.bilibili.com/123?sid=", "https://space.bilibili.com/123?fid=",
                           "https://space.bilibili.com/123/video?business=space_series&business_id=701",
                           "https://space.bilibili.com/123?business=space_collection&amp;business_id=678",
@@ -156,6 +157,10 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
                           "https://space.bilibili.com/123?business_id=701",
                           space + "/lists/701?type=season&from=copy，" + url,
                           space + "/favlist?fid=789#details," + alias.replace("www.", "WWW."),
+                          space + "/video?from=share，https://b23.tv/abc",
+                          space + "/upload?from=copyHTTPS://B23.TV/abc",
+                          space + "/lists/701?type=season#details,https://www.bilibili.com/video/BV1br4y1R7BP",
+                          space + "/favlist?fid=789#details;m.bilibili.com/video/BV1br4y1R7BP/?p=2",
                           space + "/lists/701/" + url,
                           "https://space.bilibili.com/123/video/lists/678",
                           "https://space.bilibili.com/123//lists/678",

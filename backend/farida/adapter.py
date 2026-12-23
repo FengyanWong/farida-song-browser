@@ -111,10 +111,11 @@ def parse_source(value: str) -> dict:
     parsed = urlsplit(decode_link_ampersands(value))
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port or parsed.hostname not in {"space.bilibili.com", "www.bilibili.com"}:
         raise ValueError("仅接受 HTTPS 哔哩哔哩个人空间、合集、列表或收藏夹链接")
-    # Catch a second pasted source before discarding tracking parameters or fragments.
+    # Reject joined links, but keep video referrers such as from=https://b23.tv/abc.
     rest = value.partition("://")[2].lower()
     if ("://space.bilibili.com/" in rest or "://www.bilibili.com/medialist/play/" in rest
-            or SONGLIST_URL.rstrip("/") in rest):
+            or SONGLIST_URL.rstrip("/") in rest
+            or re.search(r"(?:(?<!=)https?://|[,，、;；|#?])(?:b23\.tv/|(?:www\.|m\.)?bilibili\.com/video/)", rest)):
         raise ValueError("一次只能填写一个来源链接，请检查粘贴的内容")
     parts = parsed.path.strip("/").split("/")
     query = parse_qs(parsed.query, keep_blank_values=True)
