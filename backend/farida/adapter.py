@@ -149,12 +149,16 @@ def sign_wbi(params: dict, keys: tuple[str, str], timestamp: int | None = None) 
     return {**clean, "w_rid": hashlib.md5((encoded + salt).encode()).hexdigest()}
 
 
+def valid_bvid(value) -> bool:
+    return isinstance(value, str) and BVID.fullmatch(value) is not None
+
+
 def valid_part_number(number) -> bool:
     return type(number) is int and 1 <= number <= MAX_PART_NUMBER
 
 
 def validated_video(data: dict, bvid: str) -> dict:
-    if not isinstance(data, dict) or data.get("bvid") != bvid or not BVID.fullmatch(bvid):
+    if not isinstance(data, dict) or data.get("bvid") != bvid or not valid_bvid(bvid):
         raise UpstreamError("schema", "Video identity missing or mismatched")
     owner = data.get("owner")
     pages = data.get("pages")

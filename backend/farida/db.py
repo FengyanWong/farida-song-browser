@@ -10,7 +10,7 @@ from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, validated_video, video_has_uploader
+from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, valid_bvid, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
                          matches_required_tags, mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
@@ -266,7 +266,8 @@ OVERVIEW_JOB_LIMIT = 10
 
 # Restored rows can contain text or fractions even in an INTEGER column.
 PLAYABLE = ("p.active=1 AND v.verification_status='verified' AND v.availability_status='available' "
-            f"AND typeof(p.part_number)='integer' AND p.part_number BETWEEN 1 AND {MAX_PART_NUMBER}")
+            f"AND typeof(p.part_number)='integer' AND p.part_number BETWEEN 1 AND {MAX_PART_NUMBER} "
+            "AND valid_bvid(p.video_bvid)")
 PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
 PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
 
@@ -525,6 +526,7 @@ class Database:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
+        con.create_function("valid_bvid", 1, valid_bvid, deterministic=True)
         # Keep repeated uploader names separate from the many unique titles in a grouped sort.
         fold_uploader = lru_cache(maxsize=32)(normalize) if self._cache_uploader_names else normalize
         con.create_function("fold_uploader", 1, fold_uploader, deterministic=True)
@@ -742,7 +744,7 @@ class Database:
             for row in rows:
                 bvid = row["bvid"]
                 # A restored legacy row must still be a real BV identifier before becoming a link.
-                if not isinstance(bvid, str) or not BVID.fullmatch(bvid):
+                if not valid_bvid(bvid):
                     continue
                 if len(items) == limit:
                     next_after_id = items[-1]["id"]

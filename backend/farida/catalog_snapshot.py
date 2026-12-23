@@ -9,7 +9,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import BVID, cached_video_matches_parts, numeric_id, valid_part_number
+from .adapter import cached_video_matches_parts, numeric_id, valid_bvid, valid_part_number
 from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags
 from .songlist import URL as SONGLIST_URL
 
@@ -105,10 +105,10 @@ def public_snapshot(database_path):
 
     active_ids = {part["id"] for part in tables["parts"] if part["active"]}
     videos = {video["bvid"] for video in tables["videos"]}
-    references = videos.copy()
+    references = {bvid for bvid in videos if valid_bvid(bvid)}
     for song in tables["curated_songs"]:
         bvid = song["bvid"]
-        if isinstance(bvid, str) and BVID.fullmatch(bvid):
+        if valid_bvid(bvid):
             references.add(bvid)
         else:
             song["bvid"] = None
@@ -140,6 +140,7 @@ def write_public_catalog(database_path, output_dir):
             shutil.copyfileobj(staged.buffer, output)
     tables = snapshot["tables"]
     videos = {row["bvid"]: row for row in tables["videos"]}
+    linked = {bvid for bvid in videos if valid_bvid(bvid)}
     annotations = {row["clip_id"]: row for row in tables["annotations"]}
     credited = set()
     missing_titles = {}
@@ -164,7 +165,7 @@ def write_public_catalog(database_path, output_dir):
             video = videos[part["video_bvid"]]
             annotation = annotations.get(part["id"], {})
             bvid = video["bvid"]
-            playable = (part["active"] == 1 and video["verification_status"] == "verified"
+            playable = (bvid in linked and part["active"] == 1 and video["verification_status"] == "verified"
                         and video["availability_status"] == "available" and valid_part_number(part["part_number"]))
             write({
                 "song_title": annotation.get("display_song_title") or f"{video['raw_title']} · P{part['part_number']}",
@@ -182,7 +183,7 @@ def write_public_catalog(database_path, output_dir):
                    "url": f"https://www.bilibili.com/video/{bvid}/", "status": "not_loaded",
                    "availability": "unknown", "songlist_attribution": "CLANNADOR", "songlist_url": SONGLIST_URL})
     (output_dir / "bilibili-links.txt").write_text(
-        "".join(f"https://www.bilibili.com/video/{bvid}/\n" for bvid in sorted(videos.keys() | credited)), encoding="utf-8")
+        "".join(f"https://www.bilibili.com/video/{bvid}/\n" for bvid in sorted(linked | credited)), encoding="utf-8")
     return snapshot["counts"]
 
 

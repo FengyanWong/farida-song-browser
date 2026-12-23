@@ -179,6 +179,29 @@ def test_public_export_keeps_a_restored_part_without_an_annotation(db, source, v
     assert seed_new_catalog(tmp_path / "seeded.sqlite3", tmp_path / "catalog.json")
 
 
+@pytest.mark.parametrize("bad_id", ["BV1br4y1R7BP?p=2#", "BV1br4y1R7B!", "BV1br4y1R7BP\x00suffix"])
+def test_restored_invalid_video_id_keeps_clips_without_publishing_links(db, source, video, tmp_path, bad_id):
+    db.save_video(source, video, [])
+    clip = video["bvid"] + ":100"
+    db.annotate([clip], {"notes": "keep me"})
+    backup = export_backup(db)
+    tables = backup["tables"]
+    tables["videos"][0]["bvid"] = bad_id
+    for row in tables["parts"] + tables["memberships"]:
+        row["video_bvid"] = bad_id
+    restore_backup(db, backup)
+
+    assert db.clip(clip)["notes"] == "keep me"
+    assert db.clip(clip)["playback_url"] is None
+    assert db.saved_queue([clip], compact=True) == []
+    assert db.playlist_copy_links([clip]) == {"links": [], "skipped": 1}
+    counts = write_public_catalog(db.path, tmp_path)
+    assert counts["videos"] == 1 and counts["unique_bilibili_videos"] == 0
+    assert (tmp_path / "bilibili-links.txt").read_text() == ""
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        assert [row["url"] for row in csv.DictReader(stream)] == ["", ""]
+
+
 def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db, source, video, tmp_path):
     db.save_video(source, video, [])
     video["pages"][1]["cid"] = 300
