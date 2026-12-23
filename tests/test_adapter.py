@@ -123,8 +123,10 @@ def test_incomplete_part_list_is_rejected(video, count):
         validated_video(video, video["bvid"])
 
 
-async def test_changed_response_is_not_empty_success(settings):
-    adapter=BilibiliAdapter(settings,transport=httpx.MockTransport(lambda _:httpx.Response(200,json={"code":0,"data":{"nope":[]}})))
+@pytest.mark.parametrize("body", [b'{"code":0,"data":{"nope":[]}}', b'[' * 10_000 + b']' * 10_000],
+                         ids=["missing-fields", "deep-json"])
+async def test_changed_response_is_not_empty_success(settings, body):
+    adapter = BilibiliAdapter(settings, transport=httpx.MockTransport(lambda _: httpx.Response(200, content=body)))
     with pytest.raises(UpstreamError) as error:await adapter.list_entries({"source_type":"season","uid":"1","collection_id":"2"},1)
     assert error.value.category=="schema"
     await adapter.close()

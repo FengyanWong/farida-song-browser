@@ -246,7 +246,7 @@ async def test_all_sources_update_public_index_before_bilibili_pauses(db, settin
     assert db.overview()['submissions'] == 0
 
 
-@pytest.mark.parametrize('index_error', [None, 'http', 'oversized_id'])
+@pytest.mark.parametrize('index_error', [None, 'http', 'oversized_id', 'deep_json'])
 async def test_index_fetched_once_and_video_requests_follow_selected_order(db, settings, video, index_error):
     curated = next(source for source in db.sources() if source['source_type'] == 'songlist')
     db.save_songlist(curated, parse_songlist(payload(video, name='原歌单')))
@@ -256,6 +256,8 @@ async def test_index_fetched_once_and_video_requests_follow_selected_order(db, s
             calls.append('index')
             if index_error == 'http':
                 return httpx.Response(503)
+            if index_error == 'deep_json':
+                return httpx.Response(200, content=b'[' * 10_000 + b']' * 10_000)
             index = payload(video)
             index['data']['songs'][1]['id'] = 2**63 if index_error == 'oversized_id' else 2**63 - 1
             return httpx.Response(200, json=index)

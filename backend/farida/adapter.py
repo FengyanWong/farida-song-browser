@@ -282,8 +282,8 @@ class BilibiliAdapter:
                 raise UpstreamError("http", f"Unexpected Bilibili HTTP {response.status_code}", status=response.status_code)
             try:
                 payload = decode_metadata(response.content)
-            except ValueError:
-                raise UpstreamError("schema", "Bilibili returned non-JSON metadata", status=response.status_code) from None
+            except (ValueError, RecursionError):
+                raise UpstreamError("schema", "Could not read Bilibili JSON metadata", status=response.status_code) from None
             if not isinstance(payload, dict) or type(payload.get("code")) is not int:
                 raise UpstreamError("schema", "Bilibili response envelope changed")
             code = payload["code"]
@@ -342,7 +342,7 @@ class BilibiliAdapter:
                 self.songlist = parse_songlist(decode_metadata(response.content))
             except httpx.HTTPError:
                 raise UpstreamError('songlist', '歌单网站暂时无法连接，已保留本机资料，请稍后更新。') from None
-            except ValueError as exc:
+            except (ValueError, RecursionError) as exc:
                 message = str(exc) if type(exc) is ValueError else '歌单响应格式有变化，已保留本机资料。'
                 raise UpstreamError('songlist', message) from None
         return self.songlist
