@@ -623,9 +623,10 @@ export class PlaylistPlayer {
     const allowed=index=>!(this.skipUnavailable&&this.unavailable.has(index));
     if(ended&&this.repeat==='one'&&!skipping&&allowed(this.index))return this.index;
     if(this.shuffle){
-      // Independent draws avoid most scans. Fall back to the eligible list near the end.
+      // Even the last unplayed song takes one queue length of draws on average.
+      // Bound the search there before falling back to a scan of eligible songs.
       const hasUnvisited=this.visited.size<this.queue.length;
-      const attempts=hasUnvisited?Math.min(32,this.queue.length):0;
+      const attempts=hasUnvisited?this.queue.length:0;
       for(let i=0;i<attempts;i++){
         const index=Math.floor(Math.random()*this.queue.length);
         if(!this.visited.has(index)&&allowed(index))return index;
