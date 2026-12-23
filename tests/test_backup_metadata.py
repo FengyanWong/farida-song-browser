@@ -57,6 +57,27 @@ def test_editing_restored_annotations_preserves_named_overrides(db, source, vide
         assert "legacy_flag" in clip["manual_fields"]
 
 
+@pytest.mark.parametrize("flag", ["false", 2, 0.5, 2**63 - 1])
+def test_restored_bookmark_flags_match_the_favorites_filter(db, source, video, flag):
+    db.save_video(source, video, [])
+    first, second = video["bvid"] + ":100", video["bvid"] + ":200"
+    backup = export_backup(db)
+    backup["tables"]["user_state"] = [
+        {"clip_id": first, "bookmarked": flag, "notes": "旧备注"},
+        {"clip_id": second, "bookmarked": 1, "notes": ""},
+    ]
+    restore_backup(db, backup)
+
+    assert db.overview()["bookmarked"] == db.clips(bookmarked=True)["total"] == 1
+    for compact in (False, True):
+        rows = db.clips(compact=compact)["items"]
+        assert {row["id"]: row["bookmarked"] for row in rows} == {first: 0, second: 1}
+    assert db.clip(first)["bookmarked"] == 0
+    db.bookmark(first, True)
+    assert db.overview()["bookmarked"] == 2
+    assert db.clip(first)["notes"] == "旧备注"
+
+
 def test_playlist_item_must_remain_visible_after_restore(db, source, video):
     db.save_video(source, video, [])
     clip_id = video["bvid"] + ":100"

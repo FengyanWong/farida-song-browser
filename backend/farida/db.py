@@ -256,6 +256,7 @@ DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
  CROSS JOIN annotations a ON a.clip_id=p.id"""
 ACTIVE_CLIPS = " WHERE p.active=1"
 CLIPS_BY_STATUS = ACTIVE_CLIPS + " AND a.inclusion_status=?"
+# A restored bookmark may contain an arbitrary value. Count and display only Favorites matches.
 BOOKMARK_FILTER = "u.bookmarked=1"
 SOURCE_VIDEOS = "SELECT video_bvid FROM memberships WHERE source_id=?"
 
@@ -306,7 +307,7 @@ PART_COUNT = "(SELECT COUNT(*) FROM parts siblings WHERE siblings.video_bvid={vi
 ROW_PART_COUNT = PART_COUNT.format(video="p.video_bvid")
 CATALOG_COLUMNS = f"""{{part_count}} AS part_count,
  v.uploader_uid,v.uploader_name,v.raw_title,v.thumbnail_url,v.published_at,
- {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
+ {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE({BOOKMARK_FILTER},0) AS bookmarked,
  """ + CURATED_CREDIT
 BROWSE_COLUMNS_TEMPLATE = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUMNS
 DETAIL_COLUMNS_TEMPLATE = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
@@ -1494,10 +1495,10 @@ class Database:
         with self.connect() as con:
             con.execute("BEGIN")
             jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT, compact=compact)
-            counts = dict(con.execute("""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
+            counts = dict(con.execute(f"""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
                 SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
-                SUM(COALESCE(u.bookmarked,0)) AS bookmarked
+                SUM({BOOKMARK_FILTER}) AS bookmarked
                 FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
             # Query plan hints only. Even if stale, the page query checks every filter and count.
             self._average_parts_per_upload = counts["entries"] / max(1, counts["submissions"])
