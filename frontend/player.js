@@ -32,6 +32,14 @@ function playlistNameForSave(edit,inputName) {
   return edit.id==null || edit.conflict ? edit.savedName.trim() : null;
 }
 
+function namePrefix(name,limit) {
+  if (name.length<=limit) return name;
+  // Count only the code points we keep, without splitting a surrogate pair.
+  let end=0;
+  for (let i=0;i<limit && end<name.length;i++) end+=name.codePointAt(end)>0xffff ? 2 : 1;
+  return name.slice(0,end);
+}
+
 function playlistNameError(name) {
   if (name===null) return '';
   if (!name) return '请输入歌单名称。';
@@ -176,7 +184,7 @@ export class PlaylistPlayer {
       }
     });
     $('#player-save').onclick=()=>{
-      const name=Array.from(this.name ?? '').slice(0,maxPlaylistNameLength).join('');
+      const name=namePrefix(this.name ?? '',maxPlaylistNameLength);
       this.edit({name,items:this.queue});
     };
     $('#player-close').onclick=()=>this.stop(true);
@@ -680,7 +688,7 @@ export class PlaylistPlayer {
         const ids=new Array(Math.min(queue.length-queueSave.start,maxPlaylistItems));
         for(let i=0;i<ids.length;i++)ids[i]=queue[queueSave.start+i].id;
         // PlayerState allows 200 Unicode code points; generated group labels can be longer.
-        const savedName=name.length>200 ? Array.from(name).slice(0,200).join('') : name;
+        const savedName=namePrefix(name,200);
         const body=JSON.stringify({name:savedName,clip_ids:ids,...progress,...preferences});
         const headers=this.preferenceWriter?{'X-Farida-Preference-Writer':this.preferenceWriter}:{};
         // Checkpoint early playback without replacing unread preferences with defaults.
