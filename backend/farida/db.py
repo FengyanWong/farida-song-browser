@@ -1157,6 +1157,8 @@ class Database:
         if record is None:
             return None
         row = dict(record)
+        # Match the catalog's active=1 rule even for malformed flags in older backups.
+        row["active"] = int(row["active"] == 1)
         row["sources"] = [dict(source) for source in con.execute(
             "SELECT s.id,s.display_name,s.source_type,s.canonical_url FROM sources s "
             "JOIN memberships m ON m.source_id=s.id WHERE m.video_bvid=?", (row["video_bvid"],))]
@@ -1467,7 +1469,7 @@ class Database:
         existing = {key: (raw, status, active) for key, raw, status, active in rows}
         for clip_id in ids:
             raw, status, active = existing.get(clip_id, (None, None, None))
-            if expected_statuses is not None and (not active or status != expected_statuses[clip_id]):
+            if expected_statuses is not None and (active != 1 or status != expected_statuses[clip_id]):
                 conflicts.append(clip_id)
                 continue
             if raw is None:

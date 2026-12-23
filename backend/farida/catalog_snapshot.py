@@ -73,6 +73,7 @@ def public_snapshot(database_path):
 
     active_parts = {}
     for part in tables["parts"]:
+        part["active"] = int(part["active"] == 1)
         if part["active"]:
             active_parts.setdefault(part["video_bvid"], {})[part["cid"]] = part["part_number"]
     for video in tables["videos"]:

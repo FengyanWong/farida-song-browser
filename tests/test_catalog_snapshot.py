@@ -202,6 +202,28 @@ def test_restored_invalid_video_id_keeps_clips_without_publishing_links(db, sour
         assert [row["url"] for row in csv.DictReader(stream)] == ["", ""]
 
 
+@pytest.mark.parametrize("flag", ["false", 2, 0.5])
+def test_restored_invalid_active_flags_keep_parts_archived_across_reviews_and_exports(db, source, video, flag):
+    db.save_video(source, video, [])
+    archived = video["bvid"] + ":200"
+    db.annotate([archived], {"display_song_title": "手动歌名", "notes": "保留备注"})
+    backup = export_backup(db)
+    next(part for part in backup["tables"]["parts"] if part["id"] == archived)["active"] = flag
+    restore_backup(db, backup)
+
+    snapshot = public_snapshot(db.path)
+    assert snapshot["counts"]["active_clips"] == db.overview()["entries"] == 1
+    assert snapshot["counts"]["included_clips"] == 1
+    assert {part["cid"]: part["active"] for part in snapshot["tables"]["parts"]} == {"100": 1, "200": 0}
+    assert json.loads(snapshot["tables"]["videos"][0]["raw_metadata"])["pages"] == []
+    conflicts = db.annotate([archived], {"inclusion_status": "excluded"}, expected_statuses={archived: "included"})
+    assert conflicts == [archived]
+    reset = db.reset_song_title(archived)
+    assert reset["active"] == 0 and reset["playback_url"] is None
+    assert reset["display_song_title"] == video["pages"][1]["part"]
+    assert reset["inclusion_status"] == "included" and reset["notes"] == "保留备注"
+
+
 def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db, source, video, tmp_path):
     db.save_video(source, video, [])
     video["pages"][1]["cid"] = 300
