@@ -145,10 +145,20 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
       await page.getByText('History read failed',{exact:true}).waitFor();
       assert.equal(await page.getByText('正在读取最近播放…',{exact:true}).isVisible(),false);
       assert.equal(await page.locator('#listening-history-empty').isVisible(),false);
-      await page.locator('#listening-history-refresh').click();await page.locator('.history-play').first().waitFor();
+      const refresh=page.locator('#listening-history-refresh'),historyReads=[];
+      await page.route(historyURL,route=>{historyReads.push(route);});
+      await refresh.dblclick();await until(()=>historyReads.length);
+      assert.ok(await refresh.isDisabled());
+      await page.keyboard.press('Enter');
+      await historyReads[0].continue();
+      await until(async()=>historyReads.length>1 || await refresh.isEnabled());
+      assert.equal(historyReads.length,1);
+      await page.unroute(historyURL);
+      await page.locator('.history-play').first().waitFor();
+      assert.ok(await refresh.evaluate(el=>el===document.activeElement));
+      pass('Double-clicking Refresh and pressing Enter during a pending history read loads once and keeps focus');
       assert.equal(await page.locator('#listening-history-error').textContent(),'');
       pass('A failed history read clears the loading message and Refresh loads the saved songs');
-      const refresh=page.locator('#listening-history-refresh');
       for (const moveFocus of [false,true]) {
         await page.locator('.history-play').first().focus();
         await page.route(historyURL,async route=>{

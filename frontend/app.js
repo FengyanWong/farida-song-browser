@@ -1543,7 +1543,7 @@ $('#backup-file').onchange=async event=>{
 };
 
 
-const historyDialog=$('#listening-history-dialog');
+const historyDialog=$('#listening-history-dialog'), historyRefresh=$('#listening-history-refresh');
 let listeningHistory=[],historyRequest=0,historyClearing=false,historyChannel;
 try { historyChannel=new BroadcastChannel('farida-listening-history'); } catch {}
 let pendingHistoryFocus;
@@ -1554,7 +1554,7 @@ function focusedHistoryId() {
 function updateHistoryClearButton() {
   const clear=$('#listening-history-clear');
   if (!listeningHistory.length && document.activeElement===clear) {
-    $('#listening-history-refresh').focus({preventScroll:true});
+    historyRefresh.focus({preventScroll:true});
   }
   clear.disabled=!listeningHistory.length;
 }
@@ -1572,6 +1572,7 @@ function invalidateHistory(focusedId) {
 async function loadListeningHistory() {
   if (!historyDialog.open || document.hidden || historyClearing) return;
   const request=++historyRequest;$('#listening-history-error').textContent='';
+  historyRefresh.setAttribute('aria-disabled','true');
   const count=$('#listening-history-count');
   const awaitingFirstResult=!listeningHistory.length && $('#listening-history-empty').hidden;
   if (awaitingFirstResult) count.textContent='正在读取最近播放…';
@@ -1591,7 +1592,7 @@ async function loadListeningHistory() {
     list.innerHTML=listeningHistory.map(clip=>`<li><button class="history-play" data-history-play="${e(clip.id)}" ${clip.playback_url?'':'disabled'}><span><b>${e(clip.display_song_title)}</b><small>${e(clip.uploader_name)} · ${dateTime(clip.last_played_at_ms ?? clip.last_played_at)}</small></span>${clip.playback_url?icon('play'):'<small>当前不可用</small>'}</button></li>`).join('');
     if (focusedId) {
       const song=list.querySelector(`[data-history-play="${CSS.escape(focusedId)}"]:enabled`);
-      (song || $('#listening-history-refresh')).focus({preventScroll:true});
+      (song || historyRefresh).focus({preventScroll:true});
     }
     $('#listening-history-empty').hidden=!!listeningHistory.length;
     updateHistoryClearButton();
@@ -1601,9 +1602,11 @@ async function loadListeningHistory() {
     if(awaitingFirstResult)count.textContent='';
     $('#listening-history-error').textContent=error.message;
     if (pendingHistoryFocus && document.activeElement===document.body) {
-      $('#listening-history-refresh').focus({preventScroll:true});
+      historyRefresh.focus({preventScroll:true});
     }
     pendingHistoryFocus=undefined;
+  } finally {
+    if (request===historyRequest) historyRefresh.removeAttribute('aria-disabled');
   }
 }
 function reloadVisibleHistory() {
@@ -1628,7 +1631,10 @@ historyChannel?.addEventListener('message',({data})=>{
   if (data==='reset' && historyDialog.open) reloadVisibleHistory();
   else if (data==='played') loadListeningHistory();
 });
-$('#listening-history-refresh').onclick=loadListeningHistory;
+// Ignore repeat clicks, but let a new play or a change in another tab supersede the pending read.
+historyRefresh.onclick=()=>{
+  if (!historyRefresh.hasAttribute('aria-disabled')) loadListeningHistory();
+};
 $('#listening-history-list').onclick=event=>{
   const button=event.target.closest('[data-history-play]');if(!button||button.disabled)return;
   historyDialog.close();playlistPlayer.start(listeningHistory,'最近播放',button.dataset.historyPlay);
