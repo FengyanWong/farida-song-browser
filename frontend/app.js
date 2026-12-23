@@ -370,7 +370,7 @@ function coverImage(raw) {
     try {
       const url=new URL(raw,location.origin);
       const bili=['http:','https:'].includes(url.protocol) && url.hostname.endsWith('.hdslb.com') && !url.port;
-      if(bili)url.protocol='https:';
+      if(bili && url.protocol==='http:')url.protocol='https:';
       const demo=state.preview && url.origin===location.origin && url.pathname==='/assets/demo-cover.svg';
       if((bili || demo) && !url.username && !url.password)src=url.href;
     } catch { /* Missing or malformed covers use the same quiet placeholder. */ }
@@ -415,20 +415,21 @@ function retryCoversOnReconnect() {
 }
 window.addEventListener('online', retryCoversOnReconnect);
 function clipRows(items,startIndex=0) {
-  let dateMarkup;
+  let dateMarkup, coverMarkup;
   return items.map((clip,index)=>{
-    // Consecutive parts of a video share the same upload time.
+    // Adjacent parts often share both the upload time and the cover.
     if (!index || clip.published_at!==items[index-1].published_at) {
       const dates=dateTime(clip.published_at).split(' ');
       dateMarkup=`${e(dates[0])}<small>${e(dates.slice(1).join(' '))}</small>`;
     }
+    if (!index || clip.thumbnail_url!==items[index-1].thumbnail_url) coverMarkup=coverImage(clip.thumbnail_url);
     const target=clip.playback_url;
     const escapedId=e(clip.id);
     const escapedSongTitle=e(clip.display_song_title);
     const escapedRawTitle=e(clip.raw_title);
     const title=target?`<a class="row-title" href="${e(target)}" target="_blank" rel="noopener noreferrer" data-play="${escapedId}" title="在此页面播放">${escapedSongTitle}</a>`:`<span class="row-title">${escapedSongTitle}</span>`;
     const status=clip.inclusion_status!=='included'?`<span class="badge ${clip.inclusion_status==='needs_review'?'warn':'muted'}">${clip.inclusion_status==='needs_review'?'待确认':'已排除'}</span>`:'';
-    return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" value="${startIndex+index}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverImage(clip.thumbnail_url)}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${e(clip.part_number)}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${dateMarkup}</td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
+    return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" value="${startIndex+index}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverMarkup}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${e(clip.part_number)}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${dateMarkup}</td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
   }).join('');
 }
 function currentBookmarkButton(button) {
