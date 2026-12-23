@@ -439,6 +439,14 @@ function clipRows(items,startIndex=0) {
     return `<tr data-row-key="clip:${escapedId}"><td class="check-col"><input type="checkbox" data-select="${escapedId}" value="${startIndex+index}" aria-label="选择 ${escapedSongTitle}" ${state.selected.has(clip.id)?'checked':''}></td><td><div class="clip-content">${coverMarkup}<div class="clip-text">${title}<div class="row-subtitle">${clip.part_count>1?`<span class="part-badge">P${e(clip.part_number)}</span>`:''}<span class="original-title" title="${escapedRawTitle}">${clip.raw_title!==clip.display_song_title?escapedRawTitle:''}</span>${status}${clip.has_curated_credit?'<span class="badge">歌单 · CLANNADOR</span>':''}${!target?'<span class="badge warn">当前不可用</span>':''}</div></div></div></td><td class="row-uploader-cell"><span class="row-uploader" title="UID ${e(clip.uploader_uid)}">${e(clip.uploader_name)}</span></td><td class="row-date">${dateMarkup}</td><td><div class="row-actions"><button class="icon-button ${clip.bookmarked?'active':''}" data-bookmark="${escapedId}" aria-label="收藏 ${escapedSongTitle}" aria-pressed="${!!clip.bookmarked}" ${pendingBookmarks.has(clip.id)?'aria-disabled="true"':''} title="${clip.bookmarked?'取消收藏':'收藏'}">${icon('star')}</button><button class="icon-button" data-detail="${escapedId}" aria-label="查看 ${escapedSongTitle} 的详情" title="详情与修正">${icon('more')}</button></div></td></tr>`;
   }).join('');
 }
+let rowError;
+function clearRowError(action,id) {
+  if (!rowError || rowError[action]!==id) return;
+  // A later action may have replaced either message, even with the same text.
+  if (rowError.notice?.isConnected) notice('');
+  if (rowError.toast?.isConnected) $('#toast').hidden=true;
+  rowError=null;
+}
 function currentBookmarkButton(button) {
   if (button.isConnected) return button;
   return $('#clip-rows').querySelector(`[data-bookmark="${CSS.escape(button.dataset.bookmark)}"]`);
@@ -536,6 +544,7 @@ async function toggleBookmark(button) {
   try {
     const result=await api('/api/clips/'+encodeURIComponent(id)+'/bookmark',{
       method:'PATCH',body:JSON.stringify({bookmarked:!clip.bookmarked})});
+    clearRowError('bookmark',id);
     catalogChannel?.postMessage({bookmarkId:id});
     bookmarksDuringRead?.set(id,result.bookmarked);
     // A refresh may have moved the recording while the request was pending.
@@ -997,7 +1006,7 @@ function showSource(source) {
   window.addEventListener('beforeunload',guardSourceUnload);
 }
 const detailDialog = $('#detail-dialog');
-let detailEditor=null,detailError;
+let detailEditor=null;
 function annotationChanges(editor) {
   return Object.fromEntries([...new FormData(editor.form)].filter(([field,value])=>editor.original[field]!==value));
 }
@@ -1061,12 +1070,7 @@ async function showDetail(button) {
   // A restored title made only of line breaks appears empty in a single-line input.
   form.elements.namedItem('display_song_title').required=!!detailEditor.original.display_song_title;
   detailDialog.showModal();
-  if (detailError?.id===id) {
-    // A later action may have replaced either message, even with the same text.
-    if (detailError.notice?.isConnected) notice('');
-    if (detailError.toast?.isConnected) $('#toast').hidden=true;
-    detailError=null;
-  }
+  clearRowError('detail',id);
   window.addEventListener('beforeunload',guardDetailUnload);
 }
 async function saveAnnotation(editor, patch, message, {automaticTitle=false}={}) {
@@ -1227,7 +1231,8 @@ document.addEventListener('click',async event=>{
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){
     notice(error.message,true);toast(error.message);
-    if(button.dataset.detail) detailError={id:button.dataset.detail,notice:$('#notice').firstChild,toast:$('#toast').firstChild};
+    const {detail,bookmark}=button.dataset;
+    if(detail || bookmark) rowError={detail,bookmark,notice:$('#notice').firstChild,toast:$('#toast').firstChild};
     if(error.status===401)await accountLogin.requireLogin();
   }
 });

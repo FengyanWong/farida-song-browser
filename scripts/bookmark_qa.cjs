@@ -57,9 +57,12 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
   await page.route(patchURL,r=>r.fulfill({status:503,json:{detail:'收藏暂时失败'}}),{times:1});
   await first.press('Enter');await until(async()=>(await page.locator('#toast').textContent()).includes('收藏暂时失败'));
   assert.equal(await first.getAttribute('aria-pressed'),'true');assert.equal(await first.getAttribute('aria-disabled'),null);
+  assert.equal(await page.locator('#notice').textContent(),'收藏暂时失败');
   await first.press('Enter');await until(async()=>await first.getAttribute('aria-pressed')==='false');
   assert.equal(reads,initialReads);assert.equal(await focused(),firstId);
-  console.log('Failed writes preserve the prior state and keyboard focus; retry updates the same star.');
+  assert.ok(await page.locator('#notice').isHidden());
+  assert.ok(await page.locator('#toast').isHidden());
+  console.log('Failed writes preserve the star and keyboard focus. A successful retry clears both warnings.');
 
   const gotOld=gate(),deliverOld=gate();
   await page.route('**/api/clips?*',async r=>{const old=await r.fetch();gotOld.release();await deliverOld.wait;await r.fulfill({response:old});},{times:1});
@@ -176,6 +179,7 @@ function gate(){let release;const wait=new Promise(resolve=>{release=resolve;});
    }finally{pending.release();}
    await until(async()=>await grouped.getAttribute('aria-disabled')===null);
    assert.equal(await grouped.getAttribute('aria-pressed'),fail?saved:previous);
+   assert.equal(await page.locator('#notice').isVisible(),fail);
    assert.equal(await group.evaluate(el=>el===document.activeElement),true);
   }
   console.log('Reopened groups keep pending stars disabled and reflect failure and retry on the replacement row.');
