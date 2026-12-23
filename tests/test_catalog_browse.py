@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from farida.app import create_app
 from farida.backup import export_backup, restore_backup
+from farida.classifier import normalize
 from farida.db import catalog_matches, normalized_tags
 
 
@@ -235,6 +236,26 @@ def test_catalog_search_matches_the_entire_title_literally(db, source, video):
     ]:
         assert [row["id"] for row in db.clips(q=query)["items"]] == expected
         assert [row["id"] for row in db.playback_queue(q=query)] == expected
+
+
+def test_uploader_sort_reuses_names_across_recordings(db, source, video, monkeypatch):
+    names = ["Ｂ组", "a组", "Ｂ组"]
+    for index, name in enumerate(names):
+        owner = {**video["owner"], "name": name}
+        db.save_video(source, {**video, "bvid": f"BV{index:010d}", "owner": owner}, [])
+    db.overview(compact=True)
+    calls = []
+
+    def counted(value):
+        calls.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr("farida.db.normalize", counted)
+    for sort, order in (("uploader", [1, 0, 2]), ("uploader_desc", [0, 2, 1])):
+        calls.clear()
+        queue = db.playback_queue(sort=sort)
+        assert [row["id"] for row in queue] == [f"BV{i:010d}:{cid}" for i in order for cid in (100, 200)]
+        assert sorted(calls) == sorted(set(names))
 
 
 def test_catalog_search_reuses_only_the_last_tag_list_per_connection(db, monkeypatch):

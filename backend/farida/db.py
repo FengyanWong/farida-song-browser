@@ -379,8 +379,8 @@ def clip_order(sort):
         "oldest": "v.published_at ASC",
         "title": f"fold({DISPLAY_TITLE}) ASC",
         "title_desc": f"fold({DISPLAY_TITLE}) DESC",
-        "uploader": "fold(v.uploader_name) ASC",
-        "uploader_desc": "fold(v.uploader_name) DESC",
+        "uploader": "fold_uploader(v.uploader_name) ASC",
+        "uploader_desc": "fold_uploader(v.uploader_name) DESC",
         # The first source that recorded the video determines discovery for
         # all of its parts. Later refreshes or additional sources cannot move it.
         "discovered": "(SELECT MIN(julianday(m.first_seen_at)) FROM memberships m "
@@ -490,6 +490,7 @@ class Database:
         self.path = Path(path)
         self._majority_status = None
         self._average_parts_per_upload = 0
+        self._cache_uploader_names = False
         self._small_sources = set()
 
     @contextmanager
@@ -498,6 +499,9 @@ class Database:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         con.create_function("fold", 1, normalize, deterministic=True)
+        # Keep repeated uploader names separate from the many unique titles in a grouped sort.
+        fold_uploader = lru_cache(maxsize=32)(normalize) if self._cache_uploader_names else normalize
+        con.create_function("fold_uploader", 1, fold_uploader, deterministic=True)
         # Consecutive parts often share tags. Keep just the last set for this connection.
         match = partial(catalog_matches, tag_text=lru_cache(maxsize=1)(normalized_tags))
         con.create_function("catalog_matches", 3, match, deterministic=True)
@@ -1442,6 +1446,7 @@ class Database:
                        END AS name, COUNT(*) AS submissions
                 FROM videos v GROUP BY v.uploader_uid ORDER BY name, uid
             """)))
+            self._cache_uploader_names = 0 < len(uploaders) * 2 <= counts["entries"]
             sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
             self._small_sources = {source["id"] for source in sources
                                    if source["submissions"] * 2 < counts["submissions"]}
