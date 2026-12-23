@@ -10,13 +10,19 @@ def test_discovery_sort_preserves_fractional_seconds_across_offsets(db, source, 
     # The first two instants differ by 100 ns. Both round to the same SQLite millisecond.
     times = ["2026-01-02T10:00:00.1234567+08:00", "2026-01-02T02:00:00.1234568Z",
              "2026-01-02", "unknown"]
+    video["pages"].extend([{**video["pages"][0], "cid": n * 100, "page": n} for n in (3, 4)])
     for i, stamp in enumerate(times):
         bvid = f"BV{i:010d}"
         db.save_video(source, {**video, "bvid": bvid}, [])
         db.execute("UPDATE memberships SET first_seen_at=? WHERE video_bvid=?", (stamp, bvid))
-    expected = [f"BV{i:010d}:{cid}" for i in (1, 0, 2, 3) for cid in (100, 200)]
+    expected = [f"BV{i:010d}:{cid}" for i in (1, 0, 2, 3) for cid in (100, 200, 300, 400)]
     assert [row["id"] for row in db.clips(sort="discovered")["items"]] == expected
+    # Once the overview detects multipart uploads, reuse the earliest time for every part.
+    db.overview()
+    assert [row["id"] for row in db.clips(sort="discovered", page_size=3, page=2)["items"]] == expected[3:6]
     assert [row["id"] for row in db.playback_queue(sort="discovered")] == expected
+    with db.export_rows("json", sort="discovered") as rows:
+        assert [row["id"] for row in rows] == expected
 
 
 def test_original_video_discovery_is_stable_across_sources_and_views(settings, video):

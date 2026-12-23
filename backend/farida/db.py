@@ -383,7 +383,7 @@ def normalize_catalog_metadata(con):
         con.execute("UPDATE videos SET tags=? WHERE bvid=?", (tags, bvid))
 
 
-def clip_order(sort, reference):
+def clip_order(sort, reference, broad_multipart):
     # All parts of a referenced video share its uploader, upload time and discovery time.
     if reference and sort in ("newest", "oldest", "uploader", "uploader_desc", "discovered"):
         return "p.part_number, p.id"
@@ -394,11 +394,16 @@ def clip_order(sort, reference):
         "title_desc": f"fold({DISPLAY_TITLE}) DESC",
         "uploader": "fold_uploader(v.uploader_name) ASC",
         "uploader_desc": "fold_uploader(v.uploader_name) DESC",
-        # The first source that recorded the video determines discovery for
-        # all of its parts. Later refreshes or additional sources cannot move it.
-        "discovered": f"(SELECT MIN({DISCOVERY_TIME}) FROM memberships m "
-                      "WHERE m.video_bvid=p.video_bvid) DESC NULLS LAST, v.published_at DESC",
     }
+    if sort == "discovered":
+        # All parts share the earliest discovery across sources. Group once for
+        # broad multipart sorts and keep indexed lookups for narrow filters.
+        if broad_multipart:
+            first = (f"(SELECT first_seen FROM (SELECT m.video_bvid, MIN({DISCOVERY_TIME}) AS first_seen "
+                     "FROM memberships m GROUP BY m.video_bvid) WHERE video_bvid=p.video_bvid)")
+        else:
+            first = f"(SELECT MIN({DISCOVERY_TIME}) FROM memberships m WHERE m.video_bvid=p.video_bvid)"
+        columns[sort] = first + " DESC NULLS LAST, v.published_at DESC"
     # Restored active parts can share a part number. Keep page boundaries stable across query plans.
     return columns[sort] + ", p.video_bvid, p.part_number, p.id"
 
@@ -864,8 +869,8 @@ class Database:
             metadata = json.loads(video["raw_metadata"])
         self.save_video(source, metadata, json.loads(video["tags"]), cached=video, collection_job=collection_job)
 
-    def filters(self, q="", status="included", source_id=None, uploader=None, after=None, before=None, bookmarked=False,
-                before_exclusive=False, **_):
+    def catalog_query(self, sort, q="", status="included", source_id=None, uploader=None, after=None, before=None,
+                      bookmarked=False, before_exclusive=False, **_):
         clauses, args = ([ACTIVE_CLIPS], []) if status == "all" else ([CLIPS_BY_STATUS], [status])
         if len(q) > 2048:
             raise ValueError("搜索内容最多 2,048 个字符。请缩短分享文字或删除链接中的跟踪参数，并保留分 P 参数。")
@@ -913,7 +918,10 @@ class Database:
                 "p.raw_part_title || ' ' || v.uploader_name, v.tags, ?)"
             )
             args.append(normalize_performer(q))
-        return " AND ".join(clauses), args, reference
+        # With four parts per upload, even a bare majority spans two parts per upload on average.
+        broad_multipart = (len(clauses) == 1 and status in ("all", self._majority_status)
+                           and self._average_parts_per_upload >= 4)
+        return " AND ".join(clauses), args, reference, clip_order(sort, reference, broad_multipart)
 
     @staticmethod
     def clip_row(row):
@@ -924,8 +932,7 @@ class Database:
         return row
 
     def clips(self, page=1, page_size=40, sort="newest", *, compact=False, q="", **filters):
-        where, args, reference = self.filters(q=q, **filters)
-        order = clip_order(sort, reference)
+        where, args, reference, order = self.catalog_query(sort, q=q, **filters)
         offset = (page - 1) * page_size
         with self.connect() as con:
             con.execute("BEGIN")
@@ -978,7 +985,7 @@ class Database:
 
     @contextmanager
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
-        where, args, reference = self.filters(**filters)
+        where, args, reference, order = self.catalog_query(sort, **filters)
         extra_join = ""
         # Text searches and large sources can match thousands of parts per upload.
         # Keep indexed counts for narrower filters.
@@ -999,7 +1006,7 @@ class Database:
         else:
             columns = (f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
                        "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT)
-        query = ordered_catalog_sql(columns, where, clip_order(sort, reference), grouped, extra_join)
+        query = ordered_catalog_sql(columns, where, order, grouped, extra_join)
         with self.connect() as con:
             # The cursor holds one read snapshot until the export is completely spooled.
             rows = con.execute(query, args)
@@ -1011,7 +1018,7 @@ class Database:
 
     def grouped_clips(self, page=1, page_size=40, sort="newest", *, compact=False, **filters):
         """Page complete song groups, retaining every matching recording."""
-        where, args, reference = self.filters(**filters)
+        where, args, reference, order = self.catalog_query(sort, **filters)
         start = (page - 1) * page_size
         stop = start + page_size
         seen_groups, selected = set(), {}
@@ -1020,7 +1027,7 @@ class Database:
             con.execute("BEGIN")
             # A group's first recording determines its position. Count and select in
             # the same pass to avoid repeating expensive text filters and sorting.
-            ordered = "SELECT p.id," + GROUP_KEY + CLIP_FROM + where + " ORDER BY " + clip_order(sort, reference)
+            ordered = "SELECT p.id," + GROUP_KEY + CLIP_FROM + where + " ORDER BY " + order
             con.row_factory = None
             for clip_id, key in con.execute(ordered, args):
                 total_clips += 1
@@ -1168,9 +1175,9 @@ class Database:
         return [item for clip_id in clip_ids if (item := by_id[clip_id]) is not None]
 
     def playback_queue(self, sort="newest", *, grouped=False, **filters):
-        where, args, reference = self.filters(**filters)
+        where, args, _, order = self.catalog_query(sort, **filters)
         columns = QUEUE_COLUMNS + ("," + GROUP_KEY + " AS group_key" if grouped else "")
-        sql = ordered_catalog_sql(columns, where, clip_order(sort, reference), grouped=False)
+        sql = ordered_catalog_sql(columns, where, order, grouped=False)
         with self.connect() as con:
             rows = con.execute(sql, args)
             if not grouped:
