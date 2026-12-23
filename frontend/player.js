@@ -1062,9 +1062,9 @@ export class PlaylistPlayer {
   addItems(items) {
     if (!items.length) return {added:0,existing:0,overflow:0};
     const current=this.editing.items;
-    // Check one song directly. For batches, build the set without a temporary ID array.
+    // A few direct lookups cost less than building a set of up to 20,000 playlist IDs.
     let ids;
-    if (items.length>1) {
+    if (items.length>4) {
       ids=new Set();
       for (const song of current) ids.add(song.id);
     }
