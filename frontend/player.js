@@ -1039,10 +1039,12 @@ export class PlaylistPlayer {
     // A failed retry must not let Save discard text left by an earlier partial import.
     edit.linksChecked=false;
     const text=input.value, links=[], breakBefore=[], maxLineLength=2048;
+    // Textareas normalize CRLF, but pasted Unicode line and paragraph breaks survive.
+    const lineBreak=/[\n\u0085\u2028\u2029]/g;
     let start=0, separated=false;
     // Read one line at a time so an oversized paste can stop at the first limit.
     while (start<text.length) {
-      const newline=text.indexOf('\n',start), end=newline<0?text.length:newline;
+      const end=lineBreak.test(text) ? lineBreak.lastIndex-1 : text.length;
       const line=text.slice(start,end).trim();
       start=end+1;
       if (!line) {separated=true;continue;}

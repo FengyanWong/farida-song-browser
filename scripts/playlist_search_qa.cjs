@@ -891,12 +891,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('A failed retry of a partial link import keeps Save from discarding the paste and the songs already added');
     await page.evaluate(()=>window.__copied=null);await page.locator('#playlist-copy-links').click();
     await until(async()=>await page.evaluate(()=>window.__copied)===links);
-    await pasted.fill(links);
+    await pasted.fill(copiedLinks.slice(0,2).join('\u2028')+'\u2029'+copiedLinks.slice(2).join('\u0085'));
     assert.equal(await importStatus.textContent(),'','A new paste clears the previous import counts');
     assert.equal(lookups,2);
     await importButton.click();
     await until(async()=>(await importStatus.textContent()).includes('已加入 0 首，歌单已有 4 首'));
     assert.equal(await pasted.inputValue(),'');assert.equal(await page.locator('#playlist-items li').count(),4);
+    pass('Unicode line and paragraph breaks keep pasted playlist links on separate rows');
     assert.equal(lookups,3);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await fillRepeated(20000,copiedLinks[0]);await importButton.click();
     await until(async()=>(await importStatus.textContent()).includes('歌单已有 1 首，重复输入 19999 行'));
