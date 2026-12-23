@@ -36,12 +36,14 @@ export class MiniPlayer {
     if(event?.type==='volumechange'){
       if(this.video.volume>0)this.lastVolume=this.video.volume;
     } else this.fullSync=true;
+    // A resize alone can change visibility. Keep any playback updates in the same frame.
+    if(event?.type!=='resize')this.controlsDirty=true;
     if(this.frame)return;
     this.frame=requestAnimationFrame(()=>{
       this.frame=null;
-      // A playback or visibility change in the same frame takes priority.
-      if(this.fullSync){this.fullSync=false;this.sync();}
+      if(this.fullSync){this.fullSync=false;this.sync(!this.controlsDirty);}
       else if(!this.element.hidden)this.syncVolume();
+      this.controlsDirty=false;
     });
   }
   showMain() {
@@ -54,7 +56,7 @@ export class MiniPlayer {
     const space=this.element.hidden?0:Math.ceil(this.element.getBoundingClientRect().height)+30;
     document.documentElement.style.setProperty('--mini-player-space',space+'px');
   }
-  sync() {
+  sync(visibilityOnly=false) {
     const box=this.main.getBoundingClientRect(),active=!this.main.hidden&&!!this.player.queue[this.player.index];
     const outside=box.bottom<=0||box.top>=window.innerHeight;
     const show=active&&outside;
@@ -67,7 +69,7 @@ export class MiniPlayer {
       this.element.hidden=!show;
       document.body.classList.toggle('has-mini-player',show);
       this.reserveSpace();
-    }
+    } else if(visibilityOnly)return;
     if(!show)return;
     const title=$('#player-title').textContent;
     $('#mini-player-title').textContent=title;$('#mini-player-show').title='展开播放器：'+title;

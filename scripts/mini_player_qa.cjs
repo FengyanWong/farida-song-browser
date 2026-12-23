@@ -123,18 +123,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       const readings=[];
       const frame=()=>new Promise(requestAnimationFrame);
       await frame();
-      let unrelated=0;
-      const observer=new MutationObserver(records=>{unrelated+=records.filter(r=>r.target!==slider).length;});
+      const writes=[];
+      const observer=new MutationObserver(records=>writes.push(...records));
       observer.observe(document.querySelector('#mini-player'),{subtree:true,attributes:true,childList:true});
+      window.dispatchEvent(new Event('resize'));await frame();
+      const resizeWrites=writes.length;
       for(const value of [.26,.27,.25]){
         const changed=new Promise(resolve=>video.addEventListener('volumechange',resolve,{once:true}));
         video.volume=value;await changed;await frame();
         readings.push([slider.value,slider.getAttribute('aria-valuetext')]);
       }
       observer.disconnect();
-      return {readings,unrelated};
+      return {readings,resizeWrites,unrelated:writes.filter(r=>r.target!==slider).length};
     });
-    assert.deepEqual(volumeUpdates,{readings:[['26','26%'],['27','27%'],['25','25%']],unrelated:0});
+    assert.deepEqual(volumeUpdates,{readings:[['26','26%'],['27','27%'],['25','25%']],resizeWrites:0,unrelated:0});
+    pass('Resizing with the player still pinned leaves its controls unchanged');
     pass('Adjusting volume updates the pinned slider without rewriting unrelated playback controls');
     await page.locator('#mini-player-toggle').focus();await page.keyboard.down('Enter');await ready();
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
