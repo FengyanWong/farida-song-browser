@@ -129,6 +129,11 @@ def parse_source(value: str) -> dict:
     uid = numeric_id(parts[0]) if parsed.hostname == "space.bilibili.com" and parts else None
     kind, collection = "uploader", None
     if uid:
+        # Legacy list pages end at the route name. Only the query supplies their ID.
+        if (any(part in {"favlist", "seriesdetail", "collectiondetail"} for part in parts[1:-1])
+                or (parts[-1] == "favlist" and "fid" not in query)
+                or (parts[-1] in ("seriesdetail", "collectiondetail") and "sid" not in query)):
+            raise ValueError("列表链接路径有误，请重新复制完整的列表链接")
         if len(parts) >= 3 and "lists" in parts:
             # Only /<uid>/lists/<id> identifies a list. A leftover /video prefix would select all uploads.
             if len(parts) != 3 or parts[1] != "lists":
@@ -157,8 +162,6 @@ def parse_source(value: str) -> dict:
     # Check list IDs and types on uploader paths too. Dropping them would select every upload.
     if (
         ("fid" in query and kind != "favorites")
-        or (parts[-1] == "favlist" and kind != "favorites")
-        or (parts[-1] in ("seriesdetail", "collectiondetail") and kind == "favorites")
         or source_parameter("sid", collection) != collection
         or source_parameter("business_id", collection) != collection
         or any(value != kind for value in query.get("type", ()) if value in LIST_BUSINESS_TYPES.values())
