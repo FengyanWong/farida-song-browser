@@ -859,7 +859,11 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
     // A page or group toggle applies the same choice to every recording in the group.
     if (pageToggled || input===changedInput) count=changedInput.checked ? ids.length : 0;
     else if (selected<totalSelected) {
-      for (const id of ids) if (state.selected.has(id)) count++;
+      for (const id of ids) {
+        if (!state.selected.has(id)) continue;
+        count++;
+        if (selected+count===totalSelected) break;
+      }
     }
     selected+=count;
     const checked=ids.length>0 && count===ids.length, mixed=count>0 && count<ids.length;

@@ -959,6 +959,15 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#clip-rows [data-select]').first().uncheck();
     assert.equal(await page.locator('[data-select-group="0"]').evaluate(input=>input.indeterminate),true);
     assert.match(await page.locator('#selected-count').textContent(),/49/);
+    await page.locator('#clear-selection').click();
+    await firstVersion.check();
+    const lastVersion=page.locator('#clip-rows [data-select]').last();
+    await lastVersion.check();
+    assert.equal(await page.locator('#selected-count').textContent(),'已选择 2 项');
+    await lastVersion.uncheck();
+    assert.equal(await page.locator('#selected-count').textContent(),'已选择 1 项');
+    assert.ok(await page.locator('[data-select-group="0"]').evaluate(input=>input.indeterminate));
+    pass('Selecting the first and last of 50 recordings and removing the last keeps the group partially selected');
     await page.locator('[data-group="0"]').click();assert.equal(await page.locator('#clip-rows [data-select]').count(),0);
     await clearAndReselectPage(first.items.length);
     pass('Clearing a flat or grouped catalog selection with Enter returns focus to Select page so Space can select every recording');
