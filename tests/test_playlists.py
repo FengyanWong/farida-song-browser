@@ -418,6 +418,32 @@ def test_copy_and_paste_skip_ambiguous_parts_and_keep_other_recordings(db, sourc
     assert result == {'invalid': 0, 'duplicates': 1, 'missing': 1, 'unavailable': 1}
 
 
+def test_playlist_links_do_not_guess_when_a_restored_part_lacks_an_annotation(db, source, video):
+    db.save_video(source, video, [])
+    bvid = video["bvid"]
+    first, second = bvid + ":100", bvid + ":200"
+    backup = export_backup(db)
+    tables = backup["tables"]
+    tables["annotations"] = [row for row in tables["annotations"] if row["clip_id"] != second]
+    hidden = next(part for part in tables["parts"] if part["id"] == second)
+    hidden["part_number"] = 1
+    restore_backup(db, backup)
+
+    assert db.playlist_copy_links([first]) == {"links": [], "skipped": 1}
+    assert db.resolve_playlist_links([bvid]) == {
+        "items": [], "invalid": 0, "duplicates": 0, "missing": 0, "unavailable": 1}
+    hidden["part_number"] = 2
+    restore_backup(db, backup)
+    url = f"https://www.bilibili.com/video/{bvid}/?p="
+    assert db.playlist_copy_links([first, second]) == {"links": [url + "1"], "skipped": 1}
+    assert [item["id"] for item in db.resolve_playlist_links([bvid, url + "2"])["items"]] == [first]
+
+    db.save_video(source, video, [])
+    copied = db.playlist_copy_links([second, first])
+    assert copied["skipped"] == 0
+    assert [item["id"] for item in db.resolve_playlist_links(copied["links"])["items"]] == [second, first]
+
+
 def test_summary_playlist_saves_return_matching_revisions_without_reading_clip_details(settings, video, monkeypatch):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db

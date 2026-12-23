@@ -271,6 +271,11 @@ PLAYABLE = ("p.active=1 AND v.verification_status='verified' AND v.availability_
             "AND valid_bvid(p.video_bvid)")
 PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
 PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
+# A part URL cannot distinguish two active CIDs, even if a restored annotation is missing.
+LINKABLE = f"""{PLAYABLE} AND NOT EXISTS(
+    SELECT 1 FROM parts sibling WHERE sibling.video_bvid=p.video_bvid
+    AND sibling.part_number=p.part_number AND sibling.active=1 AND sibling.rowid<>p.rowid
+)"""
 
 # A missing caption still needs a visible label. Keep grouping based on actual song titles.
 DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
@@ -1228,13 +1233,8 @@ class Database:
         sql = f"""
             SELECT json_object('links', json_group_array(link), 'skipped', ? - count(*))
             FROM (
-                SELECT {PART_URL} AS link FROM json_each(?) requested
-                CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid
-                WHERE {PLAYABLE} AND NOT EXISTS(
-                    -- A part URL cannot distinguish two active CIDs after a restore.
-                    SELECT 1 FROM parts sibling WHERE sibling.video_bvid=p.video_bvid
-                    AND sibling.part_number=p.part_number AND sibling.active=1 AND sibling.rowid<>p.rowid
-                ) ORDER BY requested.key
+                SELECT {PART_URL} AS link {REQUESTED_PARTS_FROM}{CLIP_METADATA_JOINS}
+                WHERE {LINKABLE} ORDER BY requested.key
             )"""
         with self.connect() as con:
             con.text_factory = bytes
@@ -1259,14 +1259,15 @@ class Database:
         target_count = len(targets)
         found = bytearray(target_count)
         playable = []
-        ambiguous = object()
         if targets:
             # Look up each requested (video, part number) pair directly.
             # A previously archived CID can share a part number with its replacement.
-            sql = ("SELECT " + QUEUE_COLUMNS + ", requested.key AS ordinal"
-                   + " FROM json_each(?) requested CROSS JOIN parts p"
-                   + " ON p.video_bvid=json_extract(requested.value,'$[0]')"
-                   + " AND p.part_number=json_extract(requested.value,'$[1]')" + CLIP_METADATA_JOINS)
+            sql = f"""
+                SELECT {QUEUE_FIELDS},CASE WHEN {LINKABLE} THEN {PART_URL} END AS playback_url,
+                       requested.key AS ordinal
+                FROM json_each(?) requested CROSS JOIN parts p
+                ON p.video_bvid=json_extract(requested.value,'$[0]')
+                AND p.part_number=json_extract(requested.value,'$[1]'){CLIP_METADATA_JOINS}"""
             with self.connect() as con:
                 rows = con.execute(sql, (encode(list(targets)),))
                 del targets  # Release the lookup keys before accumulating queue items.
@@ -1279,12 +1280,8 @@ class Database:
                     ordinal = row[-1]
                     found[ordinal] = 1
                     if row[url_index]:
-                        # Do not guess if an inconsistent catalog has two active CIDs.
-                        if playable[ordinal] is not None:
-                            playable[ordinal] = ambiguous
-                        else:
-                            playable[ordinal] = dict(zip(columns, row))
-        items = [item for item in playable if item is not None and item is not ambiguous]
+                        playable[ordinal] = dict(zip(columns, row))
+        items = [item for item in playable if item is not None]
         matched = found.count(1)
         return {"items": items, "invalid": invalid, "duplicates": duplicates,
                 "missing": target_count - matched, "unavailable": matched - len(items)}
