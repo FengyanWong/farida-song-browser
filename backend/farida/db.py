@@ -239,6 +239,7 @@ CREATE INDEX IF NOT EXISTS videos_pubdate ON videos(published_at);
 CREATE INDEX IF NOT EXISTS videos_uploader_name ON videos(uploader_uid,uploader_name);
 DROP INDEX IF EXISTS videos_uploader;
 CREATE INDEX IF NOT EXISTS annotation_status ON annotations(inclusion_status);
+CREATE INDEX IF NOT EXISTS bookmarked_clips ON user_state(clip_id) WHERE bookmarked=1;
 CREATE INDEX IF NOT EXISTS membership_video ON memberships(video_bvid);
 CREATE UNIQUE INDEX IF NOT EXISTS single_active_job ON sync_jobs((1)) WHERE state IN ('queued','running');
 CREATE INDEX IF NOT EXISTS sync_jobs_recent ON sync_jobs((state IN ('queued','running')),heartbeat);

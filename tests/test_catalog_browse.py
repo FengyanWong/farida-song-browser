@@ -18,6 +18,22 @@ BROWSE_FIELDS = set("""
 """.split())
 
 
+def test_existing_catalog_indexes_only_bookmarked_clips_and_keeps_notes(db, source, video):
+    db.save_video(source, video, [])
+    first, second = video["bvid"] + ":100", video["bvid"] + ":200"
+    db.execute("DROP INDEX IF EXISTS bookmarked_clips")
+    db.bookmark(first, True)
+    db.annotate([second], {"notes": "保留备注"})
+    db.initialize()
+    indexes = db.all("PRAGMA index_list(user_state)")
+    assert any(row["name"] == "bookmarked_clips" and row["partial"] for row in indexes)
+    assert [row["id"] for row in db.clips(status="all", bookmarked=True)["items"]] == [first]
+    db.bookmark(first, False)
+    db.bookmark(second, True)
+    items = db.clips(status="all", bookmarked=True)["items"]
+    assert [(row["id"], row["notes"]) for row in items] == [(second, "保留备注")]
+
+
 def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, source, video):
     video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
     db.save_video(source, video, [])
