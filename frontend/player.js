@@ -6,6 +6,7 @@ const maxPlaylistNameLength = 80;
 const searchText = Symbol('searchText');
 
 function hidePlaybackPrompt(button) {
+  if (button.hidden) return;
   if (document.activeElement===button) $('#player-toggle').focus({preventScroll:true});
   button.hidden=true;
 }
