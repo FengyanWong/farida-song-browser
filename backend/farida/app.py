@@ -549,7 +549,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
 
     @app.get("/api/sources")
     def sources():
-        return [with_exact_id(source) for source in db.sources()]
+        # Keep restored error details intact, including nested keys starting with "_sa".
+        return JSONResponse([with_exact_id(source) for source in db.sources()])
 
     @app.get("/api/sources/{source_id}/missing-links")
     def missing_links(source_id: int, after_id: int | None=None, limit: int=40):
@@ -567,7 +568,8 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     @app.patch("/api/sources/{source_id}")
     def update_source(source_id: int,body: SourceUpdate):
         try:
-            return with_exact_id(db.update_source(source_id, body.model_dump(exclude_none=True)))
+            saved = db.update_source(source_id, body.model_dump(exclude_none=True))
+            return JSONResponse(with_exact_id(saved))
         except SourceInUse as error:
             raise HTTPException(409, "请先取消此来源的采集任务，再修改设置") from error
         except SourceConflict as error:

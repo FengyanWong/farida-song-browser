@@ -42,6 +42,22 @@ def test_source_creation_response_survives_an_immediate_restore(settings, monkey
         assert db.source(created["id"]) is None
 
 
+def test_restored_source_error_survives_listing_and_renaming(settings):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        backup = export_backup(db)
+        source_id = 2**53 + 1
+        error = {"category": "network", "details": {"_saved_at": "2026-03-04", "message": "连接失败"}}
+        backup["tables"]["sources"][0].update(id=source_id, last_error=encode(error))
+        restore_backup(db, backup)
+        listed = next(row for row in client.get("/api/sources").json() if row["id"] == source_id)
+        assert listed["id_text"] == str(source_id)
+        assert listed["last_error"] == error
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        renamed = client.patch(f"/api/sources/{source_id}", json={"display_name": "新名称"})
+        assert renamed.json() == {**listed, "display_name": "新名称"}
+
+
 def test_equivalent_uploader_edits_preserve_memberships_and_history(settings, video):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db
