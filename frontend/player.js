@@ -844,6 +844,7 @@ export class PlaylistPlayer {
     const selected=this.queueButton(list,index);
     // New queues start at -1. A retry or repeat keeps the current song and its marker.
     if (previousIndex!==index) {
+      this.trackGeneration=generation;
       $('#player-title').textContent=clip.display_song_title;
       $('#player-position').textContent=`${index+1} / ${this.queue.length}`;
       $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;

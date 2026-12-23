@@ -74,6 +74,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     });
     async function scrollBottom(){await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.locator('#mini-player').waitFor({state:'visible'});}
     async function ready(){await page.waitForFunction(()=>{const video=document.querySelector('#song-video');return video.currentTime>.05&&!video.paused;});}
+    async function pinnedPlaying(){
+      await ready();
+      // The pinned controls follow the video's playing event on the next animation frame.
+      await page.waitForFunction(()=>document.querySelector('#mini-player-status').textContent==='正在播放' &&
+        document.querySelector('#mini-player-toggle').textContent==='暂停');
+    }
     async function state(){return(await(await fetch(base+'/api/player-state')).json());}
     const initial=await fetch(base+'/api/player-preferences',{method:'PATCH',headers:{'Content-Type':'application/json',
       'X-Farida-Token':token},body:JSON.stringify({volume:.42,muted:true,compact:true})});
@@ -140,7 +146,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(volumeUpdates,{readings:[['26','26%'],['27','27%'],['25','25%']],resizeWrites:0,unrelated:0});
     pass('Resizing with the player still pinned leaves its controls unchanged');
     pass('Adjusting volume updates the pinned slider without rewriting unrelated playback controls');
-    await page.locator('#mini-player-toggle').focus();await page.keyboard.down('Enter');await ready();
+    await page.locator('#mini-player-toggle').focus();await page.keyboard.down('Enter');await pinnedPlaying();
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     assert.equal(await nativeVideo.evaluate(video=>video.paused),false,'Holding Enter must not undo Play');
     pass('Holding Enter on the pinned Play button resumes playback only once');
@@ -216,6 +222,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     for(let i=0;i<8;i++){await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement===document.body||!!document.activeElement.closest('#pet-dialog')),true);}
     await page.locator('#pet-dialog .close-dialog').first().click();assert.equal(await page.locator('#mini-player').isVisible(),true);
     pass('Expanding scrolls and focuses the original player, restores full layout, and keeps playback; modal dialogs retain keyboard focus above the pinned strip');
+
+    const replayTitle=await page.locator('#mini-player-title').evaluateHandle(el=>el.firstChild);
+    // Replay from the queue without scrolling the main player into view.
+    await page.locator('#player-queue [aria-current="true"]').evaluate(button=>button.click());
+    await until(()=>plays.length===4);await pinnedPlaying();
+    assert.equal(plays.at(-1),all[0].id);
+    assert.ok(await page.locator('#mini-player').isVisible());
+    assert.ok(await replayTitle.evaluate(node=>node.isConnected));
+    await replayTitle.dispose();
+    pass('Replaying the same song keeps the pinned title in place');
 
     await page.setViewportSize({width:390,height:844});await scrollBottom();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

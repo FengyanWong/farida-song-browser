@@ -71,9 +71,9 @@ export class MiniPlayer {
       this.reserveSpace();
     } else if(visibilityOnly)return;
     if(!show)return;
-    // Pause, buffering and resume update controls without changing the current song.
-    if(this.trackGeneration!==this.player.generation){
-      this.trackGeneration=this.player.generation;
+    // A retry or repeat starts a new playback request but keeps the same song details.
+    if(this.trackGeneration!==this.player.trackGeneration){
+      this.trackGeneration=this.player.trackGeneration;
       const title=$('#player-title').textContent,expand=$('#mini-player-show');
       $('#mini-player-title').textContent=title;
       expand.title='展开播放器：'+title;expand.setAttribute('aria-label',expand.title);
