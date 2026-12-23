@@ -219,14 +219,18 @@ async def test_changed_unattempted_source_does_not_show_old_task(db,settings,vid
 
 def test_compact_overview_preserves_resume_state(db):
     cp = {"1": {"state":"paused", "seen":["BV0000000001"], "page_hashes":{"hash":1},
-                "unavailable":[{"bvid":"BV0000000001"}], "processed":1}}
+                "unavailable":[{"bvid":"BV0000000001"}], "processed":1},
+          "2": {"state":"completed", "seen":["BV0000000002"], "page_hashes":{"second":1},
+                "enumeration_finished":True, "source_url":db.source(2)["canonical_url"]}}
     stamp = now()
     db.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,checkpoints,started_at,heartbeat) "
-               "VALUES('compact','[1]','full','paused',?,?,?)",(encode(cp),stamp,stamp))
+               "VALUES('compact','[1,2]','full','paused',?,?,?)",(encode(cp),stamp,stamp))
     overview = db.overview(compact=True)
-    small = overview["jobs"][0]["checkpoints"]["1"]
-    assert set(small) == {"state","unavailable","processed"}
     full = db.overview()
+    expected = deepcopy(full["jobs"])
+    for checkpoint in expected[0]["checkpoints"].values():
+        del checkpoint["seen"], checkpoint["page_hashes"]
+    assert overview["jobs"] == expected
     assert db.sources(include_status=True) == overview["sources"] == full["sources"]
     assert db.job("compact")["checkpoints"] == cp
     assert db.jobs()[0]["checkpoints"] == cp

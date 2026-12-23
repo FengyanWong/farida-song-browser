@@ -1546,17 +1546,16 @@ class Database:
             return self._read_jobs(con, limit)
 
     def _read_jobs(self, con, limit, *, compact=False):
-        rows = con.execute("SELECT * FROM sync_jobs ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT ?", (limit,))
-        jobs = []
-        for row in dict_rows(rows):
-            job = self.decode_job(row)
-            if compact:
-                # Release each job's traversal history before decoding the next job.
-                for checkpoint in job['checkpoints'].values():
-                    checkpoint.pop('seen', None)
-                    checkpoint.pop('page_hashes', None)
-            jobs.append(job)
-        return jobs
+        columns = "*"
+        if compact:
+            # Overview polls need progress but can skip decoding thousands of resume IDs per job.
+            columns = """id,source_ids,mode,state,
+                (SELECT json_group_object(key,json_remove(value,'$.seen','$.page_hashes'))
+                 FROM json_each(sync_jobs.checkpoints)) AS checkpoints,
+                processed,errors,started_at,finished_at,heartbeat,cancel_requested"""
+        rows = con.execute(f"""SELECT {columns} FROM sync_jobs
+            ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT ?""", (limit,))
+        return [self.decode_job(row) for row in dict_rows(rows)]
 
     def save_job(self, job):
         self.execute("UPDATE sync_jobs SET state=?,checkpoints=?,processed=?,errors=?,finished_at=?,heartbeat=? WHERE id=?", (job["state"],encode(job["checkpoints"]),job["processed"],encode(job["errors"]),job.get("finished_at"),datetime.now(timezone.utc).isoformat(timespec="microseconds"),job["id"]))
