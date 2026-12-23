@@ -920,8 +920,10 @@ function guardSourceUnload(event) {
     event.returnValue=true;
   }
 }
-// Focus moves between the name field and the opener while Enter may still be held.
-$('#source-name').onkeydown=preventRepeatedEnter;
+// A failed save can re-enable the form before the user releases Enter.
+$('#source-form').addEventListener('keydown',event=>{
+  if (!event.isComposing) preventRepeatedEnter(event);
+});
 $('#sources-view').addEventListener('keydown',event=>{
   // A refresh can focus the opposite toggle action before Enter is released.
   if(event.target.matches('#add-source,[data-edit-source],[data-toggle-source],[data-missing-links]'))preventRepeatedEnter(event);
