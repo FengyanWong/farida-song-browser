@@ -242,10 +242,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Keyboard playback keeps focus on a chosen song and moves to Play/Pause when Previous or Next reaches the end');
     await page.locator('#player-shuffle').click();
     await page.locator('#player-repeat').click();
+    const modeChanges=await page.evaluateHandle(()=>{
+      let writes=0;
+      const observer=new MutationObserver(records=>writes+=records.length);
+      for(const id of ['player-shuffle','player-repeat','player-skip-unavailable'])
+        observer.observe(document.getElementById(id),{attributes:true,childList:true,subtree:true});
+      return ()=>{observer.disconnect();return writes;};
+    });
     for(const index of [0,1,0,1]){
       await startClick('#player-next');
       assert.equal(requests.at(-1),saved.items[index].id);
     }
+    assert.equal(await modeChanges.evaluate(stop=>stop()),0);
+    await modeChanges.dispose();
+    pass('Changing songs leaves the shuffle, repeat and skip controls untouched');
     await page.locator('#player-repeat').click();await page.locator('#player-repeat').click();
     await page.locator('#player-shuffle').click();
     pass('A two-song queue never repeats the current song when starting a new shuffle cycle');

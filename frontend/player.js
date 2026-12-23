@@ -261,7 +261,7 @@ export class PlaylistPlayer {
     });
     this.video.addEventListener('playing',()=>{
       if(!this.segments.length||this.loading||this.handlingFailure===this.generation)return;
-      if(this.unavailable.delete(this.index))this.modeButtons();
+      if(this.unavailable.delete(this.index))this.updateNavigation();
       if (this.logicalPlay) this.logicalPlay.playedAt ??= Date.now();
       this.status('正在播放');$('#player-toggle').textContent='暂停';
       hidePlaybackPrompt($('#player-resume'));this.recordHistory();
@@ -467,7 +467,7 @@ export class PlaylistPlayer {
       this.unavailable.add(this.index);
       const target=this.nextIndex(false,true);
       if(target!==undefined)return this.playWithHistory(target);
-      this.modeButtons();
+      this.updateNavigation();
       this.failure('队列中已没有可继续播放的歌曲。可重试当前歌曲，或打开原视频。');return;
     }
     this.failure(error.message||'暂时无法播放，请重试或打开原视频。');
@@ -606,6 +606,9 @@ export class PlaylistPlayer {
     $('#player-repeat').textContent={off:'循环：关',all:'列表循环',one:'单曲循环'}[this.repeat];
     $('#player-skip-unavailable').textContent=this.skipUnavailable?'跳过失效：开':'跳过失效：关';
     $('#player-skip-unavailable').setAttribute('aria-pressed',String(this.skipUnavailable));
+    this.updateNavigation();
+  }
+  updateNavigation() {
     const prev=$('#player-prev'),next=$('#player-next'),focused=document.activeElement;
     prev.disabled=this.previousPosition()<0;
     next.disabled=!this.hasManualNext();
@@ -819,7 +822,7 @@ export class PlaylistPlayer {
     $('#player-title').textContent=clip.display_song_title;
     $('#player-position').textContent=`${index+1} / ${this.queue.length}`;
     $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;
-    this.modeButtons();
+    this.updateNavigation();
     hidePlaybackPrompt($('#player-retry'));hidePlaybackPrompt($('#player-resume'));
     const list=$('#player-queue');
     this.queueButton(list,previousIndex)?.removeAttribute('aria-current');
