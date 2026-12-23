@@ -89,10 +89,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       return route.continue();
     });
     const songlist=overview.sources.find(source=>source.source_type==='songlist');
-    const missingPath='/api/sources/'+songlist.id+'/missing-links', missingRequests=[];
+    const missingPath='/api/sources/'+songlist.id+'/missing-links', missingRequests=[], scanRequests=[];
     page.on('request',request=>{
       const url=new URL(request.url());
       if(url.pathname===missingPath)missingRequests.push(url.search);
+      if(url.pathname==='/api/sync' && request.method()==='POST')scanRequests.push(request.postDataJSON());
     });
     await page.goto(base+'/#sources');await page.locator('.source-card').first().waitFor();
     const card=source=>page.locator('.source-card').filter({has:page.locator(`[data-scan-source="${source.id}"]`)});
@@ -219,13 +220,22 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await pausedEdit.evaluate(button=>button===document.activeElement),true,
       'Closing should preserve focus moved to another card');
     pass('Closing the editor after a source refresh returns focus to the edited card, including after immediately opening a different source');
+    await card(complete).locator('[data-scan-source]').evaluate(button=>{
+      button.click();button.click();document.querySelector('#sync-button').click();
+    });
+    await page.locator('#notice').filter({hasText:'QA prevents upstream collection'}).waitFor();
+    assert.deepEqual(scanRequests,[{mode:'incremental',source_ids:[String(complete.id)]}]);
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
     await sourceSkipped.locator('summary').click();await oldJobSkipped.locator('summary').click();
     const previousOverview=structuredClone(overview), pendingPoll=await holdPoll();
-    await card(paused).locator('[data-resume]').click();await until(()=>resumeRequests.length===1);
+    await card(paused).locator('[data-resume]').evaluate(button=>{
+      button.click();document.querySelector('#job-banner [data-resume]').click();
+    });
     await until(async()=>(await page.locator('#job-banner').textContent()).includes('第 3 页'));
+    assert.deepEqual(resumeRequests,['/api/sync/status-task/resume']);
+    pass('Overlapping scan clicks send one request and a failed start allows a single retry from the resume controls');
     await deliver(pendingPoll,{json:previousOverview});
     assert.equal(await sourceSkipped.evaluate(el=>el.open),true);
     assert.equal(await oldJobSkipped.evaluate(el=>el.open),true);

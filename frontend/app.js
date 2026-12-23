@@ -783,9 +783,22 @@ missingLinksDialog.addEventListener('close',()=>{
   // A source refresh can replace the opener while focus stays in the closed dialog.
   ($(`[data-missing-links="${CSS.escape(sourceId)}"]`) || $('#add-source')).focus({preventScroll:true});
 });
-async function startSync(mode='incremental',sourceIds=[]) {
-  try {notice('');await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});await loadOverview();toast('采集任务已启动，内容会逐条保存。');}
-  catch(error){notice(error.message,true);if(error.status===401)await accountLogin.requireLogin();}
+let startingSync=false;
+async function startSync({mode='incremental',sourceIds=[],resume}={}) {
+  // All scan and resume controls share one worker. The overview disables them after startup.
+  if (startingSync) return;
+  startingSync=true;
+  try {
+    notice('');
+    if (resume) await api(`/api/sync/${resume}/resume`,{method:'POST'});
+    else await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});
+    await loadOverview();
+    if (!resume) toast('采集任务已启动，内容会逐条保存。');
+  } catch(error) {
+    notice(error.message,true);
+    if (resume) toast(error.message);
+    if (error.status===401) await accountLogin.requireLogin();
+  } finally {startingSync=false;}
 }
 async function refresh() {try {await loadOverview();if(!state.stopping && state.view!=='sources')await loadClips();}catch(error){if(state.stopping)return;notice(error.message,true);$('#connection-label').textContent='本地服务未连接';$('.status-dot').style.background='var(--danger)';}}
 function selectClip(clip, index, checked) {
@@ -1163,10 +1176,10 @@ document.addEventListener('click',async event=>{
       }
     }
     if(button.dataset.cancel){await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});await loadOverview();}
-    if(button.dataset.resume){notice('');await api(`/api/sync/${button.dataset.resume}/resume`,{method:'POST'});await loadOverview();}
+    if(button.dataset.resume)await startSync({resume:button.dataset.resume});
     if(button.dataset.missingLinks)openMissingLinks(button.dataset.missingLinks);
-    if(button.dataset.scanSource)await startSync('incremental',[button.dataset.scanSource]);
-    if(button.dataset.fullSource)await startSync('full',[button.dataset.fullSource]);
+    if(button.dataset.scanSource)await startSync({sourceIds:[button.dataset.scanSource]});
+    if(button.dataset.fullSource)await startSync({mode:'full',sourceIds:[button.dataset.fullSource]});
     if(button.dataset.editSource)showSource(state.overview.sources.find(s=>s.id===button.dataset.editSource));
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){notice(error.message,true);toast(error.message);if(error.status===401)await accountLogin.requireLogin();}
@@ -1274,7 +1287,7 @@ $('#page-jump').onkeydown=event=>{
 $('#page-jump').onfocusout=event=>{
   if(!$('#page-jump').contains(event.relatedTarget))closePageJump();
 };
-$('#sync-button').onclick=()=>startSync();$('#first-scan').onclick=()=>startSync();$('#full-scan').onclick=()=>startSync('full');
+$('#sync-button').onclick=()=>startSync();$('#first-scan').onclick=()=>startSync();$('#full-scan').onclick=()=>startSync({mode:'full'});
 let exportFrame;
 const exportError='导出失败，请重试。';
 $('#export-button').onkeydown=preventRepeatedEnter;
