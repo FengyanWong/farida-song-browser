@@ -47,7 +47,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const task={id:'status-task',state:'paused',mode:'full',source_ids:[complete.id,paused.id,unstarted.id],started_at:stamp,finished_at:stamp,processed:32,cancel_requested:0,errors:[restricted],checkpoints:{[complete.id]:cp(complete,'completed'),[paused.id]:cp(paused,'failed'),[unstarted.id]:cp(unstarted,'pending')}};
     overview.jobs=[task,{...task,id:'older-stale',state:'failed',source_ids:[complete.id],errors:[],checkpoints:{[complete.id]:{state:'failed',unavailable:[{...unavailable,bvid:'BV0000000999'}]}}}];
     let holdNextOverview=false, heldOverview=null, failNextOverview=false;
-    let toggleWrites=0, firstToggle;
+    let toggleWrites=0, firstToggle, firstCancel;
     async function holdPoll() {
       holdNextOverview=true;heldOverview=null;
       await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -83,7 +83,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         return route.fulfill({json:task});
       }
       if(/^\/api\/sync\/[^/]+\/cancel$/.test(url.pathname) && route.request().method()==='POST'){
-        cancelRequests.push(url.pathname);return route.fulfill({json:{}});
+        cancelRequests.push(url.pathname);
+        if (cancelRequests.length===1) {firstCancel=route;return;}
+        return route.fulfill({json:{}});
       }
       if(url.pathname.startsWith('/api/sync'))return route.fulfill({status:409,json:{detail:'QA prevents upstream collection'}});
       return route.continue();
@@ -139,7 +141,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(cancelRequests,[],'Releasing Space must not cancel a replacement job');
     await bannerButton.focus();await page.keyboard.down('Space');await updateBanner({...running,processed:34});
     assert.ok(await bannerFocused(),'Cancel should keep focus after a progress update');
-    await page.keyboard.up('Space');await page.locator('#job-banner [data-resume]').waitFor();
+    await page.keyboard.up('Space');await until(()=>firstCancel);
+    await updateBanner({...running,processed:35});
+    assert.ok(await bannerFocused());
+    assert.equal(await bannerButton.getAttribute('aria-disabled'),'true');
+    await page.keyboard.press('Enter');
+    await deliver(firstCancel,{json:{}});
+    await page.locator('#job-banner [data-resume]').waitFor();
     assert.deepEqual(cancelRequests,['/api/sync/'+task.id+'/cancel']);
     pass('A Space press spanning a progress update cancels the same job once and leaves replacement jobs alone');
     const historyResumes=page.locator('#job-history [data-resume]');

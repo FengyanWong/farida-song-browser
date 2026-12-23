@@ -1230,7 +1230,15 @@ document.addEventListener('click',async event=>{
         if (saved) catalogChannel?.postMessage({reviewed:true});
       }
     }
-    if(button.dataset.cancel){await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});await loadOverview();}
+    if(button.dataset.cancel) {
+      // Progress updates keep this button. A replacement job gets its own Cancel button.
+      if (button.getAttribute('aria-disabled')==='true') return;
+      button.setAttribute('aria-disabled','true');
+      try {
+        await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});
+        await loadOverview();
+      } finally {button.removeAttribute('aria-disabled');}
+    }
     if(button.dataset.resume)await startSync({resume:button.dataset.resume});
     if(button.dataset.missingLinks)openMissingLinks(button.dataset.missingLinks);
     if(button.dataset.scanSource)await startSync({sourceIds:[button.dataset.scanSource]});
