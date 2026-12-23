@@ -72,6 +72,7 @@ export class Pet {
     settings.onkeydown = preventRepeatedEnter;
     dialog.onkeydown = preventRepeatedEnter;
     settings.onclick = () => dialog.showModal();
+    $('#pet-import').onclick = () => $('#pet-files').click();
     $('#pet-files').onchange = e => this.import(e.target.files);
     for (const option of ['visible','motion']) {
       const control = $('#pet-' + option);

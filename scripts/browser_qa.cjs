@@ -384,7 +384,7 @@ async function checkCatalogRefreshFocus(browser, base) {
       canvas.getContext('2d').drawImage(image,0,0);image.close();
       return canvas.toDataURL('image/png').split(',')[1];
     });
-    const petSettings=page.locator('#pet-settings'),petDialog=page.locator('#pet-dialog');
+    const petSettings=page.locator('#pet-settings'),petDialog=page.getByRole('dialog',{name:'桌面小伙伴',exact:true});
     const holdEnter=async()=>{
       await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     };
@@ -396,8 +396,17 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.ok(await petSettings.evaluate(el=>el===document.activeElement));
     checks.push('Holding Enter opens or closes pet settings once and keeps focus on the next control');
     await petSettings.click();
-    await page.getByRole('dialog',{name:'桌面小伙伴',exact:true}).locator('#pet-files').setInputFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
+    await page.keyboard.press('Tab');
+    const importPet=petDialog.getByRole('button',{name:'选择宠物文件',exact:true});
+    assert.ok(await importPet.evaluate(el=>el===document.activeElement));
+    const choosingPet=page.waitForEvent('filechooser');
+    await page.keyboard.press('Enter');
+    const petFiles=await choosingPet;
+    assert.ok(petFiles.isMultiple());
+    await petFiles.setFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');
+    assert.ok(await importPet.evaluate(el=>el===document.activeElement));
+    checks.push('Tab and Enter open the pet file picker and keep focus after importing a sprite and its settings');
     await page.locator('#pet-dialog .close-dialog').last().click();await page.reload();
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');checks.push('v1 import and IndexedDB persistence');
     await page.locator('#pet-settings').click();await page.locator('#pet-files').setInputFiles([{name:'bad.png',mimeType:'image/png',buffer:Buffer.from('not an image')}]);
