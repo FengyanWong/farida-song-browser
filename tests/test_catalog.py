@@ -529,3 +529,21 @@ def test_search_bv_and_shared_part_links(db, source, video, query, expected_part
     for items in (plain, grouped, queue):
         assert sorted(item["part_number"] for item in items) == expected_parts
     assert db.clips(q=query, bookmarked=True)["total"] == 0
+
+
+def test_invalid_part_links_never_select_a_restored_part_zero(db, source, video):
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    first = next(part for part in backup["tables"]["parts"] if part["part_number"] == 1)
+    first["part_number"] = 0
+    restore_backup(db, backup)
+    link = f'https://www.bilibili.com/video/{video["bvid"]}/?p='
+    for suffix in ("0", "", "invalid", "1&p=2"):
+        query = link + suffix
+        assert db.clips(q=query)["total"] == 0
+        assert db.grouped_clips(q=query)["total"] == 0
+        assert db.playback_queue(q=query) == []
+        with db.export_rows("json", q=query) as rows:
+            assert list(rows) == []
+    assert [row["part_number"] for row in db.playback_queue(q=link + "2")] == [2]
+    assert db.clip(first["id"])["part_number"] == 0

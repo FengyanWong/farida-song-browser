@@ -875,7 +875,10 @@ class Database:
             bvid, part = reference
             clauses.append("v.bvid=?")
             args.append(bvid)
-            if part is not None:
+            if part == 0:
+                # Invalid or conflicting p values must never match a restored part numbered zero.
+                clauses.append("0")
+            elif part is not None:
                 clauses.append("p.part_number=?")
                 args.append(part)
         if source_id is not None:
