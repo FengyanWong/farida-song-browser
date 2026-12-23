@@ -322,13 +322,21 @@ class BilibiliAdapter:
         raise AssertionError("Retry loop exhausted")
 
     async def signed(self, path, params):
-        if self.keys is None:
+        keys = self.keys
+        if keys is None:
             nav = await self.request("/x/web-interface/nav", allow_nav=True)
             try:
-                self.keys = tuple(PurePosixPath(urlsplit(nav["wbi_img"][k]).path).stem for k in ("img_url", "sub_url"))
-            except (KeyError, TypeError):
+                images = nav["wbi_img"]
+                urls = (images["img_url"], images["sub_url"])
+                if not all(isinstance(url, str) and url.strip() for url in urls):
+                    raise ValueError
+                keys = tuple(PurePosixPath(urlsplit(url).path).stem for url in urls)
+            except (KeyError, TypeError, ValueError):
                 raise UpstreamError("schema", "WBI signing keys unavailable") from None
-        return await self.request(path, sign_wbi(params, self.keys))
+        # Cache only after validation so one malformed response cannot block later sources.
+        signed_params = sign_wbi(params, keys)
+        self.keys = keys
+        return await self.request(path, signed_params)
 
     async def resolve_source(self, source):
         if source['source_type'] == 'songlist':

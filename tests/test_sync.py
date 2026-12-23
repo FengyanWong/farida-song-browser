@@ -97,6 +97,33 @@ async def test_malformed_video_metadata_fails_only_its_source(db, settings, vide
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 
+@pytest.mark.parametrize("bad_url", [42, "https://[", "https://test.invalid/short.png"])
+async def test_malformed_navigation_data_does_not_block_next_uploader(db, settings, bad_url):
+    calls = []
+
+    def handler(request):
+        path = request.url.path
+        calls.append(path)
+        if path == "/x/web-interface/nav":
+            url = bad_url if len(calls) == 1 else "https://test.invalid/" + "a" * 32 + ".png"
+            data = {"wbi_img": {"img_url": url, "sub_url": "https://test.invalid/" + "b" * 32 + ".png"}}
+        elif path == "/x/space/wbi/acc/info":
+            data = {"mid": 394803911, "name": "测试 UP 主"}
+        elif path == "/x/space/wbi/arc/search":
+            data = {"list": {"vlist": []}, "page": {"count": 0}}
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json={"code": 0, "data": data})
+
+    worker = Collector(db, settings, lambda cfg: BilibiliAdapter(cfg, transport=httpx.MockTransport(handler)))
+    job_id = worker.start([2, 1], "full")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(2, "schema")]
+    assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["last_complete_scan_at"]
+    assert calls == ["/x/web-interface/nav"] * 2 + ["/x/space/wbi/acc/info", "/x/space/wbi/arc/search"]
+
+
 @pytest.mark.parametrize("kind, response", [
     ("uploader", []), ("uploader", {"mid": 210887872, "name": ["CLANNADOR"]}),
     ("uploader", {"mid": 210887872, "name": 42}),
