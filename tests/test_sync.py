@@ -129,9 +129,15 @@ async def test_malformed_source_verification_does_not_stop_next_uploader(db, set
 
 @pytest.mark.parametrize("kind, response", [
     ("uploader", {"list": {"vlist": [None]}, "page": {"count": 1}}),
+    ("uploader", {"list": {"vlist": []}, "page": {"count": False}}),
+    ("uploader", {"list": {"vlist": []}, "page": {"count": 0.75}}),
+    ("uploader", {"list": {"vlist": []}, "page": {"count": float("inf")}}),
     ("season", {"meta": None}),
+    ("season", {"meta": {"mid": 123, "season_id": 456}, "archives": [], "page": {"total": -1}}),
     ("search", []),
     ("search", {"result": {}, "numResults": 0, "numPages": 0}),
+    ("search", {"result": [], "numResults": -1, "numPages": 0}),
+    ("search", {"result": [], "numResults": 0, "numPages": 0.5}),
 ])
 async def test_invalid_source_listing_does_not_stop_other_sources(db, settings, video, kind, response):
     if kind == "season":
@@ -146,7 +152,7 @@ async def test_invalid_source_listing_does_not_stop_other_sources(db, settings, 
 
         async def signed(self, path, params):
             if params.get("mid") == "394803911":
-                return {"list": {"vlist": [{"bvid": video["bvid"]}]}, "page": {"count": 1}}
+                return {"list": {"vlist": [{"bvid": video["bvid"]}]}, "page": {"count": "1"}}
             return response
 
         async def request(self, path, params):
@@ -158,6 +164,8 @@ async def test_invalid_source_listing_does_not_stop_other_sources(db, settings, 
     job = db.job(job_id)
     assert [(e.get("source_id"), e["category"]) for e in job["errors"]] == [(bad["id"], "schema")]
     assert job["checkpoints"][str(bad["id"])]["state"] == "failed"
+    failed = db.source(bad["id"])
+    assert not failed["last_complete_scan_at"] and not failed["last_discovery_at"]
     assert job["checkpoints"]["1"]["state"] == "completed" and db.source(1)["entries"] == 2
 
 

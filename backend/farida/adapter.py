@@ -71,6 +71,15 @@ class Page:
     resource_ids: list[str] | None = None
 
 
+def pagination_count(value) -> int:
+    # Accept quoted totals without treating false or a fraction as an empty list.
+    if type(value) is int and value >= 0:
+        return value
+    if isinstance(value, str) and value.strip().isdecimal():
+        return int(value)
+    raise UpstreamError("schema", "Invalid pagination count")
+
+
 def numeric_id(value) -> str:
     text = str(value)
     if not re.fullmatch(r"[1-9][0-9]{0,19}", text):
@@ -351,7 +360,7 @@ class BilibiliAdapter:
                 return Page(bvids[(page-1)*size:page*size], page*size < len(bvids), len(bvids))
             elif kind == "uploader":
                 data = await self.signed("/x/space/wbi/arc/search", {"mid": uid, "pn": page, "ps": size, "order": "pubdate"})
-                rows, total = data["list"]["vlist"], int(data["page"]["count"])
+                rows, total = data["list"]["vlist"], pagination_count(data["page"]["count"])
                 more = page * size < total
             elif kind == "season":
                 data = await self.request("/x/polymer/web-space/seasons_archives_list", {"mid": uid, "season_id": collection, "page_num": page, "page_size": size, "sort_reverse": "false"})
@@ -360,11 +369,11 @@ class BilibiliAdapter:
                     raise UpstreamError("schema", "Collection metadata missing or invalid")
                 if str(meta.get("mid")) != str(uid) or str(meta.get("season_id")) != str(collection):
                     raise UpstreamError("identity", "Collection owner or season ID mismatch")
-                rows, total = data["archives"], int(data["page"]["total"])
+                rows, total = data["archives"], pagination_count(data["page"]["total"])
                 more = page * size < total
             elif kind == "series":
                 data = await self.request("/x/series/archives", {"mid": uid, "series_id": collection, "pn": page, "ps": size, "only_normal": "true", "sort": "desc"})
-                rows, total = data["archives"], int(data["page"]["total"])
+                rows, total = data["archives"], pagination_count(data["page"]["total"])
                 more = page * size < total
             elif kind == "favorites":
                 data = await self.request("/x/v3/fav/resource/list", {"media_id": collection, "pn": page, "ps": 20, "order": "mtime", "platform": "web"})
@@ -388,17 +397,17 @@ class BilibiliAdapter:
                     else:
                         resource_ids.append(f"{entry['type']}:{numeric_id(entry.get('id'))}")
                 resource_ids = list(dict.fromkeys(resource_ids))
-                total, more = int(info["media_count"]), bool(data["has_more"])
+                total, more = pagination_count(info["media_count"]), bool(data["has_more"])
             elif kind == "search":
                 data = await self.signed("/x/web-interface/wbi/search/type", {"search_type": "video", "keyword": source["query"], "page": page, "page_size": 20, "order": "pubdate"})
                 if not isinstance(data, dict):
                     raise UpstreamError("schema", "Search response format changed")
                 if data.get("v_voucher"):
                     raise UpstreamError("restricted", "Search requires Bilibili access verification")
-                rows, total = data.get("result"), int(data["numResults"])
+                rows, total = data.get("result"), pagination_count(data["numResults"])
                 if rows is None:
                     rows = []
-                more = page < int(data["numPages"])
+                more = page < pagination_count(data["numPages"])
             else:
                 raise ValueError("Unsupported source type")
             if not isinstance(rows, list) or any(
