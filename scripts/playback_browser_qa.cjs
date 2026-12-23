@@ -130,6 +130,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-close').click();
     pass('Clicking a song on page two starts at its correct position in the complete queue');
 
+    const queueLookup=url=>url.pathname==='/api/play-queue';
+    const mixed=[all[2],{...all[3],playback_url:null},all[40],{...all[4],playback_url:null},all[5]];
+    await page.route(queueLookup,route=>route.fulfill({json:{items:mixed}}),{times:1});
+    await startClick('[data-play]');
+    assert.equal(requests.at(-1),all[40].id);
+    assert.equal(await page.locator('#player-position').textContent(),'2 / 3');
+    assert.deepEqual(await page.locator('#player-queue button b').allTextContents(),
+      [all[2],all[40],all[5]].map(item=>item.display_song_title));
+    await page.locator('#player-close').click();
+    pass('Skipping unavailable songs before and after a chosen title keeps its position and queue order');
+
     const selected=await page.locator('[data-select]').evaluateAll(elements=>elements.slice(0,2).map(el=>el.dataset.select));
     for(const id of selected)await page.locator(`[data-select="${id}"]`).check();
     await page.locator('#playlist-add-selected').click();await page.locator('#playlist-name').fill('我的晚安歌单');
@@ -140,7 +151,6 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.deepEqual(saved.items.map(item=>item.id),[selected[1],selected[0]]);
     await page.reload();await page.locator('#playlist-select option',{}).filter({hasText:'我的晚安歌单'}).waitFor({state:'attached'});
     await page.locator('#playlist-select').selectOption(savedId);
-    const queueLookup=url=>url.pathname==='/api/play-queue';
     const failLookup=(route,detail)=>route.fulfill({status:503,json:{detail}});
     await page.route(queueLookup,route=>failLookup(route,'当前队列读取失败'),{times:1});
     await page.locator('#play-all').press('Enter');

@@ -802,16 +802,20 @@ export class PlaylistPlayer {
     this.beginQueueRequest();
     // Catalog results, playlists, history and selections have unique clip IDs.
     // Only a restored playback queue can contain repeats.
-    const seen=resume ? new Set() : null, playable=[];
-    let startIndex=id?-1:0;
+    const seen=resume ? new Set() : null;
+    let playable=items, count=0, startIndex=id?-1:0;
+    // Keep the snapshot intact. Only copy and compact it when a song is skipped.
     for(const item of items){
-      if(!item.playback_url)continue;
-      const clipId=item.id;
-      if(seen?.has(clipId))continue;
-      if(startIndex<0 && clipId===id)startIndex=playable.length;
-      seen?.add(clipId);
-      playable.push(item);
+      if(!item.playback_url || seen?.has(item.id)){
+        if(playable===items)playable=items.slice();
+        continue;
+      }
+      if(startIndex<0 && item.id===id)startIndex=count;
+      seen?.add(item.id);
+      if(playable!==items)playable[count]=item;
+      count++;
     }
+    if(playable!==items)playable.length=count;
     if(!playable.length){toast('这个列表中还没有可播放的片段。');return;}
     if(startIndex<0){toast('此片段当前不可播放。');return;}
     this.remember();this.segments=[];
