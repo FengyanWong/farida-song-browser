@@ -351,6 +351,14 @@ def test_playlist_import_recognizes_bilibili_share_captions(db, source, video):
     assert db.resolve_playlist_links([rich_text_share, url + '?p=2']) == db.resolve_playlist_links([url + '?p=2'] * 2)
 
 
+def test_playlist_import_skips_joined_video_links_and_keeps_the_next_line(db, source, video):
+    db.save_video(source, video, [])
+    url = f'https://www.bilibili.com/video/{video["bvid"]}/'
+    following = url + '?p=2'
+    result = db.resolve_playlist_links([url + '?from=copy，' + following, url + '#details,' + following, following])
+    assert result == {**db.resolve_playlist_links([following]), 'invalid': 2}
+
+
 def test_playlist_import_counts_a_split_share_with_conflicting_parts_once(db, source, video):
     db.save_video(source, video, [])
     bvid = video['bvid']

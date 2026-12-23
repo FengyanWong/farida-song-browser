@@ -53,6 +53,9 @@ def video_reference(query, *, caption=""):
     if not match:
         return None
     bvid, query_string = match.groups()
+    # A second pasted URL can be swallowed by the first link's query or fragment.
+    if query.count("/video/BV") > 1 and VIDEO_LINK.search(query, match.end(1)):
+        return bvid, 0
     if not query_string:
         return bvid, None
     # Links copied by Song Browser have just one plain part number.
