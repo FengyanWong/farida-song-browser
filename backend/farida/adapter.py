@@ -130,6 +130,9 @@ def parse_source(value: str) -> dict:
     kind, collection = "uploader", None
     if uid:
         if len(parts) >= 3 and parts[1] == "lists":
+            # A pasted second ID must not silently retarget a saved source to the first one.
+            if any(segment.isdecimal() for segment in parts[3:]):
+                raise ValueError("链接路径中包含多个列表 ID，请只粘贴一个完整的列表链接")
             kind = source_parameter("type", "series" if "sid" in query else "season")
             collection = numeric_id(parts[2])
             if kind not in LIST_BUSINESS_TYPES.values():
