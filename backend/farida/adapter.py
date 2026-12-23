@@ -397,7 +397,14 @@ class BilibiliAdapter:
                     else:
                         resource_ids.append(f"{entry['type']}:{numeric_id(entry.get('id'))}")
                 resource_ids = list(dict.fromkeys(resource_ids))
-                total, more = pagination_count(info["media_count"]), bool(data["has_more"])
+                total = pagination_count(info["media_count"])
+                # A quoted "false" or "0" still marks the last page.
+                flag = data["has_more"]
+                if isinstance(flag, str):
+                    flag = {"true": True, "false": False, "1": True, "0": False}.get(flag.strip().lower())
+                if type(flag) not in (bool, int) or flag not in (0, 1):
+                    raise UpstreamError("schema", "Invalid favorites pagination flag")
+                more = bool(flag)
             elif kind == "search":
                 data = await self.signed("/x/web-interface/wbi/search/type", {"search_type": "video", "keyword": source["query"], "page": page, "page_size": 20, "order": "pubdate"})
                 if not isinstance(data, dict):

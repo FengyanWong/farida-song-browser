@@ -134,6 +134,7 @@ async def test_malformed_source_verification_does_not_stop_next_uploader(db, set
     ("uploader", {"list": {"vlist": []}, "page": {"count": float("inf")}}),
     ("season", {"meta": None}),
     ("season", {"meta": {"mid": 123, "season_id": 456}, "archives": [], "page": {"total": -1}}),
+    ("favorites", {"info": {"upper": {"mid": 123}, "id": 456, "media_count": 0}, "medias": [], "has_more": None}),
     ("search", []),
     ("search", {"result": {}, "numResults": 0, "numPages": 0}),
     ("search", {"result": [], "numResults": -1, "numPages": 0}),
@@ -142,6 +143,8 @@ async def test_malformed_source_verification_does_not_stop_next_uploader(db, set
 async def test_invalid_source_listing_does_not_stop_other_sources(db, settings, video, kind, response):
     if kind == "season":
         bad = db.add_source("合集", "https://space.bilibili.com/123/lists/456?type=season")
+    elif kind == "favorites":
+        bad = db.add_source("收藏夹", "https://space.bilibili.com/123/favlist?fid=456")
     elif kind == "search":
         bad = next(source for source in db.sources() if source["source_type"] == "search")
     else:
@@ -881,8 +884,10 @@ async def test_favorites_cursor_uses_all_resources_but_only_collects_videos(db, 
         assert db.source(source["id"])["last_refresh_at"] is None
 
 
+@pytest.mark.parametrize("more, done", [(True, False), ("true", "false"), ("1", "0")])
 @pytest.mark.parametrize("total, expected_state", [(0, "completed"), (3, "completed"), (4, "failed")])
-async def test_full_favorites_counts_distinct_resources_before_marking_complete(db, settings, video, total, expected_state):
+async def test_full_favorites_counts_distinct_resources_before_marking_complete(
+        db, settings, video, total, expected_state, more, done):
     source = db.add_source("收藏夹", "https://space.bilibili.com/123/favlist?fid=456")
     previous = "2020-01-01T00:00:00+00:00"
     db.execute("UPDATE sources SET last_complete_scan_at=? WHERE id=?", (previous, source["id"]))
@@ -894,14 +899,16 @@ async def test_full_favorites_counts_distinct_resources_before_marking_complete(
 
         async def request(self, path, params):
             page = params["pn"]
+            self.calls.append(page)
             return {"info": {"upper": {"mid": 123}, "id": 456, "media_count": total},
-                    "medias": pages[page - 1], "has_more": page < len(pages)}
+                    "medias": pages[page - 1], "has_more": more if page < len(pages) else done}
 
     adapter = Adapter(video)
     collector = Collector(db, settings, lambda _: adapter)
     job_id = collector.start([source["id"]], "full")["id"]
     await collector.task
     job = db.job(job_id)
+    assert adapter.calls == list(range(1, len(pages) + 1))
     assert job["state"] == expected_state
     assert adapter.video_calls == ([video["bvid"]] if total else [])
     completion = db.source(source["id"])["last_complete_scan_at"]
