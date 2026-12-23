@@ -418,6 +418,20 @@ async function checkCatalogRefreshFocus(browser, base) {
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');checks.push('v1 import and IndexedDB persistence');
     await page.locator('#pet-settings').click();await page.locator('#pet-files').setInputFiles([{name:'bad.png',mimeType:'image/png',buffer:Buffer.from('not an image')}]);
     await page.waitForFunction(()=>document.querySelector('#pet-message').textContent.includes('不是 PNG'));checks.push('Invalid pet rejection');
+    const [opaque,missingFrame]=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=2288;
+      const ctx=canvas.getContext('2d'),png=()=>canvas.toDataURL().split(',')[1];
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      const solid=png();
+      ctx.clearRect(7*192,10*208,192,208);
+      return [solid,png()];
+    });
+    for(const [image,reason] of [[opaque,'透明背景'],[missingFrame,'第 11 行第 8 帧为空']]){
+      await page.locator('#pet-files').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+      await page.waitForFunction(text=>document.querySelector('#pet-message').textContent.includes(text),reason);
+      assert.equal(await page.locator('#pet-name').textContent(),'V1 测试');
+    }
+    checks.push('Opaque sheets and a missing final frame are rejected without replacing the saved pet');
     await page.locator('#pet-files').setInputFiles([{name:'frida.webp',mimeType:'image/webp',buffer:fs.readFileSync(path.resolve('frontend/assets/frida.webp'))}]);
     await page.waitForFunction(()=>document.querySelector('#pet-message').textContent.includes('（v2）'));checks.push('v2 import');
     await page.locator('#pet-reset').click();await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='Frida');

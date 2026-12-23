@@ -248,13 +248,23 @@ export class Pet {
         ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);
       } finally { bitmap.close(); }
       let hasTransparency=false;
+      const scan=(x,y,height)=>{
+        const pixels=ctx.getImageData(x,y,192,height).data;
+        let hasSprite=false;
+        for (let i=3;i<pixels.length;i+=4) {
+          if (pixels[i]) hasSprite=true;
+          else hasTransparency=true;
+          if (hasSprite && hasTransparency) break;
+        }
+        return hasSprite;
+      };
       for (let row=0;row<(version===2?11:9);row++) {
         const frames=row<9?STATES[row].length:8;
         for(let frame=0;frame<frames;frame++) {
-          const pixels=ctx.getImageData(frame*192,row*208,192,208).data;
-          let hasSprite=false;
-          for(let i=3;i<pixels.length;i+=4) {if(pixels[i]>0)hasSprite=true;if(pixels[i]===0)hasTransparency=true;}
-          if (!hasSprite) throw new Error(`第 ${row+1} 行第 ${frame+1} 帧为空。`);
+          const x=frame*192, y=row*208;
+          // Each frame needs a sprite, but only the sheet needs a transparent pixel.
+          if (scan(x,y+104,1) && hasTransparency) continue;
+          if (!scan(x,y,208)) throw new Error(`第 ${row+1} 行第 ${frame+1} 帧为空。`);
         }
       }
       if (!hasTransparency) throw new Error('请选择带透明背景的精灵图。');
