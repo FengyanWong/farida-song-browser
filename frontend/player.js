@@ -157,7 +157,7 @@ export class PlaylistPlayer {
     const editor = $('#playlist-dialog');
     const hasDraft = () => this.hasPlaylistChanges() || !!$('#playlist-import-text').value.trim();
     this.warnBeforeUnload = event => {
-      if (editor.open && hasDraft()) {
+      if (editor.open && (this.editing?.saving || hasDraft())) {
         event.preventDefault();
         event.returnValue = true;
       }

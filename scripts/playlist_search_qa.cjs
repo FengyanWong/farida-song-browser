@@ -480,6 +480,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     try {
       await page.keyboard.press('Enter');await submitted;
       assert.equal(await page.locator('#playlist-add-results').isDisabled(),true);
+      await nameInput.fill(originalName);
+      assert.equal(await unloadGuarded(),true,'The submitted rename can still replace the original name');
+      await Promise.all([respond('beforeunload',false),page.evaluate(()=>setTimeout(()=>location.reload(),0))]);
+      assert.equal(await nameInput.inputValue(),originalName);
       await nameInput.fill('第二版');
     } finally {releaseSave();}
     await page.waitForFunction(()=>!document.querySelector('#playlist-save-button').disabled);
@@ -667,6 +671,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
         const result=await route.fetch();announceDelete();await deleteHeld;await route.fulfill({response:result});
       },{times:1});
       await Promise.all([respond('confirm',true),page.locator('#playlist-delete').click()]);await deleteStarted;
+      assert.equal(await unloadGuarded(),true);
+      pass('Reload warns during a pending playlist save or delete even when the draft matches the original');
       await Promise.all([respond('confirm',true),close.last().click()]);
       await page.locator('#playlist-new').click();await nameInput.fill('新的编辑器');
       assert.equal(await peerChooser.inputValue(),recoveredId);
