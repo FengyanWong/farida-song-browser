@@ -840,16 +840,18 @@ export class PlaylistPlayer {
     if(!recovering){this.logicalPlay={id:this.queue[index].id,recorded:false,pending:false};this.recoveryAttempts=0;}
     this.resumePoint={segment:resume?.segment||0,position:resume?.position||0};
     this.video.pause();this.video.removeAttribute('src');this.video.load();
-    const clip=this.queue[index];
-    $('#player-title').textContent=clip.display_song_title;
-    $('#player-position').textContent=`${index+1} / ${this.queue.length}`;
-    $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;
+    const clip=this.queue[index], list=$('#player-queue');
+    const selected=this.queueButton(list,index);
+    // New queues start at -1. A retry or repeat keeps the current song and its marker.
+    if (previousIndex!==index) {
+      $('#player-title').textContent=clip.display_song_title;
+      $('#player-position').textContent=`${index+1} / ${this.queue.length}`;
+      $('#player-original').href=clip.playback_url;$('#player-original').dataset.open=clip.id;
+      this.queueButton(list,previousIndex)?.removeAttribute('aria-current');
+      selected?.setAttribute('aria-current','true');
+    }
     this.updateNavigation();
     hidePlaybackPrompt($('#player-retry'));hidePlaybackPrompt($('#player-resume'));
-    const list=$('#player-queue');
-    this.queueButton(list,previousIndex)?.removeAttribute('aria-current');
-    const selected=this.queueButton(list,index);
-    selected?.setAttribute('aria-current','true');
     // When browsing with the keyboard, automatic playback keeps the focused row in view.
     if (selected && !list.contains(document.activeElement)) {
       this.setQueueTabStop(selected);

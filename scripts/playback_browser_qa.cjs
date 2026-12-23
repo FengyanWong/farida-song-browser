@@ -409,8 +409,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.evaluate(()=>document.querySelector('#song-video').pause());
     await page.locator('#player-repeat').click();await page.locator('#player-repeat').click();
     const repeated=requests.at(-1),repeatCount=requests.length;
+    const trackChanges=await page.evaluateHandle(()=>{
+      let writes=0;
+      const observer=new MutationObserver(records=>writes+=records.length);
+      for(const id of ['player-title','player-position','player-original'])
+        observer.observe(document.getElementById(id),{attributes:true,childList:true});
+      observer.observe(document.getElementById('player-queue'),{subtree:true,attributeFilter:['aria-current']});
+      return ()=>{observer.disconnect();return writes;};
+    });
     await page.locator('#player-toggle').click();await until(()=>requests.length>repeatCount);
     assert.equal(requests.at(-1),repeated);
+    assert.equal(await trackChanges.evaluate(stop=>stop()),0);
+    await trackChanges.dispose();
+    assert.equal(await page.locator('#player-queue [aria-current="true"]').getAttribute('data-queue-index'),'0');
+    pass('Repeating a song leaves its title, position, original link and current queue marker untouched');
     await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
     await page.evaluate(()=>document.querySelector('#song-video').pause());
     await page.locator('#player-repeat').click();await page.locator('#player-repeat').click();
