@@ -226,6 +226,8 @@ export class PlaylistPlayer {
       if(!button||!this.canPlay())return;
       const target=Number(button.dataset.queueIndex);
       this.beginQueueRequest();
+      // A second click can reuse a pending start, but a saved position must restart at the beginning.
+      if(this.loading && target===this.index && !this.resumePoint.segment && !this.resumePoint.position)return;
       this.playWithHistory(target);
     };
     const playlistItems=$('#playlist-items');

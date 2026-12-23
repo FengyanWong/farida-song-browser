@@ -375,8 +375,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#player-retry').waitFor({state:'visible'});const failedCount=requests.length;
     await delay(1200);assert.equal(requests.length,failedCount);
     assert.ok((await page.locator('#player-status').textContent()).includes('限制'));
-    await page.locator('#player-close').click();mode='normal';
     pass('Playback restrictions pause the queue without repeated requests or rapid skipping');
+
+    mode='held';await page.locator('[data-queue-index="1"]').dblclick();await until(()=>!!release);
+    release();release=null;
+    await page.waitForFunction(()=>document.querySelector('#song-video').currentTime>0);
+    assert.deepEqual(requests.slice(failedCount),[filtered[1].id]);
+    await page.locator('#player-close').click();
+    pass('Double-clicking a queue song while its video loads makes one playback request');
 
     mode='held';await startClick('#play-all');await until(()=>!!release);
     await page.locator('#player-next').click();await until(()=>requests.at(-1)===filtered[1].id);
