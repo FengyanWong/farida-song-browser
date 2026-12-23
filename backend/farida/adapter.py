@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 import httpx
 
 from .config import Settings
+from .metadata import decode_metadata
 from .session import SessionStore
 from .songlist import URL as SONGLIST_URL, ENDPOINT as SONGLIST_ENDPOINT, parse_songlist
 
@@ -274,7 +275,7 @@ class BilibiliAdapter:
             if response.status_code != 200:
                 raise UpstreamError("http", f"Unexpected Bilibili HTTP {response.status_code}", status=response.status_code)
             try:
-                payload = response.json()
+                payload = decode_metadata(response.content)
             except ValueError:
                 raise UpstreamError("schema", "Bilibili returned non-JSON metadata", status=response.status_code) from None
             if not isinstance(payload, dict) or type(payload.get("code")) is not int:
@@ -332,7 +333,7 @@ class BilibiliAdapter:
                     response = await client.post(SONGLIST_ENDPOINT, json={'url': 'fareeda.songlist.cc', 'uid': 0},
                                                  headers={'Origin': SONGLIST_URL.rstrip('/'), 'Referer': SONGLIST_URL})
                 response.raise_for_status()
-                self.songlist = parse_songlist(response.json())
+                self.songlist = parse_songlist(decode_metadata(response.content))
             except httpx.HTTPError:
                 raise UpstreamError('songlist', '歌单网站暂时无法连接，已保留本机资料，请稍后更新。') from None
             except ValueError as exc:

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from copy import deepcopy
 
 import httpx
@@ -100,6 +101,31 @@ async def test_each_update_rereads_index_reuses_metadata_and_keeps_manual_edits(
     row = db.clip(clip_id)
     assert row['display_song_title'] == '我的名称' and row['bookmarked']
     assert row['songlist_credits'][0]['song_title'] == '网站的新名称'
+
+
+async def test_update_repairs_lone_surrogates_in_song_and_video_metadata(db, settings, video):
+    video['pages'][0]['part'] = '现场\udfff🎵'
+    video['desc'] = r'保留 \uD800'
+
+    def handler(request):
+        if str(request.url) == ENDPOINT:
+            response = payload(video, name='歌\ud800名')
+        elif request.url.path == '/x/web-interface/view':
+            response = {'code': 0, 'data': video}
+        else:
+            assert request.url.path == '/x/tag/archive/tags'
+            response = {'code': 0, 'data': [{'tag_name': '翻\ud800唱'}]}
+        return httpx.Response(200, content=json.dumps(response).encode())
+
+    curated = next(s for s in db.sources() if s['source_type'] == 'songlist')
+    worker = Collector(db, settings, lambda _: BilibiliAdapter(settings, transport=httpx.MockTransport(handler)))
+    job = worker.start([curated['id']], 'incremental')
+    await worker.task
+    assert db.job(job['id'])['state'] == 'completed', db.job(job['id'])['errors']
+    clip = db.clip(video['bvid'] + ':100')
+    assert clip['songlist_credits'][0]['song_title'] == '歌�名'
+    assert clip['raw_part_title'] == '现场�🎵' and clip['description'] == video['desc']
+    assert clip['tags'] == ['翻�唱']
 
 
 async def test_update_enumerates_whole_index_and_fetches_only_new_videos(db, settings, source, video):

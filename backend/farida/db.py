@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, valid_bvid, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
                          matches_required_tags, mentions_performer, normalize, normalize_performer, song_title_and_quote)
+from .metadata import decode_metadata, encode
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
 
@@ -110,24 +111,6 @@ def video_aid(value):
             return None
         value = int(digits)
     return value if type(value) is int and 0 < value < 2**63 else None
-
-
-def encode(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def decode_metadata(raw):
-    # Most clips have no manual overrides.
-    if raw == "[]":
-        return []
-    value = json.loads(raw)
-    if "\\" in raw and ("\\ud" in raw or "\\uD" in raw):
-        # Decode first to preserve emoji pairs and literal escapes. Lone
-        # surrogates cannot be written to SQLite or exported as UTF-8.
-        cleaned, changed = re.subn(r"[\ud800-\udfff]", "\ufffd", encode(value))
-        if changed:
-            return json.loads(cleaned)
-    return value
 
 
 def normalized_tags(tags_json):
