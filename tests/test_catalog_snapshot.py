@@ -182,6 +182,23 @@ def test_public_export_keeps_a_restored_part_without_an_annotation(db, source, v
     assert seed_new_catalog(tmp_path / "seeded.sqlite3", tmp_path / "catalog.json")
 
 
+@pytest.mark.parametrize("stamp,expected", [
+    ("unknown", None), ("2026-02-29T09:00:00Z", None), ("2026-03-01T12:00:00", None),
+    ("1970-01-01T08:00:01.123456789+08:00", 1),
+    ("1969-12-31T23:59:59.999999Z", -1),
+    ("9999-12-31T23:59:59.999999+00:00", 253_402_300_799),
+])
+def test_public_export_preserves_upload_text_and_caches_only_known_instants(db, source, video, stamp, expected):
+    db.save_video(source, video, [])
+    db.execute("UPDATE videos SET published_at=?", (stamp,))
+    snapshot = public_snapshot(db.path)
+    row = snapshot["tables"]["videos"][0]
+    cached = json.loads(row["raw_metadata"])
+    assert row["published_at"] == stamp and snapshot["counts"]["active_clips"] == 2
+    assert cached["pubdate"] == expected
+    assert len(cached["pages"]) == (0 if expected is None else 2)
+
+
 @pytest.mark.parametrize("uid", ["²", "0394803911", "0", "9" * 21])
 def test_restored_invalid_uploader_id_keeps_clips_without_reusing_owner(db, source, video, tmp_path, uid):
     db.save_video(source, video, [])

@@ -11,7 +11,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from .adapter import cached_video_matches_parts, valid_bvid, valid_numeric_id, valid_part_number
-from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags
+from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags, utc_timestamp
 from .songlist import URL as SONGLIST_URL
 
 
@@ -44,6 +44,14 @@ def _public_staff(staff):
         name = member.get("name")
         credits.append({"mid": member["mid"], "name": name if isinstance(name, str) else ""})
     return credits
+
+
+def _public_pubdate(published_at):
+    utc = utc_timestamp(published_at)
+    if utc is None:
+        return None
+    # Use whole UTC seconds before conversion so fractions cannot round into the next day.
+    return int(datetime.fromisoformat(utc[:19] + "+00:00").timestamp())
 
 
 def _public_pages(metadata, active_parts):
@@ -82,7 +90,7 @@ def public_snapshot(database_path):
         metadata = {
             "bvid": video["bvid"], "aid": video["aid"], "title": video["raw_title"],
             "desc": video["description"], "pic": video["thumbnail_url"],
-            "pubdate": int(datetime.fromisoformat(video["published_at"]).timestamp()),
+            "pubdate": _public_pubdate(video["published_at"]),
             "duration": video["duration_seconds"],
             "owner": {"mid": int(uid) if valid_numeric_id(uid) else None, "name": video["uploader_name"]},
             "pages": original.get("pages"),
