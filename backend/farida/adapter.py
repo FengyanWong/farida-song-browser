@@ -260,7 +260,7 @@ def video_has_uploader(data: dict, uid: str) -> bool:
 class BilibiliAdapter:
     def __init__(self, settings: Settings, transport=None):
         self.settings = settings
-        self.transport, self.songlist = transport, None
+        self.transport = transport
         self.songlist_bvids = None
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36", "Referer": "https://www.bilibili.com/"}
         cookie = SessionStore(settings).cookie_header()
@@ -360,20 +360,21 @@ class BilibiliAdapter:
         return {"name": name, "uid": uid, "method": "profile_metadata"}
 
     async def get_songlist(self):
-        if self.songlist is None:
-            # Separate client: never forward Bilibili cookies to the song site.
-            try:
-                async with httpx.AsyncClient(timeout=self.settings.request_timeout, follow_redirects=False, transport=self.transport) as client:
-                    response = await client.post(SONGLIST_ENDPOINT, json={'url': 'fareeda.songlist.cc', 'uid': 0},
-                                                 headers={'Origin': SONGLIST_URL.rstrip('/'), 'Referer': SONGLIST_URL})
-                response.raise_for_status()
-                self.songlist = parse_songlist(decode_metadata(response.content))
-            except httpx.HTTPError:
-                raise UpstreamError('songlist', '歌单网站暂时无法连接，已保留本机资料，请稍后更新。') from None
-            except (ValueError, RecursionError) as exc:
-                message = str(exc) if type(exc) is ValueError else '歌单响应格式有变化，已保留本机资料。'
-                raise UpstreamError('songlist', message) from None
-        return self.songlist
+        # Separate client: never forward Bilibili cookies to the song site.
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.request_timeout, follow_redirects=False, transport=self.transport) as client:
+                response = await client.post(SONGLIST_ENDPOINT, json={'url': 'fareeda.songlist.cc', 'uid': 0},
+                                             headers={'Origin': SONGLIST_URL.rstrip('/'), 'Referer': SONGLIST_URL})
+            response.raise_for_status()
+            songs = parse_songlist(decode_metadata(response.content))
+        except httpx.HTTPError:
+            raise UpstreamError('songlist', '歌单网站暂时无法连接，已保留本机资料，请稍后更新。') from None
+        except (ValueError, RecursionError) as exc:
+            message = str(exc) if type(exc) is ValueError else '歌单响应格式有变化，已保留本机资料。'
+            raise UpstreamError('songlist', message) from None
+        # The collector saves the full index. Only the ordered video IDs are needed for paging.
+        self.songlist_bvids = list(dict.fromkeys(row['bvid'] for row in songs if row['bvid']))
+        return songs
 
     async def get_video_details(self, bvid):
         if not valid_bvid(bvid):
@@ -394,8 +395,7 @@ class BilibiliAdapter:
         try:
             if kind == 'songlist':
                 if self.songlist_bvids is None:
-                    songs = await self.get_songlist()
-                    self.songlist_bvids = list(dict.fromkeys(row['bvid'] for row in songs if row['bvid']))
+                    await self.get_songlist()
                 bvids = self.songlist_bvids
                 return Page(bvids[(page-1)*size:page*size], page*size < len(bvids), len(bvids))
             elif kind == "uploader":

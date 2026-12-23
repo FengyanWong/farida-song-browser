@@ -210,6 +210,7 @@ class Collector:
                         if index_only:
                             self._save_public_index(source, identity["songs"], job, cp)
                         self.db.verified_source(source_id, identity)
+                        del identity  # Release the saved song rows before scanning videos.
                         if not index_only:
                             # Classification uses the freshly verified collection identity.
                             source = self._selected_source(source_id, cp["source_url"])

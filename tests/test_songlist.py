@@ -56,7 +56,8 @@ def test_songlist_and_pasted_ids_require_ten_ascii_letters_or_digits_after_bv():
         assert video_reference(invalid) is None
 
 
-async def test_public_index_never_receives_bilibili_credentials(settings, video):
+@pytest.mark.parametrize("resolve_first", [True, False])
+async def test_public_index_fetches_once_without_bilibili_credentials(settings, video, resolve_first):
     SessionStore(settings).save('SESSDATA=offline-test; DedeUserID=123', {'uid': '123', 'name': 'Fixture'})
     requests = []
     def handler(request):
@@ -66,9 +67,11 @@ async def test_public_index_never_receives_bilibili_credentials(settings, video)
         return httpx.Response(200, json=payload(video))
     adapter = BilibiliAdapter(settings, transport=httpx.MockTransport(handler))
     source = parse_source(URL)
-    assert len((await adapter.resolve_source(source))['songs']) == 2
+    if resolve_first:
+        assert len((await adapter.resolve_source(source))['songs']) == 2
     page = await adapter.list_entries(source, 1)
     assert page.bvids == [video['bvid']] and page.total == 1 and not page.has_more
+    assert await adapter.list_entries(source, 1) == page
     assert len(requests) == 1
     await adapter.close()
 
