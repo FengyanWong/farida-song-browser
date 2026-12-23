@@ -213,7 +213,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     for (const [query,expected] of [
       ...narrowSearch('4'),['CLANNADOR',['0','1','2','3','5']],
       ['CLANNADOR 歌',['0','5']],['CLANNADOR 歌切',['0','5']],
-      ['分Ｐ',['0','1','2','3','4','5']],['分Ｐ 月亮',['1','4']],['月亮',['1','4']]
+      ['分Ｐ',['0','1','2','3','4','5']],['分',['0','1','2','3','4','5']],
+      ['分Ｐ 月亮',['1','4']],['月亮',['1','4']]
     ]) {
       await page.locator('#player-queue-search').fill(query);
       assert.equal(await page.locator('#player-queue-count').textContent(),expected.length+' / 6 首');

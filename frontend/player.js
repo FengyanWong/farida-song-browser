@@ -369,6 +369,8 @@ export class PlaylistPlayer {
     if(!query)return null;
     // Null means every song matched. Undefined means the list changed and needs a full scan.
     if (candidates!==undefined && previousQuery) {
+      // Shortening a search that already showed every song cannot reveal any more rows.
+      if (candidates===null && !start && previousQuery.includes(query)) return null;
       // Previous matches already contain every complete term before the one being extended.
       if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
       else candidates=null;
