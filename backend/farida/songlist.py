@@ -8,6 +8,16 @@ CURATOR_UID = '210887872'
 PERFORMER_UID = '23263470'
 
 
+def _validate_song_ids(songs):
+    # Discard the ID set before building up to 20,000 normalized rows.
+    seen = set()
+    for song in songs:
+        if (not isinstance(song, dict) or type(song.get('id')) is not int
+                or not 0 < song['id'] < 2**63 or song['id'] in seen):
+            raise ValueError('歌单曲目编号异常，已保留本机资料。')
+        seen.add(song['id'])
+
+
 def parse_songlist(payload):
     if not isinstance(payload, dict) or type(payload.get('code')) is not int or payload['code'] < 0:
         raise ValueError('歌单网站暂时无法返回歌单，请稍后更新。')
@@ -19,12 +29,9 @@ def parse_songlist(payload):
     songs = data.get('songs')
     if not isinstance(songs, list) or len(songs) > 20000:
         raise ValueError('歌单格式有变化，已保留本机资料。')
-    rows, seen = [], set()
+    _validate_song_ids(songs)
+    rows = []
     for song in songs:
-        if (not isinstance(song, dict) or type(song.get('id')) is not int
-                or not 0 < song['id'] < 2**63 or song['id'] in seen):
-            raise ValueError('歌单曲目编号异常，已保留本机资料。')
-        seen.add(song['id'])
         name = song.get('name')
         if not isinstance(name, str) or not name.strip() or len(name) > 500:
             raise ValueError('歌单曲名格式有变化，已保留本机资料。')
