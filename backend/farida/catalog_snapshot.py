@@ -93,8 +93,9 @@ def public_snapshot(database_path):
             "stat": {key: statistics.get(key)
                      for key in ("view", "like", "coin", "favorite", "share", "reply", "danmaku")},
         }
-        # Reuse can deactivate omitted CIDs or point existing clips to a different part.
-        metadata["pages"] = _public_pages(metadata, active_parts.get(video["bvid"]))
+        # Check the reported part count for truncation without publishing it.
+        candidate = {**metadata, "videos": original.get("videos")}
+        metadata["pages"] = _public_pages(candidate, active_parts.get(video["bvid"]))
         video["raw_metadata"] = encode(metadata)
         video["provenance"] = encode({
             "details": "https://api.bilibili.com/x/web-interface/view",

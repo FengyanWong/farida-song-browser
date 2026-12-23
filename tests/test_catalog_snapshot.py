@@ -23,6 +23,7 @@ def test_public_export_preserves_previous_catalog_if_encoding_fails(db, tmp_path
 
 
 def test_public_export_omits_personal_state_and_authenticated_response_fields(db, source, video, tmp_path):
+    video["videos"] = "2"
     video["private_response_field"] = "do-not-publish"
     video["owner"]["private_field"] = "do-not-publish"
     video["pages"][0]["private_field"] = "do-not-publish"
@@ -46,6 +47,7 @@ def test_public_export_omits_personal_state_and_authenticated_response_fields(db
     assert "user_state" not in snapshot["tables"]
     assert "sync_jobs" not in snapshot["tables"]
     metadata = json.loads(snapshot["tables"]["videos"][0]["raw_metadata"])
+    assert "videos" not in metadata and len(metadata["pages"]) == 2
     assert metadata["staff"] == [{"mid": 123, "name": "Public coauthor"}, {"mid": "456", "name": ""}]
     assert db.clip(clip_id)["notes"] == "do-not-publish"
     assert db.clip(clip_id)["bookmarked"] == 1
@@ -135,6 +137,7 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     {}, {"pages": None}, {"pages": "unavailable"}, {"pages": [{"cid": 100, "page": 1}, None]},
     {"pages": [{"cid": 100, "page": 1}]},
     {"pages": [{"cid": 100, "page": 2}, {"cid": 200, "page": 1}]},
+    {"videos": "3", "pages": [{"cid": 100, "page": 1}, {"cid": 200, "page": 2}]},
 ])
 def test_public_export_preserves_parts_when_restored_page_cache_is_unusable(db, source, video, tmp_path, legacy_detail):
     db.save_video(source, video, [])
