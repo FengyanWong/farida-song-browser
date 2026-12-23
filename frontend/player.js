@@ -543,6 +543,7 @@ export class PlaylistPlayer {
     $('#player-remembered').disabled=false;
   }
   beginQueueRequest() {
+    this.pendingPlaylistOption=null;
     this.cancelResumeLoad();$('#play-all').disabled=false;
     this.queueRequestedWhilePaused=this.video.paused;
     return ++this.queueRequest;
@@ -924,7 +925,11 @@ export class PlaylistPlayer {
   }
   async playSaved() {
     if (!this.canPlay()) return;
-    const id=$('#playlist-select').value, request=this.beginQueueRequest();
+    // A refreshed chooser has new options even if an edited playlist kept its ID.
+    const option=$('#playlist-select').selectedOptions[0];
+    if (!option?.value || option===this.pendingPlaylistOption) return;
+    const id=option.value, request=this.beginQueueRequest();
+    this.pendingPlaylistOption=option;
     // Deleting a playlist can finish before its earlier Play request returns.
     const current=()=>request===this.queueRequest && !!playlistOption(id);
     try {
@@ -936,6 +941,8 @@ export class PlaylistPlayer {
         toast('这个歌单已不存在。');
         this.loadPlaylists().catch(error=>toast(error.message));
       }else toast(error.message);
+    } finally {
+      if (request===this.queueRequest) this.pendingPlaylistOption=null;
     }
   }
   cancelPendingEdit() { ++this.editRequest; }

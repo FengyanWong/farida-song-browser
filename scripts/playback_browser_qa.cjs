@@ -156,6 +156,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
     pass('Enter retries a failed Play All lookup and respects focus moved to Search');
 
+    const savedUrl=base+'/api/playlists/'+savedId, playlistReads=[];
+    await page.route(savedUrl,route=>{playlistReads.push(route);});
+    await page.locator('#playlist-play').dblclick();
+    await until(()=>playlistReads.length);
+    await failLookup(playlistReads[0],'歌单读取失败');
+    await until(async()=>playlistReads.length>1 || await page.locator('#toast').textContent()==='歌单读取失败');
+    assert.equal(playlistReads.length,1);
+    await page.keyboard.press('Enter');
+    await until(()=>playlistReads.length===2);
+    await failLookup(playlistReads[1],'歌单重试失败');
+    await until(async()=>await page.locator('#toast').textContent()==='歌单重试失败');
+    await page.unroute(savedUrl);
+    pass('Double-clicking Play reads the saved playlist once and Enter retries after a failed read');
+
     let releaseLookup;
     const gate=new Promise(resolve=>{releaseLookup=resolve;});
     await page.route(queueLookup,async route=>{await gate;await failLookup(route,'旧队列读取失败');},{times:1});
