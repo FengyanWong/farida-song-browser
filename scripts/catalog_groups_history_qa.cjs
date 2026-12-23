@@ -1124,7 +1124,16 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await refreshHistory.evaluate(button=>button===document.activeElement),true);
     pass('Returning to the tab preserves focus on a reordered history song and respects focus moved while the list reloads');
     await page.screenshot({path:path.join(output,'history-desktop.png'),fullPage:false});
-    await page.locator('#listening-history-dialog .close-dialog').first().click();
+    const beforeHistoryPlay=plays.length;
+    await page.locator('.history-play').first().focus();await page.keyboard.down('Space');
+    await api(historyPath,'POST',{clip_id:historyIds[0]});
+    await page.evaluate(()=>document.dispatchEvent(new Event('farida-history-change')));
+    await page.locator(`#listening-history-list li:nth-child(2) [data-history-play="${focusedClip}"]:focus`).waitFor();
+    await page.keyboard.up('Space');
+    await until(()=>plays.length>beforeHistoryPlay);
+    await page.locator('#player-close').click();
+    assert.deepEqual(plays.slice(beforeHistoryPlay),[focusedClip]);
+    pass('Space across a listening history reorder plays the focused recording once');
     assert.equal(recoveryChecks,0);
     const emptyRecovery=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/backup/recovery');
     const accountToggle=page.locator('#account-toggle');

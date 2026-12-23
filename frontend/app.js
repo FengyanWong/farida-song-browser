@@ -1524,6 +1524,7 @@ function updateHistoryClearButton() {
 }
 function invalidateHistory(focusedId) {
   ++historyRequest;
+  if (heldClipControl?.original.dataset.historyPlay) heldClipControl=null;
   pendingHistoryFocus=focusedId;
   listeningHistory=[];
   $('#listening-history-list').replaceChildren();
@@ -1576,6 +1577,11 @@ function reloadVisibleHistory() {
 }
 $('#listening-history-open').onkeydown=preventRepeatedEnter;
 historyDialog.onkeydown=preventRepeatedEnter;
+$('#listening-history-list').onkeydown=event=>{
+  const original=event.target, id=original.dataset.historyPlay;
+  if (id && event.key===' ' && !event.repeat && !event.defaultPrevented)
+    heldClipControl={original,selector:`[data-history-play="${CSS.escape(id)}"]:enabled`};
+};
 $('#listening-history-open').onclick=()=>{historyDialog.showModal();reloadVisibleHistory();};
 historyDialog.addEventListener('close',()=>{if(!historyDialog.open)invalidateHistory();});
 document.addEventListener('visibilitychange',()=>{if(historyDialog.open)reloadVisibleHistory();});
