@@ -142,8 +142,13 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         alias = "https://www.bilibili.com/medialist/play/394803911?business=space_collection&business_id=678"
         other = alias.replace("business_id=678", "business_id=701")
         space = "https://space.bilibili.com/394803911"
+        legacy = client.patch(path, json={"url": space + "/channel/collectiondetail?sid=678"})
+        assert legacy.status_code == 200 and legacy.json() == old
         for ambiguous in ("https://space.bilibili.com/123?sid=", "https://space.bilibili.com/123?fid=",
                           space + "/lists/678?type=", space + "/favlist?fid=700&fid=",
+                          space + "/favlist?sid=700",
+                          space + "/channel/seriesdetail?fid=700",
+                          space + "/channel/collectiondetail/?from=share&amp;fid=700",
                           space + "/favlist?fid=700&fid=701",
                           space + "/favlist?fid=700&business_id=701",
                           space + "/channel/seriesdetail?sid=700&sid=701",

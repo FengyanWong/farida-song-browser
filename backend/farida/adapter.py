@@ -145,6 +145,8 @@ def parse_source(value: str) -> dict:
     # Mixed URL formats must agree on both ID and list type. Ignore unrelated query values.
     if collection is not None and (
         ("fid" in query and kind != "favorites")
+        or (parts[-1] == "favlist" and kind != "favorites")
+        or (parts[-1] in ("seriesdetail", "collectiondetail") and kind == "favorites")
         or source_parameter("sid", collection) != collection
         or source_parameter("business_id", collection) != collection
         or any(value != kind for value in query.get("type", ()) if value in LIST_BUSINESS_TYPES.values())
