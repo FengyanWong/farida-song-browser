@@ -457,6 +457,12 @@ def clip_order(sort, reference, broad_multipart):
     return columns[sort] + ", p.video_bvid, p.part_number, p.id"
 
 
+def reuse_grouped_title(con, sort):
+    # Grouping and sorting usually normalize the same title back to back.
+    if sort in ("title", "title_desc"):
+        con.create_function("fold", 1, lru_cache(maxsize=1)(normalize), deterministic=True)
+
+
 def ordered_catalog_sql(columns, where, order, grouped, extra_join=""):
     query = "SELECT " + columns + CLIP_FROM + extra_join
     if not grouped:
@@ -1074,6 +1080,7 @@ class Database:
         seen_groups, selected = set(), {}
         total_clips = 0
         with self.connect() as con:
+            reuse_grouped_title(con, sort)
             con.execute("BEGIN")
             # A group's first recording determines its position. Count and select in
             # the same pass to avoid repeating expensive text filters and sorting.
@@ -1234,6 +1241,8 @@ class Database:
         columns = QUEUE_COLUMNS + ("," + GROUP_KEY + " AS group_key" if grouped else "")
         sql = ordered_catalog_sql(columns, where, order, grouped=False)
         with self.connect() as con:
+            if grouped:
+                reuse_grouped_title(con, sort)
             rows = con.execute(sql, args)
             if not grouped:
                 return list(dict_rows(rows))

@@ -298,12 +298,7 @@ def test_catalog_search_matches_the_entire_title_literally(db, source, video):
         assert [row["id"] for row in db.playback_queue(q=query)] == expected
 
 
-def test_uploader_sort_reuses_names_across_recordings(db, source, video, monkeypatch):
-    names = ["Ｂ组", "a组", "Ｂ组"]
-    for index, name in enumerate(names):
-        owner = {**video["owner"], "name": name}
-        db.save_video(source, {**video, "bvid": f"BV{index:010d}", "owner": owner}, [])
-    db.overview(compact=True)
+def track_normalization(monkeypatch):
     calls = []
 
     def counted(value):
@@ -311,11 +306,37 @@ def test_uploader_sort_reuses_names_across_recordings(db, source, video, monkeyp
         return normalize(value)
 
     monkeypatch.setattr("farida.db.normalize", counted)
+    return calls
+
+
+def test_uploader_sort_reuses_names_across_recordings(db, source, video, monkeypatch):
+    names = ["Ｂ组", "a组", "Ｂ组"]
+    for index, name in enumerate(names):
+        owner = {**video["owner"], "name": name}
+        db.save_video(source, {**video, "bvid": f"BV{index:010d}", "owner": owner}, [])
+    db.overview(compact=True)
+    calls = track_normalization(monkeypatch)
     for sort, order in (("uploader", [1, 0, 2]), ("uploader_desc", [0, 2, 1])):
         calls.clear()
         queue = db.playback_queue(sort=sort)
         assert [row["id"] for row in queue] == [f"BV{i:010d}:{cid}" for i in order for cid in (100, 200)]
         assert sorted(calls) == sorted(set(names))
+
+
+def test_grouped_title_sort_normalizes_each_recording_once(db, source, video, monkeypatch):
+    db.save_video(source, video, [])
+    first, second = video["bvid"] + ":100", video["bvid"] + ":200"
+    db.annotate([first], {"display_song_title": "Ｂ曲"})
+    db.annotate([second], {"display_song_title": "a曲"})
+    calls = track_normalization(monkeypatch)
+    for sort, order in (("title", [second, first]), ("title_desc", [first, second])):
+        calls.clear()
+        page = db.grouped_clips(sort=sort, compact=True)
+        assert [row["id"] for row in page["items"]] == order
+        assert sorted(calls) == ["a曲", "Ｂ曲"]
+        calls.clear()
+        assert [row["id"] for row in db.playback_queue(sort=sort, grouped=True)] == order
+        assert sorted(calls) == ["a曲", "Ｂ曲"]
 
 
 def test_catalog_search_reuses_only_the_last_tag_list_per_connection(db, monkeypatch):
