@@ -203,6 +203,26 @@ def test_playlist_detail_and_write_response_are_coherent_under_concurrent_edits(
     assert saved['revision'] != other.playlist(original['id'])['revision']
 
 
+def test_stale_playlist_draft_cannot_save_a_part_missing_its_annotation(db, source, video):
+    db.save_video(source, video, [])
+    first, second = video['bvid'] + ':100', video['bvid'] + ':200'
+    saved = db.save_playlist('晚安', [first])
+    backup = export_backup(db)
+    tables = backup['tables']
+    tables['annotations'] = [row for row in tables['annotations'] if row['clip_id'] != second]
+    restore_backup(db, backup)
+
+    with pytest.raises(ValueError):
+        db.save_playlist('改名', [second, first], saved['id'], expected_revision=saved['revision'], summary=True)
+    with pytest.raises(ValueError):
+        db.save_playlist('新歌单', [first, second])
+    assert db.playlist(saved['id']) == saved and len(db.playlists()) == 1
+    restore_backup(db, export_backup(db))
+    db.save_video(source, video, [])
+    updated = db.save_playlist('改名', [second, first], saved['id'], expected_revision=saved['revision'])
+    assert [item['id'] for item in updated['items']] == [second, first]
+
+
 def test_playlist_revision_matches_display_order_for_tied_positions(db, source, video):
     db.save_video(source, video, [])
     ids = sorted(part['id'] for part in db.clips()['items'])

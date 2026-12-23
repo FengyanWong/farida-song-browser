@@ -1387,14 +1387,12 @@ class Database:
             if clip_ids is not None:
                 ids = list(dict.fromkeys(clip_ids))
                 con.execute('DELETE FROM playlist_items WHERE playlist_id=?', (playlist_id,))
-                try:
-                    con.execute('INSERT INTO playlist_items(playlist_id,clip_id,position) '
-                                'SELECT ?,value,key FROM json_each(?)', (playlist_id, encode(ids)))
-                except sqlite3.IntegrityError as exc:
-                    # A missing clip fails the foreign key check and rolls back the replacement.
-                    if str(exc) == 'FOREIGN KEY constraint failed':
-                        raise ValueError('歌单包含不存在的片段，请刷新列表。') from exc
-                    raise
+                # A draft can outlive a restore. Both the editor and backups require a title record.
+                inserted = con.execute('INSERT INTO playlist_items(playlist_id,clip_id,position) '
+                                       'SELECT ?,i.value,i.key FROM json_each(?) i '
+                                       'JOIN annotations a ON a.clip_id=i.value', (playlist_id, encode(ids)))
+                if inserted.rowcount != len(ids):
+                    raise ValueError('歌单包含不存在或资料不完整的片段，请更新来源后重试。')
             if summary:
                 row = con.execute('SELECT * FROM playlists WHERE id=?', (playlist_id,)).fetchone()
                 if row is None:
