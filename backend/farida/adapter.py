@@ -25,6 +25,7 @@ BVID = re.compile(r"^BV[0-9A-Za-z]{10}$")
 # Catalog search and playlist import accept up to nine digits in a part link.
 MAX_PART_NUMBER = 999_999_999
 HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
+LIST_BUSINESS_TYPES = {"space_series": "series", "space_collection": "season"}
 MIXIN_ORDER = (46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13)
 
 
@@ -122,7 +123,7 @@ def parse_source(value: str) -> dict:
         if len(parts) >= 3 and parts[1] == "lists":
             kind = source_parameter("type", "series" if "sid" in query else "season")
             collection = numeric_id(parts[2])
-            if kind not in {"season", "series"}:
+            if kind not in LIST_BUSINESS_TYPES.values():
                 raise ValueError("不支持此列表类型")
         elif query.get("fid"):
             if "sid" in query:
@@ -135,17 +136,19 @@ def parse_source(value: str) -> dict:
             raise ValueError("请使用带有合集或收藏夹 ID 的完整链接")
     elif len(parts) == 3 and parts[:2] == ["medialist", "play"]:
         uid = numeric_id(parts[2])
-        kind = {"space_series": "series", "space_collection": "season"}.get(source_parameter("business"))
+        kind = LIST_BUSINESS_TYPES.get(source_parameter("business"))
         collection = numeric_id(source_parameter("business_id"))
         if not kind:
             raise ValueError("不支持此播放列表类型")
     else:
         raise ValueError("无法识别来源；请粘贴个人空间、合集或收藏夹链接")
-    # A pasted link can mix identifiers from the space and playlist URL formats.
+    # Mixed URL formats must agree on both ID and list type. Ignore unrelated query values.
     if collection is not None and (
         ("fid" in query and kind != "favorites")
         or source_parameter("sid", collection) != collection
         or source_parameter("business_id", collection) != collection
+        or any(value != kind for value in query.get("type", ()) if value in LIST_BUSINESS_TYPES.values())
+        or any(LIST_BUSINESS_TYPES.get(value, kind) != kind for value in query.get("business", ()))
     ):
         raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
     if kind == "uploader":

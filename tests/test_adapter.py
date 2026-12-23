@@ -14,6 +14,13 @@ def test_list_link_with_only_a_matching_sid_keeps_its_series_identity():
     assert parse_source(base + "?sid=2") == parse_source(base + "?type=series")
 
 
+def test_mixed_list_links_allow_matching_types_and_unrelated_parameters():
+    url = "https://space.bilibili.com/1/lists/2?type=series"
+    alias = "https://www.bilibili.com/medialist/play/1?business=space_series&business_id=2"
+    assert parse_source(url + "&business=space_series&business_id=2") == parse_source(alias)
+    assert parse_source(url + "&business=share") == parse_source(alias + "&type=video")
+
+
 @pytest.mark.parametrize("separator", ["&amp;", "&#38;", "&#x26;"])
 def test_source_links_from_html_preserve_identity_and_conflict_checks(separator):
     series = parse_source("https://space.bilibili.com/1/lists/2?type=series")

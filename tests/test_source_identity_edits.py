@@ -149,12 +149,16 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
                           space + "/channel/seriesdetail?sid=700&sid=701",
                           space + "/channel/seriesdetail?sid=700&fid=701",
                           space + "/lists/701?type=season&business_id=678",
+                          space + "/lists/678?type=series&business=space_collection&business_id=678",
+                          space + "/channel/seriesdetail?sid=678&type=season",
+                          space + "/favlist?fid=678&business=space_series",
+                          other + "&type=series", other + "&type=season&amp;type=series",
                           other + "&sid=678", other + "&sid=701&amp;sid=678", other + "&sid=", other + "&fid=701",
                           alias + "&business=space_series", alias + "&business_id=701"):
             assert client.post("/api/sources", json={"url": ambiguous}).status_code == 400
             assert client.patch(path, json={"url": ambiguous}).status_code == 400
             assert db.source(old["id"]) == old
-        matching = alias + "&business_id=678&sid=678&spm_id_from=333"
+        matching = alias + "&business_id=678&sid=678&type=season&spm_id_from=333"
         result = client.patch(path, json={"url": matching, "singing_collection": False})
         assert result.status_code == 200 and result.json() == {**old, "singing_collection": 0}
 
