@@ -90,6 +90,7 @@ async function checkCatalogRefreshFocus(browser, base) {
       assert.notEqual(await titles.last().textContent(), title);
       const controls = page.locator('#clip-rows [data-' + control + ']');
       await controls.first().focus();
+      if (control === 'retry-cover') await page.keyboard.down('Space');
       reversed = !reversed;
       moveToSearch = leaveRow;
       // Returning to the tab triggers the same background refresh without moving focus.
@@ -101,6 +102,11 @@ async function checkCatalogRefreshFocus(browser, base) {
       const expected = leaveRow ? page.locator('#search') : controls.last();
       assert.equal(await expected.evaluate(el => el === document.activeElement), true,
         leaveRow ? 'Refresh moved focus away from the search field' : 'Lost ' + control + ' focus on ' + title);
+      if (control === 'retry-cover') {
+        await page.keyboard.up('Space');
+        assert.ok(await titles.last().evaluate(el => el === document.activeElement),
+          'Retrying a shared cover across a refresh should focus the original song title');
+      }
       moveToSearch = false;
     }
 
@@ -156,6 +162,7 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.equal(await page.locator('.clip-cover[aria-label="暂无封面"]').count(),1);checks.push('Labeled preview, lazy cover thumbnails, missing-cover placeholder');
     await checkCatalogRefreshFocus(browser, page.url());
     checks.push('Background refresh keeps the focused action on the same clip or song group after reordering and respects focus moved to search');
+    checks.push('Space retries a shared cover on the original recording across a catalog reorder');
     await checkCoverRecovery(browser, page.url());
     checks.push('Failed covers stay dormant on redraw, recover on reconnect or keyboard retry, and preserve the selected row and missing-cover placeholders');
     const startupJobs=await page.evaluate(async()=>await(await fetch('/api/sync')).json());

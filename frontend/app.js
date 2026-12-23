@@ -501,7 +501,7 @@ $('#catalog-view').addEventListener('keydown',event=>{
 $('#clip-rows').addEventListener('keydown',event=>{
   if (event.key!==' ' || event.repeat || event.defaultPrevented) return;
   const original=event.target.closest('input[data-select],input[data-select-group],button[data-group],button[data-play-group],'+
-    'button[data-detail],button[data-bookmark]:not([aria-disabled="true"])');
+    'button[data-detail],button[data-retry-cover],button[data-bookmark]:not([aria-disabled="true"])');
   const focus=original && catalogFocus(state.clips.page);
   heldSpace=focus && {original,selector:focus.selector};
   if (heldSpace && original.dataset.playGroup!==undefined) heldSpace.catalog=state.clips;
@@ -538,6 +538,7 @@ document.addEventListener('keyup',event=>{
     if (ids.length!==selection.size || ids.some(id=>selection.get(id)!==state.selected.has(id))) return;
   }
   if (original.dataset.select!==undefined && control.checked!==original.checked) return;
+  if (original.dataset.retryCover!==control.dataset.retryCover) return;
   if (original.dataset.group!==undefined && control.getAttribute('aria-expanded')!==original.getAttribute('aria-expanded')) return;
   if (original.dataset.bookmark!==undefined && control.getAttribute('aria-pressed')!==original.getAttribute('aria-pressed')) return;
   control.click();
