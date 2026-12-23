@@ -383,6 +383,11 @@ export class PlaylistPlayer {
       if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
       // Edits anywhere in the query can reuse the matches if every old term is still required.
       else if (candidates && !matchesTerms(query,previousQuery.split(' '))) candidates=null;
+      // The remaining songs already contain every old term, even after a reorder.
+      else if (!start && query.includes(' ')) {
+        query=query.split(' ').filter(term=>!previousQuery.includes(term)).join(' ');
+        if (!query) return candidates;
+      }
     }
     // Typing usually leaves just one term to check, even in a longer search.
     const remaining=query.includes(' ') ? query.split(' ') : null;
