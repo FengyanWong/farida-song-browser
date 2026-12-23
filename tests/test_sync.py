@@ -208,7 +208,7 @@ async def test_coauthor_scan_resumes_and_reuses_verified_details(db, settings, v
     assert len(adapter.video_calls) == calls
 
 
-async def test_full_scan_reuses_only_videos_seen_by_another_source(db, settings, source, video):
+async def test_full_scan_reuses_only_videos_seen_by_another_source(db, settings, source, video, monkeypatch):
     video["staff"] = [{"mid": 210887872, "name": "CLANNADOR"}]
     shared = video["bvid"]
     second_only = "BV0000000001"
@@ -220,12 +220,41 @@ async def test_full_scan_reuses_only_videos_seen_by_another_source(db, settings,
             bvids = [shared] if source["id"] == 1 else [shared, second_only]
             return Page(bvids, False, len(bvids))
 
+    cache_reads = []
+    one = db.one
+
+    def track_reads(sql, args=()):
+        if "raw_metadata" in sql:
+            cache_reads.append(args[0])
+        return one(sql, args)
+
+    monkeypatch.setattr(db, "one", track_reads)
     adapter = Adapter(video)
     worker = Collector(db, settings, lambda _: adapter)
     job_id = worker.start([1, 2], "full")["id"]
     await worker.task
     assert db.job(job_id)["state"] == "completed"
     assert adapter.video_calls == [shared, second_only]
+    assert cache_reads == [shared]
+
+
+async def test_full_scan_marks_only_existing_missing_videos_unavailable(db, settings, source, video):
+    db.save_video(source, video, [])
+    bvids = [video["bvid"], "BV0000000002"]
+
+    class MissingAdapter(FakeAdapter):
+        async def get_video_details(self, bvid):
+            raise UpstreamError("unavailable", "fixture video removed", code=-404)
+
+    adapter = MissingAdapter(video, {1: Page(bvids, False, 2)})
+    worker = Collector(db, settings, lambda _: adapter)
+    job_id = worker.start([1], "full")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert job["state"] == "completed"
+    assert [row["bvid"] for row in job["checkpoints"]["1"]["unavailable"]] == bvids
+    assert db.clip(video["bvid"] + ":100")["availability_status"] == "unavailable"
+    assert db.one("SELECT bvid FROM videos WHERE bvid=?", (bvids[1],)) is None
 
 
 @pytest.mark.parametrize("nontext_tag", [2025, None])

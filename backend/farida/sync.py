@@ -242,12 +242,25 @@ class Collector:
         page_number = max(1, cp["page"] - 1)
         seen = set(cp["seen"])
         other_sources_seen = None
+
+        def seen_elsewhere(bvid):
+            nonlocal other_sources_seen
+            if other_sources_seen is None:
+                # Other checkpoints stay fixed while this source is being scanned.
+                other_sources_seen = {
+                    seen_id
+                    for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])
+                    for seen_id in checkpoint.get("seen", ())
+                }
+            return bvid in other_sources_seen
+
+        incremental = job["mode"] == "incremental"
         started_at = _aware_timestamp(job["started_at"])
         enumerated = set()
         kind = source["source_type"]
         check_total = kind == "songlist" or (job["mode"] == "full" and kind in {"uploader", "season", "series", "favorites"})
         first_total = None
-        limit = self.settings.discovery_pages if kind == "search" else 10000 if kind == 'songlist' else self.settings.incremental_pages if job["mode"] == "incremental" else 10000
+        limit = self.settings.discovery_pages if kind == "search" else 10000 if kind == 'songlist' else self.settings.incremental_pages if incremental else 10000
         while page_number <= limit:
             self.check_cancel(job)
             page = await adapter.list_entries(source, page_number)
@@ -277,12 +290,14 @@ class Collector:
                 if bvid in seen:
                     continue
                 self.check_cancel(job)
+                # A full scan can reuse only videos fetched by another source in this job.
+                check_cache = incremental or (started_at is not None and seen_elsewhere(bvid))
                 existing = self.db.one(
                     "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance, "
                     "(SELECT json_group_object(cid,part_number) FROM parts "
                     "WHERE video_bvid=videos.bvid AND active=1) AS active_parts "
                     "FROM videos WHERE bvid=?", (bvid,),
-                )
+                ) if check_cache else None
                 try:
                     available = existing is not None and existing["availability_status"] == "available"
                     fetched_at = _aware_timestamp(existing["fetched_at"]) if available else None
@@ -293,16 +308,9 @@ class Collector:
                         checked_at - fetched_at
                     ).total_seconds() < self.settings.stale_hours * 3600
                     # Song index updates can reuse verified part metadata regardless of age.
-                    use_cached = job["mode"] == "incremental" and available and (kind == "songlist" or fresh)
+                    use_cached = incremental and available and (kind == "songlist" or fresh)
                     if not use_cached and fetched_at is not None and started_at is not None and fetched_at >= started_at:
-                        if other_sources_seen is None:
-                            # Other checkpoints stay fixed while this source is being scanned.
-                            other_sources_seen = {
-                                seen_id
-                                for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])
-                                for seen_id in checkpoint.get("seen", ())
-                            }
-                        use_cached = bvid in other_sources_seen
+                        use_cached = seen_elsewhere(bvid)
                     if use_cached:
                         data = decode_metadata(existing["raw_metadata"])
                         use_cached = cached_video_matches_parts(data, bvid, json.loads(existing["active_parts"]))
@@ -325,7 +333,8 @@ class Collector:
                     if exc.category != "unavailable":
                         raise
                     cp["unavailable"].append({"bvid":bvid,**exc.as_dict()})
-                    if existing:
+                    # A skipped lookup may still have a catalog row. UPDATE ignores missing IDs.
+                    if existing or not check_cache:
                         self.db.execute("UPDATE videos SET availability_status='unavailable' WHERE bvid=?", (bvid,))
                     cp["seen"] = updated_seen_ids(cp["seen"], bvid)
                     cp["processed"] = len(cp["seen"])
