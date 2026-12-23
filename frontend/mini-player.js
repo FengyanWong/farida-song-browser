@@ -71,10 +71,16 @@ export class MiniPlayer {
       this.reserveSpace();
     } else if(visibilityOnly)return;
     if(!show)return;
-    const title=$('#player-title').textContent;
-    $('#mini-player-title').textContent=title;$('#mini-player-show').title='展开播放器：'+title;
-    $('#mini-player-show').setAttribute('aria-label','展开播放器：'+title);
-    $('#mini-player-position').textContent=$('#player-position').textContent;
+    // Pause, buffering and resume update controls without changing the current song.
+    if(this.trackGeneration!==this.player.generation){
+      this.trackGeneration=this.player.generation;
+      const title=$('#player-title').textContent,expand=$('#mini-player-show');
+      $('#mini-player-title').textContent=title;
+      expand.title='展开播放器：'+title;expand.setAttribute('aria-label',expand.title);
+      $('#mini-player-position').textContent=$('#player-position').textContent;
+      const original=$('#mini-player-original'),mainOriginal=$('#player-original');
+      original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
+    }
     $('#mini-player-status').textContent=$('#player-status').textContent;
     const toggle=$('#mini-player-toggle');toggle.textContent=this.player.failed?'重试':this.video.paused?'播放':'暂停';
     toggle.setAttribute('aria-label',this.player.failed?'重试播放':this.video.paused?'播放':'暂停');
@@ -83,8 +89,6 @@ export class MiniPlayer {
     $('#mini-player-prev').disabled=$('#player-prev').disabled;$('#mini-player-next').disabled=$('#player-next').disabled;
     // The pinned Play/Pause button may also be disabled while the next song loads.
     if(focused?.disabled && this.element.contains(focused)) $('#mini-player-show').focus({preventScroll:true});
-    const original=$('#mini-player-original'),mainOriginal=$('#player-original');
-    original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
     this.syncVolume();
   }
   syncVolume() {

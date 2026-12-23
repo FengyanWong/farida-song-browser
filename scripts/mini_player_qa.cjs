@@ -116,6 +116,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await nativeVideo.evaluate(video=>video.volume),.25);
     pass('Unmuting the mini-player restores the last audible volume set on the main player');
     assert.equal(await page.locator('video,audio').count(),1);assert.equal(await page.locator('#song-video').getAttribute('src'),firstSrc);assert.equal(plays.length,1);
+    const pinnedTitle=await page.locator('#mini-player-title').evaluateHandle(el=>el.firstChild);
     await page.locator('#mini-player-toggle').click();
     await page.waitForFunction(()=>document.querySelector('#song-video').paused&&document.querySelector('#mini-player-toggle').textContent==='播放');
     const volumeUpdates=await nativeVideo.evaluate(async video=>{
@@ -143,6 +144,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     assert.equal(await nativeVideo.evaluate(video=>video.paused),false,'Holding Enter must not undo Play');
     pass('Holding Enter on the pinned Play button resumes playback only once');
+    assert.ok(await pinnedTitle.evaluate(node=>node.isConnected));
+    await pinnedTitle.dispose();
+    pass('Pausing and resuming keep the pinned song title in place');
     async function holdToMiddle(selector){
       const before=plays.length;
       await page.locator(selector).focus();await page.keyboard.down('Enter');
@@ -153,6 +157,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     await holdToMiddle('#mini-player-next');
     await until(async()=>await page.locator('#mini-player-position').textContent()==='2 / 3');
+    assert.equal(await page.locator('#mini-player-title').textContent(),all[1].display_song_title);
+    assert.equal(await page.locator('#mini-player-original').getAttribute('href'),all[1].playback_url);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-next');
     await page.locator('#mini-player-prev').focus();await page.keyboard.down('Enter');
     await until(()=>plays.length===3);await ready();assert.equal(plays.at(-1),all[0].id);
