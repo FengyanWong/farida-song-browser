@@ -396,15 +396,23 @@ def test_pasted_part_uses_active_replacement_and_skips_unavailable(db, source, v
         'items': [], 'invalid': 0, 'duplicates': 0, 'missing': 0, 'unavailable': 2}
 
 
-def test_paste_skips_a_part_with_three_active_cids_and_keeps_other_parts(db, source, video):
+def test_copy_and_paste_skip_ambiguous_parts_and_keep_other_recordings(db, source, video):
     db.save_video(source, video, [])
     bvid = video['bvid']
     for cid in (333, 444):
         updated = deepcopy(video)
         updated['pages'][0]['cid'] = cid
         db.save_video(source, updated, [])
-    db.execute('UPDATE parts SET active=1 WHERE video_bvid=?', (bvid,))
     url = f'https://www.bilibili.com/video/{bvid}/'
+    # Archived versions can share a part number with their active replacement.
+    current, other = bvid + ':444', bvid + ':200'
+    assert db.playlist_copy_links([current]) == {'links': [url + '?p=1'], 'skipped': 0}
+    db.execute('UPDATE parts SET active=1 WHERE id=?', (bvid + ':333',))
+    # Even a single copied recording cannot be identified by this link anymore.
+    assert db.playlist_copy_links([current]) == {'links': [], 'skipped': 1}
+    db.execute('UPDATE parts SET active=1 WHERE video_bvid=?', (bvid,))
+    copied = db.playlist_copy_links([other, current, bvid + ':100', bvid + ':333', other])
+    assert copied == {'links': [url + '?p=2'] * 2, 'skipped': 3}
     result = db.resolve_playlist_links([bvid, url + '?p=3', url + '?p=2', bvid])
     assert [item['id'] for item in result.pop('items')] == [bvid + ':200']
     assert result == {'invalid': 0, 'duplicates': 1, 'missing': 1, 'unavailable': 1}

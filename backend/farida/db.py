@@ -1200,7 +1200,11 @@ class Database:
             FROM (
                 SELECT {PART_URL} AS link FROM json_each(?) requested
                 CROSS JOIN parts p ON p.id=requested.value JOIN videos v ON v.bvid=p.video_bvid
-                WHERE {PLAYABLE} ORDER BY requested.key
+                WHERE {PLAYABLE} AND NOT EXISTS(
+                    -- A part URL cannot distinguish two active CIDs after a restore.
+                    SELECT 1 FROM parts sibling WHERE sibling.video_bvid=p.video_bvid
+                    AND sibling.part_number=p.part_number AND sibling.active=1 AND sibling.rowid<>p.rowid
+                ) ORDER BY requested.key
             )"""
         with self.connect() as con:
             con.text_factory = bytes
