@@ -3,6 +3,7 @@ import codecs
 from collections import OrderedDict
 from threading import Lock
 import csv
+import io
 import json
 import secrets
 import sqlite3
@@ -72,6 +73,8 @@ def csv_cell(value):
 class DownloadResponse(StreamingResponse):
     """Own the completed spool until the HTTP download finishes or disconnects."""
 
+    chunk_size = 32 * 1024
+
     def __init__(self, stream, media_type, filename):
         self.stream = stream
         size = stream.seek(0, 2)
@@ -81,7 +84,7 @@ class DownloadResponse(StreamingResponse):
         })
 
     def chunks(self):
-        while chunk := self.stream.read(32 * 1024):
+        while chunk := self.stream.read(self.chunk_size):
             yield chunk
 
     async def __call__(self, scope, receive, send):
@@ -620,8 +623,10 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         filters = dict(q=q, status=status, source_id=source_id, uploader=uploader,
                        after=after, before=before, before_exclusive=before_exclusive,
                        bookmarked=bookmarked, sort=sort, grouped=grouped)
-        # Spool UTF-8 bytes once so downloads can send bounded chunks directly.
-        stream = tempfile.SpooledTemporaryFile(max_size=256 * 1024)
+        # After rollover, buffer at least one download chunk to batch small row writes.
+        stream = tempfile.SpooledTemporaryFile(
+            max_size=256 * 1024, buffering=max(io.DEFAULT_BUFFER_SIZE, DownloadResponse.chunk_size)
+        )
         try:
             with db.export_rows(format, **filters) as rows:
                 if format == "json":
