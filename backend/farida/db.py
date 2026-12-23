@@ -1495,17 +1495,24 @@ class Database:
         with self.connect() as con:
             con.execute("BEGIN")
             jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT, compact=compact)
-            counts = dict(con.execute(f"""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
-                SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
-                SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
-                SUM({BOOKMARK_FILTER}) AS bookmarked
-                FROM parts p JOIN annotations a ON p.id=a.clip_id LEFT JOIN user_state u ON p.id=u.clip_id WHERE p.active=1""").fetchone())
+            # Probe only starred clips, skipping user_state rows that just contain notes.
+            counts = dict(con.execute(f"""
+                SELECT COUNT(*) AS entries, COUNT(DISTINCT p.video_bvid) AS submissions,
+                       COUNT(*) FILTER (WHERE a.inclusion_status='included') AS included,
+                       COUNT(*) FILTER (WHERE a.inclusion_status='needs_review') AS needs_review,
+                       COUNT(*) FILTER (WHERE a.inclusion_status='excluded') AS excluded,
+                       COUNT(DISTINCT a.song_group) FILTER (WHERE a.song_group!='') AS song_groups,
+                       COUNT(u.clip_id) AS bookmarked
+                FROM parts p JOIN annotations a ON p.id=a.clip_id
+                LEFT JOIN user_state u INDEXED BY bookmarked_clips ON p.id=u.clip_id AND {BOOKMARK_FILTER}
+                WHERE p.active=1
+            """).fetchone())
             # Query plan hints only. Even if stale, the page query checks every filter and count.
             self._average_parts_per_upload = counts["entries"] / max(1, counts["submissions"])
             # Grouping all uploads pays off when several parts per upload are starred.
-            self._many_bookmarked_parts = (counts["bookmarked"] or 0) >= 4 * max(1, counts["submissions"])
+            self._many_bookmarked_parts = counts["bookmarked"] >= 4 * max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
-                                          if (counts[status] or 0) * 2 > counts["entries"]), None)
+                                          if counts[status] * 2 > counts["entries"]), None)
             # Only compare fetch times for accounts with more than one observed name.
             uploaders = list(dict_rows(con.execute("""
                 SELECT v.uploader_uid AS uid,
@@ -1519,8 +1526,7 @@ class Database:
             sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
             self._small_sources = {source["id"] for source in sources
                                    if source["submissions"] * 2 < counts["submissions"]}
-        return {**{k: v or 0 for k,v in counts.items()}, "uploaders": uploaders,
-                "sources": sources, "jobs": jobs}
+        return {**counts, "uploaders": uploaders, "sources": sources, "jobs": jobs}
 
     def job(self, job_id):
         row = self.one("SELECT * FROM sync_jobs WHERE id=?", (job_id,))

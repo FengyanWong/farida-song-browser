@@ -34,6 +34,27 @@ def test_existing_catalog_indexes_only_bookmarked_clips_and_keeps_notes(db, sour
     assert [(row["id"], row["notes"]) for row in items] == [(second, "保留备注")]
 
 
+def test_overview_counts_only_active_stars_and_distinct_nonempty_groups(db, source, video):
+    uploads = ("BV0000000001", "BV0000000002")
+    for bvid in uploads:
+        db.save_video(source, {**video, "bvid": bvid}, [])
+    first, second, third, archived = [f"{bvid}:{cid}" for bvid in uploads for cid in (100, 200)]
+    db.annotate([first, second], {"song_group": "Live"})
+    db.annotate([second], {"inclusion_status": "needs_review", "notes": "Keep"})
+    db.annotate([third], {"inclusion_status": "excluded"})
+    db.annotate([archived], {"song_group": "Old"})
+    db.bookmark(first, True)
+    db.bookmark(archived, True)
+    db.execute("UPDATE parts SET active=0 WHERE id=?", (archived,))
+
+    expected = dict(entries=3, submissions=2, included=1, needs_review=1, excluded=1, song_groups=1, bookmarked=1)
+    counts = db.overview(compact=True)
+    assert {key: counts[key] for key in expected} == expected
+    db.execute("UPDATE parts SET active=0")
+    empty = db.overview()
+    assert all(empty[key] == 0 for key in expected)
+
+
 def test_whole_video_search_counts_active_parts_outside_the_page_and_filter(db, source, video):
     video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
     db.save_video(source, video, [])
