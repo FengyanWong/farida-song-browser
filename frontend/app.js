@@ -921,7 +921,8 @@ function guardSourceUnload(event) {
 // Focus moves between the name field and the opener while Enter may still be held.
 $('#source-name').onkeydown=preventRepeatedEnter;
 $('#sources-view').addEventListener('keydown',event=>{
-  if(event.target.matches('#add-source,[data-edit-source]'))preventRepeatedEnter(event);
+  // A refresh can focus the opposite toggle action before Enter is released.
+  if(event.target.matches('#add-source,[data-edit-source],[data-toggle-source]'))preventRepeatedEnter(event);
 });
 $('#source-dialog').addEventListener('close',event=>{
   const dialog=event.currentTarget, active=document.activeElement;

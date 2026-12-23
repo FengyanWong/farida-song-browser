@@ -276,6 +276,17 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(await page.locator('#connection-label').textContent(),/本地运行/);
     assert.equal(await card(legacy).locator('[data-toggle-source]').textContent(),'启用');
     pass('Late poll successes and failures preserve newer manual updates; a current failed poll keeps the status and the next active poll recovers');
+    await toggle.focus();await page.keyboard.down('Enter');
+    await until(async()=>await toggle.textContent()==='停用' && await toggle.isEnabled());
+    assert.ok(await toggle.evaluate(button=>button===document.activeElement));
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.ok(await toggle.isEnabled(),'A repeated Enter must not start another source update');
+    assert.equal(await toggle.textContent(),'停用');
+    assert.equal(toggleWrites,2);
+    await page.keyboard.press('Enter');
+    await until(async()=>await toggle.textContent()==='启用' && await toggle.isEnabled());
+    assert.equal(toggleWrites,3);
+    pass('Holding Enter across a source refresh changes its enabled state once and a fresh press changes it back');
     await page.screenshot({path:path.join(output,'collection-status-desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sources page overflows mobile viewport');
