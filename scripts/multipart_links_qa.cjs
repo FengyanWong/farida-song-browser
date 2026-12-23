@@ -28,6 +28,9 @@ for cid,title in parts:
     db.annotate([video['bvid']+':'+str(cid)],{'display_song_title':title,'inclusion_status':'included'})
 if not changed:
     print(db.save_playlist('分P歌单',[video['bvid']+':'+str(cid) for cid in (100,300,200)])['id'])
+else:
+    # A legacy backup can store text in the part number column.
+    db.execute("UPDATE parts SET part_number='2 &amp; 3' WHERE cid='400'")
 `;
   const run = spawnSync(python,['-B','-X','utf8','-c',script,dataDir,reordered?'yes':'no'],{encoding:'utf8',windowsHide:true});
   assert.equal(run.status,0,run.stderr);
@@ -152,6 +155,14 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
     await archived.locator('[data-copy-clip]').click();
     await archived.waitForFunction(()=>document.querySelector('#toast').textContent.includes('当前不可用'));
     assert.deepEqual(await archived.evaluate(()=>window.copies),[]);
+    await archived.reload();
+    const part=archived.locator('[data-detail="'+bvid+':400"]');
+    const row=archived.locator('tr').filter({has:part});
+    assert.equal(await row.locator('.part-badge').textContent(),'P2 &amp; 3');
+    await part.click();
+    assert.match(await archived.locator('.detail-grid').textContent(),/P2 &amp; 3 · 丁歌 · CID 400/);
+    assert.equal(await archived.locator('[data-copy-clip]').count(),0);
+    console.log('Passed: the catalog and details preserve a restored part label as plain text without offering a broken link.');
     await editor.evaluate(()=>window.denyClipboard=true);
     await copy.click();
     await editor.locator('#playlist-copy-text').waitFor();
