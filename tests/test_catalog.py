@@ -15,6 +15,11 @@ from farida.db import Database, utc_timestamp
 
 
 def test_utc_timestamp_validates_and_preserves_fractional_precision():
+    clock = "2024-02-29T12:34:56"
+    assert utc_timestamp(clock + ".123400+00:00") == clock + ".123400+00:00"
+    assert utc_timestamp(clock + ".000000+00:00") == clock + "+00:00"
+    assert utc_timestamp(clock + ",123400+00:00") == clock + ".123400+00:00"
+    assert utc_timestamp("2024-02-29T24:00:00.123400+00:00") is None
     assert utc_timestamp("2024-02-29 12:34:56,123456700Z") == "2024-02-29T12:34:56.1234567+00:00"
     assert utc_timestamp("2024-02-29T12:34:56.1-00:00") == "2024-02-29T12:34:56.100000+00:00"
     assert utc_timestamp("2023-02-29T12:34:56+00:00") is None

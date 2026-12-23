@@ -370,8 +370,15 @@ def utc_timestamp(value):
         return None
     clock, fraction, offset = stamp.groups()
     try:
+        # Validate the app's UTC timestamps without rebuilding them. Zero fractions
+        # still need stripping so they sort equally with whole seconds from backups.
+        if offset == "+00:00" and "T" in clock and (
+            not fraction or (len(fraction) == 6 and fraction != "000000" and "." in value)
+        ):
+            datetime.fromisoformat(clock)
+            return value
         parsed = datetime.fromisoformat(clock + ("+00:00" if offset == "Z" else offset))
-        # Most catalog timestamps are already UTC. Reuse the validated clock text.
+        # Reuse the validated clock for other UTC spellings such as Z and -00:00.
         if parsed.tzinfo is timezone.utc:
             utc = clock.replace(" ", "T")
         else:
