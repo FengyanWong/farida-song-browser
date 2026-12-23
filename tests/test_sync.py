@@ -579,6 +579,30 @@ async def test_cancel_before_advancing_page_with_previously_seen_videos(db, sett
     assert adapter.video_calls == [first, second]
 
 
+@pytest.mark.parametrize("second_cached", [True, False])
+async def test_incremental_cancel_before_next_cache_lookup(db, settings, source, video, second_cached):
+    first, second = video["bvid"], "BV0000000002"
+    db.save_video(source, video, [])
+    if second_cached:
+        db.save_video(source, {**video, "bvid": second}, [])
+    adapter = FakeAdapter(video, {1: Page([first, second], False, 2)})
+    worker = Collector(db, settings, lambda _: adapter)
+    db.execute("""CREATE TRIGGER cancel_after_first AFTER UPDATE OF processed ON sync_jobs
+        WHEN OLD.processed=0 AND NEW.processed=1 BEGIN
+        UPDATE sync_jobs SET cancel_requested=1 WHERE id=NEW.id; END""")
+    job_id = worker.start([1], "incremental")["id"]
+    await worker.task
+    saved = db.job(job_id)
+    assert saved["state"] == "cancelled" and saved["checkpoints"]["1"]["seen"] == [first]
+    assert adapter.video_calls == []
+
+    worker.resume(job_id)
+    await worker.task
+    saved = db.job(job_id)
+    assert saved["state"] == "completed" and saved["processed"] == 2
+    assert adapter.video_calls == ([] if second_cached else [second])
+
+
 async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,video,source):
     db.save_video(source,video,["法里达","翻唱"])
     db.execute("UPDATE videos SET stats_fetched_at=? WHERE bvid=?", ("2020-01-02T00:00:00+00:00", video["bvid"]))

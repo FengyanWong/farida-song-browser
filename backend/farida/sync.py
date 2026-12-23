@@ -116,6 +116,19 @@ class Collector:
         if self.db.one("SELECT cancel_requested FROM sync_jobs WHERE id=?", (job["id"],))["cancel_requested"]:
             raise Cancelled()
 
+    def _cached_video_unless_cancelled(self, job, bvid):
+        # Read both in one connection. The left join keeps a cache miss distinct from cancellation.
+        row = self.db.one(
+            "SELECT videos.bvid,availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance, "
+            "(SELECT json_group_object(cid,part_number) FROM parts "
+            "WHERE video_bvid=videos.bvid AND active=1) AS active_parts "
+            "FROM sync_jobs LEFT JOIN videos ON videos.bvid=? "
+            "WHERE sync_jobs.id=? AND cancel_requested=0", (bvid, job["id"]),
+        )
+        if row is None:
+            raise Cancelled()
+        return row if row["bvid"] is not None else None
+
     async def close(self):
         if self.task and not self.task.done():
             job_id = self._interruptible_job
@@ -289,15 +302,13 @@ class Collector:
             for bvid in page.bvids:
                 if bvid in seen:
                     continue
-                self.check_cancel(job)
                 # A full scan can reuse only videos fetched by another source in this job.
                 check_cache = incremental or (started_at is not None and seen_elsewhere(bvid))
-                existing = self.db.one(
-                    "SELECT availability_status,fetched_at,raw_metadata,tags,stats_fetched_at,provenance, "
-                    "(SELECT json_group_object(cid,part_number) FROM parts "
-                    "WHERE video_bvid=videos.bvid AND active=1) AS active_parts "
-                    "FROM videos WHERE bvid=?", (bvid,),
-                ) if check_cache else None
+                if check_cache:
+                    existing = self._cached_video_unless_cancelled(job, bvid)
+                else:
+                    self.check_cancel(job)
+                    existing = None
                 try:
                     available = existing is not None and existing["availability_status"] == "available"
                     fetched_at = _aware_timestamp(existing["fetched_at"]) if available else None
