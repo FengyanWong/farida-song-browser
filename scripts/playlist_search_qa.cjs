@@ -216,6 +216,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       ['分Ｐ',['0','1','2','3','4','5']],['分Ｐ 月亮',['1','4']],['月亮',['1','4']]
     ]) {
       await page.locator('#player-queue-search').fill(query);
+      assert.equal(await page.locator('#player-queue-count').textContent(),expected.length+' / 6 首');
       assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),expected);
     }
     pass('Extending and shortening queue searches preserves original song positions and restores hidden matches');

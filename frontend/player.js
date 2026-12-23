@@ -376,8 +376,8 @@ export class PlaylistPlayer {
     // Typing usually leaves just one term to check, even in a longer search.
     const remaining=query.includes(' ') ? query.split(' ') : null;
     const first=remaining ? remaining.shift() : query;
-    // Reuse the previous indexes until the search actually rules out a song.
-    let matches=candidates && start===0 ? null : [];
+    // Keep the original list until the first miss. Appends always need explicit indexes.
+    let matches=start ? [] : null;
     const count=candidates?.length ?? items.length;
     for (let i=start;i<count;i++) {
       const index=candidates ? candidates[i] : i;
@@ -389,9 +389,12 @@ export class PlaylistPlayer {
         if(Object.isExtensible(item))Object.defineProperty(item,searchText,{value:text});
       }
       if (text.includes(first) && (!remaining || matchesTerms(text,remaining))) matches?.push(index);
-      else if (!matches) matches=candidates.slice(0,i);
+      else if (!matches) {
+        matches=candidates ? candidates.slice(0,i) : [];
+        if (!candidates) for (let j=0;j<i;j++) matches.push(j);
+      }
     }
-    return matches ?? candidates;
+    return matches ?? candidates ?? null;
   }
   setQueueTabStop(button) {
     if (this.queueTabStop === button) return;
@@ -414,10 +417,9 @@ export class PlaylistPlayer {
     const previousQuery=this.queueSearch.appliedQuery;
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
-    const indexes=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : undefined);
-    $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
+    const matches=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : undefined);
+    $('#player-queue-count').textContent=query?`${matches?.length ?? this.queue.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
-    const matches=indexes?.length===this.queue.length ? null : indexes;
     if (searchOnly && sameMatches(this.queueMatches,matches)) {
       // Clearing a search can leave every row intact while the playing song is offscreen.
       const current=!query && !hadFocus && this.queueButton(list,this.index);
@@ -1220,7 +1222,7 @@ export class PlaylistPlayer {
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
     if (searchOnly) {
-      this.editing.matches=indexes?.length===items.length ? null : indexes;
+      this.editing.matches=indexes;
       if (previous ? sameMatches(previous,indexes) : showsPlaylistResults(list,indexes,items.length)) return;
     }
     if (keep) {
