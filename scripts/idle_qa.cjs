@@ -216,6 +216,28 @@ async function until(test) {
     await pollOnce();
     assert.equal(clips,beforeEdit+1);
     console.log('Passed: the next healthy poll refreshes a saved title once even when all counts stay the same');
+    const search=page.locator('#search'), selected=page.locator('#clip-rows [data-select]').first();
+    await selected.check();
+    const beforeUndo=clips;
+    clipFailure=503;
+    await page.route(url=>url.pathname==='/api/clips',async route=>{
+      await search.fill('temporary');
+      await route.fallback();
+    },{times:1});
+    const failedRead=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/clips' && r.status()===503);
+    await page.evaluate(titleId=>{
+      const peer=new BroadcastChannel('farida-catalog');
+      peer.postMessage({titleId});peer.close();
+    },await selected.getAttribute('data-select'));
+    await (await failedRead).finished();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await search.fill('');
+    clipFailure=0;
+    await pollOnce();await pollOnce();
+    assert.equal(clips,beforeUndo+2);
+    assert.ok(await selected.isChecked() && await notice.isHidden());
+    await selected.uncheck();
+    console.log('Passed: undoing a search retains one retry for a failed background refresh and keeps the selection');
     const stars=page.locator('#clip-rows [data-bookmark]');
     overview.bookmarked=1;
     await stars.first().press('Enter');

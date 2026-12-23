@@ -398,10 +398,16 @@ async function loadClips({retry=false}={}) {
     clearCatalogError();
     return focusBeforeRender;
   } catch(error) {
-    if (request!==state.request || scope!==catalogScope(parameters())) return;
+    if (request!==state.request) return;
     // Retry stale rows once, but leave a failed page change for the user to retry.
     const displayedPage=scope===displayedCatalogScope ? state.clips?.page : undefined;
-    retryCatalog=!retry && (!displayedPage || displayedPage===state.page) && (error.status>=500 || error instanceof TypeError);
+    const canRetry=!retry && (error.status>=500 || error instanceof TypeError);
+    if (scope!==catalogScope(parameters())) {
+      // Undo can keep the current rows. A committed search clears this retry when it loads.
+      if (searchTimer!==undefined && displayedPage===state.page) retryCatalog=canRetry;
+      return;
+    }
+    retryCatalog=canRetry && (!displayedPage || displayedPage===state.page);
     state.page=displayedPage || 1;
     guardCatalogResults(scope);
     showCatalogError(error.message);
