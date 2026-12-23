@@ -129,10 +129,10 @@ def parse_source(value: str) -> dict:
     uid = numeric_id(parts[0]) if parsed.hostname == "space.bilibili.com" and parts else None
     kind, collection = "uploader", None
     if uid:
-        if len(parts) >= 3 and parts[1] == "lists":
-            # A pasted second ID must not silently retarget a saved source to the first one.
-            if any(segment.isdecimal() for segment in parts[3:]):
-                raise ValueError("链接路径中包含多个列表 ID，请只粘贴一个完整的列表链接")
+        if len(parts) >= 3 and "lists" in parts:
+            # Only /<uid>/lists/<id> identifies a list. A leftover /video prefix would select all uploads.
+            if len(parts) != 3 or parts[1] != "lists":
+                raise ValueError("列表链接路径有误，请重新复制完整的列表链接")
             kind = source_parameter("type", "series" if "sid" in query else "season")
             collection = numeric_id(parts[2])
             if kind not in LIST_BUSINESS_TYPES.values():
