@@ -942,10 +942,12 @@ function guardSourceUnload(event) {
 $('#source-form').addEventListener('keydown',event=>{
   if (!event.isComposing) preventRepeatedEnter(event);
 });
-$('#sources-view').addEventListener('keydown',event=>{
-  // A refresh can focus the opposite toggle action before Enter is released.
-  if(event.target.matches('#add-source,[data-edit-source],[data-toggle-source],[data-missing-links]'))preventRepeatedEnter(event);
-});
+// A scan can fail or a source toggle can reverse before Enter is released.
+for (const control of $$('#sync-button,#first-scan,#job-banner,#sources-view')) {
+  control.addEventListener('keydown',event=>{
+    if (event.target.matches('button')) preventRepeatedEnter(event);
+  });
+}
 $('#source-dialog').addEventListener('close',event=>{
   const dialog=event.currentTarget, active=document.activeElement;
   if (dialog.open) return;

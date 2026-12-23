@@ -225,6 +225,22 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     });
     await page.locator('#notice').filter({hasText:'QA prevents upstream collection'}).waitFor();
     assert.deepEqual(scanRequests,[{mode:'incremental',source_ids:[String(complete.id)]}]);
+    const scanAction=url=>url.pathname==='/api/sync' || url.pathname.endsWith('/resume');
+    let attempts=0;
+    await page.route(scanAction,route=>route.fulfill({status:503,json:{detail:'采集失败 '+(++attempts)}}));
+    const notice=page.locator('#notice');
+    for (const button of [page.locator('#sync-button'),card(complete).locator('[data-full-source]'),bannerButton]) {
+      const first=attempts+1;
+      await button.focus();await page.keyboard.down('Enter');
+      await notice.filter({hasText:'采集失败 '+first}).waitFor();
+      await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      assert.equal(await notice.textContent(),'采集失败 '+first);
+      await page.keyboard.press('Enter');
+      await notice.filter({hasText:'采集失败 '+(first+1)}).waitFor();
+    }
+    await page.unroute(scanAction);
+    assert.equal(attempts,6);
+    pass('Only a fresh Enter press retries a failed update, full scan or resume');
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
