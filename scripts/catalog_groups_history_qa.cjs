@@ -598,9 +598,18 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('[data-copy-clip]').click();
     await until(async()=>await page.evaluate(()=>window.copiedUrl)===canonical);
     await page.locator('#detail-dialog .close-dialog').click();
-    await page.locator('#search').fill('');
-    await until(async()=>await page.locator('#clip-rows [data-play]').count()===40);
     pass('Pasting a shared Bilibili link selects the saved clip and Copy Link returns its clean original URL');
+    const filterToggle=page.locator('#filter-button');
+    await filterToggle.focus();await holdEnter();
+    assert.equal(await filterToggle.getAttribute('aria-expanded'),'true');
+    const beforeReset=queries.length;
+    await page.locator('#reset-filters').focus();await holdEnter();
+    await until(async()=>await page.locator('#clip-rows [data-play]').count()===40);
+    assert.equal(await search.inputValue(),'');
+    assert.equal(queries.length,beforeReset+1);
+    await filterToggle.focus();await holdEnter();
+    assert.equal(await filterToggle.getAttribute('aria-expanded'),'false');
+    pass('Holding Enter toggles filters once and resetting a search sends one catalog request');
     const sortBy=async (column,sort,direction)=>{
       const heading=page.locator('th').filter({has:page.locator('button[data-first="'+column+'"]')});
       const control=heading.getByRole('button');
