@@ -113,7 +113,7 @@ export class PlaylistPlayer {
     };
     $('#player-skip-unavailable').onclick=()=>{this.skipUnavailable=!this.skipUnavailable;this.modeButtons();this.remember();};
     $('#player-repeat').onclick=()=>{this.repeat={off:'all',all:'one',one:'off'}[this.repeat];this.modeButtons();this.remember();};
-    for (const selector of ['#player-shuffle','#player-repeat','#player-skip-unavailable','#player-prev','#player-next'])
+    for (const selector of ['#player-shuffle','#player-repeat','#player-skip-unavailable','#player-prev','#player-next','#player-resume'])
       $(selector).onkeydown=preventRepeatedEnter;
     const remembered=$('#player-remembered');
     remembered.onclick=()=>this.resumeRemembered();

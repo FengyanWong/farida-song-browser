@@ -94,15 +94,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const resume=page.locator('#player-resume');
     for(const moveFocus of [false,true]){
       await page.locator('#song-video').evaluate(video=>{
-        video.play=async()=>{delete video.play;throw new DOMException('User gesture required','NotAllowedError');};
+        let blocked=0;
+        video.play=async()=>{
+          if(++blocked===2)delete video.play; // Block autoplay and the first manual attempt.
+          throw new DOMException('User gesture required','NotAllowedError');
+        };
       });
       await start();await resume.waitFor();
+      await resume.focus();await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      assert.ok(await page.locator('#song-video').evaluate(v=>v.paused),'Holding Enter must not retry a blocked Play request');
       if(moveFocus)await resume.evaluate(button=>button.addEventListener('click',()=>document.querySelector('#player-queue-search').focus(),{once:true}));
       await resume.press('Enter');await ready();await resume.waitFor({state:'hidden'});
       assert.equal(await page.evaluate(()=>document.activeElement.id),moveFocus?'player-queue-search':'player-toggle');
       await stop();
     }
-    pass('Resuming blocked playback keeps keyboard focus on Play/Pause unless the user moved to queue search');
+    pass('Blocked playback waits for a fresh Enter press and restores focus to Play/Pause unless the user moved to queue search');
 
     segments=2;const segmentHistory=history.length;await start();
     await page.waitForFunction(()=>{const v=document.querySelector('#song-video');return v.currentSrc.endsWith('_1')&&v.currentTime>.1;});
