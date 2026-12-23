@@ -147,6 +147,21 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await pinnedTitle.evaluate(node=>node.isConnected));
     await pinnedTitle.dispose();
     pass('Pausing and resuming keep the pinned song title in place');
+    const buffering=await nativeVideo.evaluate(async video=>{
+      const frame=()=>new Promise(requestAnimationFrame);
+      await frame();
+      const writes=[],messages=[];
+      const observer=new MutationObserver(records=>writes.push(...records.map(r=>r.target.id)));
+      observer.observe(document.querySelector('#mini-player'),{subtree:true,attributes:true,childList:true});
+      for(const type of ['waiting','playing']){
+        video.dispatchEvent(new Event(type));await frame();await frame();
+        messages.push(document.querySelector('#mini-player-status').textContent);
+      }
+      observer.disconnect();
+      return {writes,messages};
+    });
+    assert.deepEqual(buffering,{writes:['mini-player-status','mini-player-status'],messages:['正在缓冲…','正在播放']});
+    pass('Buffering and recovery update only the pinned status');
     async function holdToMiddle(selector){
       const before=plays.length;
       await page.locator(selector).focus();await page.keyboard.down('Enter');

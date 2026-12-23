@@ -81,12 +81,18 @@ export class MiniPlayer {
       const original=$('#mini-player-original'),mainOriginal=$('#player-original');
       original.href=mainOriginal.href;original.dataset.open=mainOriginal.dataset.open||'';
     }
-    $('#mini-player-status').textContent=$('#player-status').textContent;
-    const toggle=$('#mini-player-toggle');toggle.textContent=this.player.failed?'重试':this.video.paused?'播放':'暂停';
-    toggle.setAttribute('aria-label',this.player.failed?'重试播放':this.video.paused?'播放':'暂停');
+    // Buffering can change just the status while the same controls stay available.
+    const status=$('#mini-player-status'),message=$('#player-status').textContent;
+    if(status.textContent!==message)status.textContent=message;
+    const toggle=$('#mini-player-toggle'),label=this.player.failed?'重试播放':this.video.paused?'播放':'暂停';
+    if(toggle.getAttribute('aria-label')!==label){
+      toggle.textContent=this.player.failed?'重试':label;
+      toggle.setAttribute('aria-label',label);
+    }
     const focused=document.activeElement;
-    toggle.disabled=!!this.player.loading||$('#player-toggle').disabled;
-    $('#mini-player-prev').disabled=$('#player-prev').disabled;$('#mini-player-next').disabled=$('#player-next').disabled;
+    toggle.toggleAttribute('disabled',this.player.loading||$('#player-toggle').disabled);
+    $('#mini-player-prev').toggleAttribute('disabled',$('#player-prev').disabled);
+    $('#mini-player-next').toggleAttribute('disabled',$('#player-next').disabled);
     // The pinned Play/Pause button may also be disabled while the next song loads.
     if(focused?.disabled && this.element.contains(focused)) $('#mini-player-show').focus({preventScroll:true});
     this.syncVolume();
@@ -94,7 +100,9 @@ export class MiniPlayer {
   syncVolume() {
     const volume=Math.round(this.video.volume*100),muted=this.video.muted||this.video.volume===0;
     const slider=$('#mini-player-volume'),mute=$('#mini-player-mute');
-    slider.value=String(volume);slider.setAttribute('aria-valuetext',volume+'%'+(muted?'，已静音':''));
+    const valueText=volume+'%'+(muted?'，已静音':'');
+    if(slider.valueAsNumber!==volume)slider.valueAsNumber=volume;
+    if(slider.getAttribute('aria-valuetext')!==valueText)slider.setAttribute('aria-valuetext',valueText);
     if(mute.getAttribute('aria-pressed')===String(muted))return;
     mute.textContent=muted?'有声':'静音';mute.setAttribute('aria-label',muted?'取消静音':'静音');
     mute.setAttribute('aria-pressed',String(muted));
