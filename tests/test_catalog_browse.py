@@ -339,6 +339,22 @@ def test_grouped_title_sort_normalizes_each_recording_once(db, source, video, mo
         assert sorted(calls) == ["a曲", "Ｂ曲"]
 
 
+def test_literal_han_matches_skip_normalization(monkeypatch):
+    def unexpected(value):
+        pytest.fail(f"Normalized a literal match: {value}")
+
+    monkeypatch.setattr("farida.db.normalize_performer", unexpected)
+    assert catalog_matches("《月亮》", '["翻唱"]', "月亮")
+    assert catalog_matches("《月亮》", '["直播翻唱"]', "翻唱")
+
+
+def test_catalog_search_checks_normalized_aliases_and_decoded_tags():
+    assert not catalog_matches("法里達", "[]", "里達")
+    assert not catalog_matches("", '["法里達"]', "達")
+    assert catalog_matches("", json.dumps(["法里達"]), "法里达")
+    assert not catalog_matches("", '["月","亮"]', '月","亮')
+
+
 def test_catalog_search_reuses_only_the_last_tag_list_per_connection(db, monkeypatch):
     decoded = []
 
@@ -347,7 +363,8 @@ def test_catalog_search_reuses_only_the_last_tag_list_per_connection(db, monkeyp
         return normalized_tags(raw)
 
     monkeypatch.setattr("farida.db.normalized_tags", count_tags)
-    first, second = '["Ｆａｒｉｄａ", "月亮"]', '["太阳"]'
+    # Escaped characters require decoding even for exact matches.
+    first, second = json.dumps(["Ｆａｒｉｄａ", "月亮"]), json.dumps(["太阳"])
     sql = "SELECT catalog_matches(?, ?, ?)"
     with db.connect() as con:
         assert con.execute(sql, ("月亮", first, "月亮")).fetchone()[0]

@@ -134,7 +134,15 @@ def normalized_tags(tags_json):
     return normalize_performer(" ".join(json.loads(tags_json)))
 
 
+HAN_QUERY = re.compile(r"[\u4e00-\u9fff]+")
+
+
 def catalog_matches(text, tags_json, query, *, tag_text=normalized_tags):
+    # Literal Han text survives normalization except for 達 in 法里達.
+    # It can only occur inside tag strings, never in JSON syntax or escape sequences.
+    if not query.isascii() and isinstance(tags_json, str) and (query in text or query in tags_json):
+        if "達" not in query and HAN_QUERY.fullmatch(query):
+            return True
     if query in normalize_performer(text):
         return True
     return tags_json != "[]" and query in tag_text(tags_json)
