@@ -291,6 +291,11 @@ def test_resolve_pasted_links_locally_without_changing_playlists(settings, video
         imported = client.post(endpoint, json=separated).json()
         assert imported['invalid'] == 1
         assert imported['items'] == items
+        caption = '【' + '🎵' * 2046 + '】'
+        shared = (link + '?p=2&from=').ljust(2048, 'x')
+        split = client.post(endpoint, json={'links': [caption, shared, bvid]}).json()
+        assert split['items'] == items and split['invalid'] == 0
+        assert client.post(endpoint, json={'links': [caption + ' ' + shared]}).status_code == 422
         assert db.playlists() == []
         assert db.listening_history() == []
         assert client.post(endpoint, json={'links': []}).status_code == 422

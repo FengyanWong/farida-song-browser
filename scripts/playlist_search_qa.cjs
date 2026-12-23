@@ -821,7 +821,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       path.join(output,'数据','catalog.sqlite3'),'unavailable',unavailable.id.split(':')[0]],{encoding:'utf8',windowsHide:true});
     assert.equal(changed.status,0,changed.stderr);
     // A separate heading must not absorb the first link. An adjacent caption still forms one share.
-    const mixed=['【歌单 https://example.com/list】','  ','',copiedLinks[0],'【歌曲分享】',
+    const mixed=['【歌单 https://example.com/list】','  ','',copiedLinks[0],'【'+'歌'.repeat(2045)+'🎵】',
       ...copiedLinks.slice(1),'',copiedLinks[0],'🎵'.repeat(2048),'BV0000000000',unavailable.playback_url].join('\n');
     await pasted.fill(mixed);
     assert.equal(await importStatus.textContent(),'','A corrected paste clears the old length warning');

@@ -29,10 +29,13 @@ SHARE_TEXT = re.compile(rf"【([^\r\n]+)】{SHARE_SPACING}(?:\r?\n{SHARE_SPACING
 LINK_IN_TITLE = re.compile(r"://|(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
 
 
-def video_reference(query):
+def video_reference(query, *, caption=""):
     """Recognize a BV ID, a Bilibili video URL, or a titled clipboard share."""
-    if len(query) > 2048:
+    # Playlist imports limit each line separately, before joining a caption to its URL.
+    if len(query) > 2048 or len(caption) > 2048:
         return None
+    if caption:
+        query = caption + "\n" + query
     query = query.strip()
     if BVID.fullmatch(query):
         return query, None
@@ -75,7 +78,8 @@ def pasted_video_references(links, break_before=()):
             # A complete share can also end in 】 when its URL has a fragment.
             if next_line.lower().startswith(("https://", "http://")) and not SHARE_TEXT.fullmatch(line):
                 index += 1
-                line += "\n" + next_line
+                yield video_reference(next_line, caption=line)
+                continue
         yield video_reference(line)
 
 
