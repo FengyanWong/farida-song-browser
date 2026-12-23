@@ -135,7 +135,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     assert.equal(await nativeVideo.evaluate(video=>video.paused),false,'Holding Enter must not undo Play');
     pass('Holding Enter on the pinned Play button resumes playback only once');
-    await page.locator('#mini-player-next').press('Enter');await until(()=>plays.length===2);await ready();assert.equal(plays.at(-1),all[1].id);
+    async function holdToMiddle(selector){
+      const before=plays.length;
+      await page.locator(selector).focus();await page.keyboard.down('Enter');
+      await until(()=>plays.length>before);await ready();
+      await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      assert.equal(await page.locator('#player-position').textContent(),'2 / 3',selector+' skipped a song');
+      assert.deepEqual(plays.slice(before),[all[1].id]);
+    }
+    await holdToMiddle('#mini-player-next');
     await until(async()=>await page.locator('#mini-player-position').textContent()==='2 / 3');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'mini-player-next');
     await page.locator('#mini-player-prev').focus();await page.keyboard.down('Enter');
@@ -192,7 +200,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await remembered.evaluate(el=>document.activeElement===el),true);
     const uploadsBefore=queueUploads, readsBefore=fullReads;
     await remembered.click();await ready();
-    await page.locator('#player-next').click();await ready();
+    await holdToMiddle('#player-next');
+    await page.keyboard.press('Enter');await until(()=>plays.at(-1)===all[2].id);await ready();
+    await holdToMiddle('#player-prev');
+    pass('Holding Enter on track controls moves one song in the main and pinned players, and a fresh press advances again');
     for(const id of ['player-shuffle','player-repeat','player-skip-unavailable']){
       const mode=page.locator('#'+id);
       await mode.focus();

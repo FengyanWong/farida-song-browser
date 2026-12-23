@@ -6,11 +6,11 @@ export class MiniPlayer {
     this.player=mainPlayer;this.video=mainPlayer.video;
     this.main=$('#music-player');this.element=$('#mini-player');this.lastVolume=this.video.volume||1;
     this.sync=this.sync.bind(this);this.schedule=this.schedule.bind(this);
-    const toggle=$('#mini-player-toggle');
-    toggle.onclick=()=>$('#player-toggle').click();
-    toggle.onkeydown=preventRepeatedEnter;
-    $('#mini-player-prev').onclick=()=>$('#player-prev').click();
-    $('#mini-player-next').onclick=()=>$('#player-next').click();
+    for(const action of ['toggle','prev','next']){
+      const button=$('#mini-player-'+action);
+      button.onclick=()=>$('#player-'+action).click();
+      button.onkeydown=preventRepeatedEnter;
+    }
     const show=$('#mini-player-show');
     show.onclick=()=>this.showMain();
     show.onkeydown=preventRepeatedEnter;
