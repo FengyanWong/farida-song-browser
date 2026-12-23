@@ -997,25 +997,31 @@ class Database:
     def export_rows(self, format, *, sort="newest", grouped=False, **filters):
         where, args, reference, order = self.catalog_query(sort, **filters)
         extra_join = ""
-        # Text searches and large sources can match thousands of parts per upload.
+        count_args = ()
+        # Text, source and uploader filters can match thousands of parts per upload.
         # Keep indexed counts for narrower filters.
         broad_multipart = (self._average_parts_per_upload >= 2 and not reference
                            and filters.get("source_id") not in self._small_sources
-                           and not any(filters.get(key) for key in ("bookmarked", "uploader", "after", "before")))
+                           and not any(filters.get(key) for key in ("bookmarked", "after", "before")))
         if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
             # Count all active siblings once per upload, including those outside the filter.
             columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
-            extra_join = """ LEFT JOIN (
-                SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1
+            count_filter = ""
+            if uploader := filters.get("uploader"):
+                count_filter = " AND video_bvid IN (SELECT bvid FROM videos WHERE uploader_uid=?)"
+                count_args = (uploader,)
+            extra_join = f""" LEFT JOIN (
+                SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1{count_filter}
                 GROUP BY video_bvid HAVING COUNT(*)>1
             ) counts ON counts.video_bvid=p.video_bvid"""
         elif format == "json":
-            columns, column_args = page_columns(False, reference)
-            # Grouped exports filter in the ranking query before selecting the detail columns.
-            args = (*args, *column_args) if grouped else (*column_args, *args)
+            columns, count_args = page_columns(False, reference)
         else:
             columns = (f"{DISPLAY_TITLE},v.raw_title,v.uploader_name,v.published_at,"
                        "p.video_bvid,p.cid,p.part_number," + PLAYBACK_URL + ",a.inclusion_status," + CURATED_CREDIT)
+        if count_args:
+            # Grouped exports bind the ranking filters before the part counts.
+            args = (*args, *count_args) if grouped else (*count_args, *args)
         query = ordered_catalog_sql(columns, where, order, grouped, extra_join)
         with self.connect() as con:
             # The cursor holds one read snapshot until the export is completely spooled.
