@@ -175,6 +175,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Double-clicking a song title reads the queue once and Enter retries after a failed read');
     await checkSingleLookup(page.locator('#playlist-play'),base+'/api/playlists/'+savedId);
     pass('Double-clicking Play reads the saved playlist once and Enter retries after a failed read');
+    await checkSingleLookup(page.locator('#playlist-edit'),base+'/api/playlists/'+savedId);
+    pass('Double-clicking Edit reads the saved playlist once and Enter retries after a failed read');
 
     let releaseLookup;
     const gate=new Promise(resolve=>{releaseLookup=resolve;});

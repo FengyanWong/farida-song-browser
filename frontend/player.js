@@ -103,7 +103,7 @@ export class PlaylistPlayer {
     this.onEditRequested=onEditRequested;
     this.api=api;this.parameters=parameters;this.selectedClips=selectedClips;
     this.queue=[];this.index=-1;this.generation=0;this.queueRequest=0;this.segments=[];this.segment=0;this.editing=null;
-    this.playlistListRequest=0;this.editRequest=0;
+    this.playlistListRequest=0;this.pendingEdit=null;
     this.video=$('#song-video');this.preferencesReady=false;this.compact=false;
     this.shuffle=false;this.repeat='off';this.skipUnavailable=false;this.unavailable=new Set();this.logicalPlay=null;this.recoveryAttempts=0;this.resumePoint=null;this.visited=new Set();this.history=[];this.saveChain=Promise.resolve();
     $('#player-shuffle').onclick=()=>{
@@ -948,22 +948,29 @@ export class PlaylistPlayer {
       if (request===this.queueRequest) this.pendingQueueControl=null;
     }
   }
-  cancelPendingEdit() { ++this.editRequest; }
-  beginEditRequest() {
-    this.onEditRequested();
-    return ++this.editRequest;
-  }
+  cancelPendingEdit() { this.pendingEdit=null; }
   async editSelected(add=[]) {
-    const id=$('#playlist-select').value, request=this.beginEditRequest();
-    const current=()=>request===this.editRequest && id===$('#playlist-select').value &&
+    const select=$('#playlist-select'), option=select.selectedOptions[0], id=select.value;
+    if (!id) return this.edit(null,add);
+    // Edit and Add Selected share a read, but the latest click decides what to add.
+    if (this.pendingEdit?.option===option) {
+      this.pendingEdit.add=add;
+      return;
+    }
+    this.onEditRequested();
+    const request={option,add};
+    this.pendingEdit=request;
+    const current=()=>request===this.pendingEdit && id===select.value &&
       !document.querySelector('dialog[open]');
     try {
-      const result=id?await this.api('/api/playlists/'+id):null;
-      if(current()) this.edit(result,add);
+      const result=await this.api('/api/playlists/'+id);
+      if(current()) this.edit(result,request.add);
     } catch(error) {
       if (!current()) return;
       toast(error.message);
       if (error.status===404) this.loadPlaylists().catch(error=>toast(error.message));
+    } finally {
+      if (request===this.pendingEdit) this.cancelPendingEdit();
     }
   }
   notifyPlaylistChange() {this.playlistChannel?.postMessage('changed');}
@@ -1001,7 +1008,8 @@ export class PlaylistPlayer {
   }
   edit(list=null,add=[]) {
     if ($('#playlist-dialog').open) return;
-    this.beginEditRequest();
+    this.cancelPendingEdit();
+    this.onEditRequested();
     this.setDraft(list,add);
     $('#playlist-dialog').showModal();$('#playlist-name').focus();
     window.addEventListener('beforeunload', this.warnBeforeUnload);
