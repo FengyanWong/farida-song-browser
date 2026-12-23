@@ -719,6 +719,7 @@ async function toggleSource(button) {
   button.setAttribute('aria-disabled','true');
   try {
     const saved=await api('/api/sources/'+id,{method:'PATCH',body:JSON.stringify(data)});
+    clearActionError('toggleSource',id);
     // Keep the confirmed switch position even if the follow-up overview fails.
     const current=state.overview.sources.find(source=>source.id===id);
     if (current && current.canonical_url===saved.canonical_url && current.enabled!==saved.enabled) {
@@ -1255,7 +1256,7 @@ document.addEventListener('click',async event=>{
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){
     notice(error.message,true);toast(error.message);
-    const action=['detail','bookmark','cancel'].find(name=>button.dataset[name]);
+    const action=['detail','bookmark','cancel','toggleSource'].find(name=>button.dataset[name]);
     if(action) actionError={action,id:button.dataset[action],notice:$('#notice').firstChild,toast:$('#toast').firstChild};
     if(error.status===401)await accountLogin.requireLogin();
   }

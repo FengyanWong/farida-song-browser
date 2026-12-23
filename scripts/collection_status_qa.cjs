@@ -351,8 +351,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(await page.locator('#connection-label').textContent(),/本地运行/);
     assert.equal(await card(legacy).locator('[data-toggle-source]').textContent(),'启用');
     pass('Late poll successes and failures preserve newer manual updates; a current failed poll keeps the status and the next active poll recovers');
+    await page.route('**/api/sources/'+legacy.id,route=>route.fulfill({status:503,json:{detail:'暂时无法启用来源'}}),{times:1});
+    await toggle.press('Enter');
+    await notice.filter({hasText:'暂时无法启用来源'}).waitFor();
+    assert.equal(await toggle.textContent(),'启用');
+    assert.equal(await page.locator('#toast').textContent(),'暂时无法启用来源');
     await toggle.focus();await page.keyboard.down('Enter');
     await until(async()=>await toggle.textContent()==='停用' && await toggle.isEnabled());
+    assert.ok(await notice.isHidden(),'A successful retry must clear the failed source switch warning');
+    assert.ok(await page.locator('#toast').isHidden());
+    pass('Retrying a failed source switch clears its warning and toast when the change succeeds');
     assert.ok(await toggle.evaluate(button=>button===document.activeElement));
     await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     assert.ok(await toggle.isEnabled(),'A repeated Enter must not start another source update');
