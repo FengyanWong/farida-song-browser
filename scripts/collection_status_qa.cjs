@@ -385,6 +385,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await toggle.isEnabled(),'Releasing Space must not undo the switch already changed by Enter');
     assert.equal(toggleWrites,3);
     pass('Holding Enter across a source refresh changes its enabled state once and a fresh press changes it back');
+    failNextOverview=true;
+    await toggle.press('Enter');
+    await notice.filter({hasText:'来源已保存，列表暂时未能刷新。测试失败'}).waitFor();
+    assert.equal(await toggle.textContent(),'停用');
+    assert.ok(await page.locator('#toast').isHidden());
+    await deliver(await holdPoll(),{json:overview});
+    assert.ok(await notice.isHidden());
+    assert.equal(await toggle.textContent(),'停用');
+    assert.equal(toggleWrites,4);
+    pass('A failed overview after a saved switch clears on recovery without repeating the change');
     await page.screenshot({path:path.join(output,'collection-status-desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sources page overflows mobile viewport');

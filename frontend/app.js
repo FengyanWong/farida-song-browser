@@ -251,6 +251,10 @@ async function loadOverview() {
   optionList('#uploader-filter',o.uploaders,s=>s.uid,s=>s.name,'全部 UP 主');
   renderJob();if(state.view==='sources')renderSources();
 }
+// The server confirmed the change. Only the overview needs to be retried.
+function refreshAfterChange(message) {
+  return loadOverview().catch(error=>showOverviewError(message+error.message));
+}
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
 // Catalog edits and restores can change results without changing any overview counts.
 let catalogChannel;
@@ -580,8 +584,9 @@ async function toggleBookmark(button) {
     pendingBookmarks.delete(id);
     currentBookmarkButton(button)?.removeAttribute('aria-disabled');
   }
-  if (state.view==='catalog' && state.filter==='bookmarked') await Promise.all([loadOverview(),loadClips()]);
-  else await loadOverview();
+  const overview=refreshAfterChange('收藏状态已保存，统计暂时未能刷新。');
+  if (state.view==='catalog' && state.filter==='bookmarked') await Promise.all([overview,loadClips()]);
+  else await overview;
 }
 function groupToggleLabel(group,expanded) {
   return `${expanded?'收起':'展开'} ${group.title} 的 ${group.count} 个版本`;
@@ -724,6 +729,7 @@ function skippedVideos(checkpoints,key,openKeys) {
   }
   return `<details class="unavailable-videos"${openKeys.has(key)?' open':''}><summary data-skipped-key="${e(key)}">已跳过 ${items.size} 个不可访问视频</summary><ul>${rows}</ul><p>已保留来源记录，不影响其他视频的采集。</p></details>`;
 }
+const sourceRefreshWarning='来源已保存，列表暂时未能刷新。';
 const pendingSourceToggles=new Set();
 async function toggleSource(button) {
   const id=button.dataset.toggleSource;
@@ -742,7 +748,7 @@ async function toggleSource(button) {
       lastOverview=null;
       if (state.view==='sources') renderSources();
     }
-    await loadOverview();
+    await refreshAfterChange(sourceRefreshWarning);
   } catch(error) {
     if (error.category==='source_conflict') await loadOverview().catch(()=>{});
     throw error;
@@ -862,7 +868,7 @@ async function startSync({mode='incremental',sourceIds=[],resume}={}) {
       await api(`/api/sync/${resume}/resume`,{method:'POST'});
       clearActionError('resume',resume);
     } else await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});
-    await loadOverview();
+    await refreshAfterChange('采集任务已启动，进度暂时未能刷新。');
     if (!resume) toast('采集任务已启动，内容会逐条保存。');
   } catch(error) {
     if (resume) showActionError(error.message,'resume',resume);
@@ -1282,7 +1288,7 @@ document.addEventListener('click',async event=>{
       try {
         await api(`/api/sync/${button.dataset.cancel}/cancel`,{method:'POST'});
         clearActionError('cancel',button.dataset.cancel);
-        await loadOverview();
+        await refreshAfterChange('已提交取消请求，进度暂时未能刷新。');
       } finally {button.removeAttribute('aria-disabled');}
     }
     if(button.dataset.resume)await startSync({resume:button.dataset.resume});
@@ -1477,8 +1483,7 @@ $('#source-form').onsubmit=async event=>{
     }
   }
   toast('来源已保存。');
-  try {await loadOverview();}
-  catch(error){showOverviewError('来源已保存，列表暂时未能刷新。'+error.message);}
+  await refreshAfterChange(sourceRefreshWarning);
 };
 let searchShortcutHeld=false;
 document.addEventListener('keydown',event=>{
