@@ -4,7 +4,14 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 export function preventRepeatedEnter(event) {
   if (event.key==='Enter' && event.repeat) event.preventDefault();
 }
-export function escape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const htmlSpecial = /[&<>"']/g;
+const htmlEntities = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'};
+const htmlEntity = char => htmlEntities[char];
+export function escape(value) {
+  const text = String(value ?? '');
+  // Most titles and uploader names can be used unchanged.
+  return text.search(htmlSpecial) < 0 ? text : text.replace(htmlSpecial, htmlEntity);
+}
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 export function avatarInitial(name) {
   if (!name) return '';
