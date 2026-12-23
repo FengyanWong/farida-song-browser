@@ -214,6 +214,27 @@ def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db
     assert links == {"100": video_url + "?p=1", "200": "", "300": video_url + "?p=2"}
 
 
+def test_restored_duplicate_part_numbers_keep_both_recordings_without_guessing_links(db, source, video, tmp_path):
+    video["pages"].append({"cid": 300, "page": 3, "part": "第三首", "duration": 60})
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    next(part for part in backup["tables"]["parts"] if part["cid"] == "300")["part_number"] = 2
+    restore_backup(db, backup)
+    bvid = video["bvid"]
+    url = f"https://www.bilibili.com/video/{bvid}/?p="
+    expected = {"100": url + "1", "200": None, "300": None}
+    write_public_catalog(db.path, tmp_path)
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        assert {row["cid"]: row["url"] or None for row in csv.DictReader(stream)} == expected
+    with db.export_rows("json", status="all") as rows:
+        assert {row["cid"]: row["playback_url"] for row in rows} == expected
+    assert db.playback_target(bvid + ":200")["playback_url"] is None
+    ids = [bvid + ":" + cid for cid in expected]
+    assert [row["id"] for row in db.saved_queue(ids, compact=True)] == ids[:1]
+    db.save_video(source, video, [])
+    assert [row["playback_url"] for row in db.saved_queue(ids, compact=True)] == [url + str(n) for n in (1, 2, 3)]
+
+
 def test_public_csv_keeps_invalid_parts_without_linking_to_a_different_part(db, source, video, tmp_path):
     db.save_video(source, video, [])
     db.execute("UPDATE parts SET part_number='2#other' WHERE cid='100'")

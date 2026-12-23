@@ -266,16 +266,15 @@ SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.sourc
 OVERVIEW_JOB_LIMIT = 10
 
 # Restored rows can contain text or fractions even in an INTEGER column.
-PLAYABLE = ("p.active=1 AND v.verification_status='verified' AND v.availability_status='available' "
-            f"AND typeof(p.part_number)='integer' AND p.part_number BETWEEN 1 AND {MAX_PART_NUMBER} "
-            "AND valid_bvid(p.video_bvid)")
+# A part URL cannot distinguish two active CIDs, even if a restored annotation is missing.
+PLAYABLE = f"""p.active=1 AND v.verification_status='verified' AND v.availability_status='available'
+    AND typeof(p.part_number)='integer' AND p.part_number BETWEEN 1 AND {MAX_PART_NUMBER}
+    AND valid_bvid(p.video_bvid) AND NOT EXISTS(
+        SELECT 1 FROM parts sibling WHERE sibling.video_bvid=p.video_bvid
+        AND sibling.part_number=p.part_number AND sibling.active=1 AND sibling.rowid<>p.rowid
+)"""
 PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
 PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
-# A part URL cannot distinguish two active CIDs, even if a restored annotation is missing.
-LINKABLE = f"""{PLAYABLE} AND NOT EXISTS(
-    SELECT 1 FROM parts sibling WHERE sibling.video_bvid=p.video_bvid
-    AND sibling.part_number=p.part_number AND sibling.active=1 AND sibling.rowid<>p.rowid
-)"""
 
 # A missing caption still needs a visible label. Keep grouping based on actual song titles.
 DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
@@ -1234,7 +1233,7 @@ class Database:
             SELECT json_object('links', json_group_array(link), 'skipped', ? - count(*))
             FROM (
                 SELECT {PART_URL} AS link {REQUESTED_PARTS_FROM}{CLIP_METADATA_JOINS}
-                WHERE {LINKABLE} ORDER BY requested.key
+                WHERE {PLAYABLE} ORDER BY requested.key
             )"""
         with self.connect() as con:
             con.text_factory = bytes
@@ -1263,8 +1262,7 @@ class Database:
             # Look up each requested (video, part number) pair directly.
             # A previously archived CID can share a part number with its replacement.
             sql = f"""
-                SELECT {QUEUE_FIELDS},CASE WHEN {LINKABLE} THEN {PART_URL} END AS playback_url,
-                       requested.key AS ordinal
+                SELECT {QUEUE_COLUMNS}, requested.key AS ordinal
                 FROM json_each(?) requested CROSS JOIN parts p
                 ON p.video_bvid=json_extract(requested.value,'$[0]')
                 AND p.part_number=json_extract(requested.value,'$[1]'){CLIP_METADATA_JOINS}"""

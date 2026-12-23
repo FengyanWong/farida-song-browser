@@ -5,6 +5,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+from collections import Counter
 from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
@@ -141,6 +142,7 @@ def write_public_catalog(database_path, output_dir):
     tables = snapshot["tables"]
     videos = {row["bvid"]: row for row in tables["videos"]}
     linked = {bvid for bvid in videos if valid_bvid(bvid)}
+    active_numbers = Counter((p["video_bvid"], p["part_number"]) for p in tables["parts"] if p["active"] == 1)
     annotations = {row["clip_id"]: row for row in tables["annotations"]}
     credited = set()
     missing_titles = {}
@@ -166,7 +168,8 @@ def write_public_catalog(database_path, output_dir):
             annotation = annotations.get(part["id"], {})
             bvid = video["bvid"]
             playable = (bvid in linked and part["active"] == 1 and video["verification_status"] == "verified"
-                        and video["availability_status"] == "available" and valid_part_number(part["part_number"]))
+                        and video["availability_status"] == "available" and valid_part_number(part["part_number"])
+                        and active_numbers[bvid, part["part_number"]] == 1)
             write({
                 "song_title": annotation.get("display_song_title") or f"{video['raw_title']} · P{part['part_number']}",
                 "original_title": video["raw_title"],
