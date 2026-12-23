@@ -182,6 +182,23 @@ def test_public_export_keeps_a_restored_part_without_an_annotation(db, source, v
     assert seed_new_catalog(tmp_path / "seeded.sqlite3", tmp_path / "catalog.json")
 
 
+@pytest.mark.parametrize("uid", ["²", "0394803911", "0", "9" * 21])
+def test_restored_invalid_uploader_id_keeps_clips_without_reusing_owner(db, source, video, tmp_path, uid):
+    db.save_video(source, video, [])
+    backup = export_backup(db)
+    backup["tables"]["videos"][0]["uploader_uid"] = uid
+    restore_backup(db, backup)
+
+    write_public_catalog(db.path, tmp_path)
+    target = tmp_path / "seeded.sqlite3"
+    assert seed_new_catalog(target, tmp_path / "catalog.json")
+    seeded = Database(target)
+    cached = json.loads(seeded.one("SELECT raw_metadata FROM videos")["raw_metadata"])
+    assert cached["owner"]["mid"] is None and cached["pages"] == []
+    clip = seeded.clip(video["bvid"] + ":200")
+    assert clip["uploader_uid"] == uid and clip["playback_url"].endswith("?p=2")
+
+
 @pytest.mark.parametrize("bad_id", ["BV1br4y1R7BP?p=2#", "BV1br4y1R7B!", "BV1br4y1R7BP\x00suffix"])
 def test_restored_invalid_video_id_keeps_clips_without_publishing_links(db, source, video, tmp_path, bad_id):
     db.save_video(source, video, [])

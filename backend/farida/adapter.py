@@ -81,11 +81,14 @@ def pagination_count(value) -> int:
     raise UpstreamError("schema", "Invalid pagination count")
 
 
+def valid_numeric_id(value) -> bool:
+    return type(value) in (int, str) and re.fullmatch(r"[1-9][0-9]{0,19}", str(value)) is not None
+
+
 def numeric_id(value) -> str:
-    text = str(value)
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", text):
+    if not valid_numeric_id(value):
         raise ValueError("请输入有效的数字 UID 或合集 ID")
-    return text
+    return str(value)
 
 
 def decode_link_ampersands(value: str) -> str:
@@ -177,7 +180,7 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Video identity missing or mismatched")
     owner = data.get("owner")
     pages = data.get("pages")
-    if (not isinstance(owner, dict) or not str(owner.get("mid", "")).isdigit()
+    if (not isinstance(owner, dict) or not valid_numeric_id(owner.get("mid"))
             or not isinstance(owner.get("name"), str) or not owner["name"]
             or not isinstance(pages, list) or not pages):
         raise UpstreamError("schema", "Video uploader or part metadata missing")
@@ -218,9 +221,9 @@ def cached_video_matches_parts(data, bvid, active_parts):
 
 def video_has_uploader(data: dict, uid: str) -> bool:
     """Match the primary owner or an explicit coauthor in video-detail metadata."""
-    uid = str(uid)
-    if not re.fullmatch(r"[1-9][0-9]{0,19}", uid):
+    if not valid_numeric_id(uid):
         return False
+    uid = str(uid)
     owner = data.get("owner")
     if isinstance(owner, dict) and str(owner.get("mid")) == uid:
         return True

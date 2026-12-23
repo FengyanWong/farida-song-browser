@@ -10,7 +10,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import cached_video_matches_parts, numeric_id, valid_bvid, valid_part_number
+from .adapter import cached_video_matches_parts, valid_bvid, valid_numeric_id, valid_part_number
 from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags
 from .songlist import URL as SONGLIST_URL
 
@@ -39,11 +39,7 @@ def _public_staff(staff):
     if not isinstance(staff, list):
         return credits
     for member in staff:
-        if not isinstance(member, dict) or type(member.get("mid")) not in (int, str):
-            continue
-        try:
-            numeric_id(member["mid"])
-        except ValueError:
+        if not isinstance(member, dict) or not valid_numeric_id(member.get("mid")):
             continue
         name = member.get("name")
         credits.append({"mid": member["mid"], "name": name if isinstance(name, str) else ""})
@@ -80,6 +76,7 @@ def public_snapshot(database_path):
         video["tags"] = repaired_tags.get(video["bvid"], video["tags"])
         original = decode_metadata(video["raw_metadata"])
         statistics = decode_metadata(video["statistics"])
+        uid = video["uploader_uid"]
         # Reconstruct the small public response needed by cache reuse. Do not
         # publish arbitrary fields returned to an authenticated Bilibili client.
         metadata = {
@@ -87,7 +84,7 @@ def public_snapshot(database_path):
             "desc": video["description"], "pic": video["thumbnail_url"],
             "pubdate": int(datetime.fromisoformat(video["published_at"]).timestamp()),
             "duration": video["duration_seconds"],
-            "owner": {"mid": int(video["uploader_uid"]), "name": video["uploader_name"]},
+            "owner": {"mid": int(uid) if valid_numeric_id(uid) else None, "name": video["uploader_name"]},
             "pages": original.get("pages"),
             "staff": _public_staff(original.get("staff")),
             "stat": {key: statistics.get(key)

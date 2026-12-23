@@ -70,6 +70,7 @@ async def test_scan_start_validates_all_sources_and_keeps_requested_order(db, se
 @pytest.mark.parametrize("malformed", [
     {"owner": "unknown"}, {"pages": [None]}, {"pages": [{"cid": 100, "page": 1, "part": ["caption"]}]},
     {"title": ["title"]}, {"owner": {"mid": 210887872, "name": ["uploader"]}}, {"desc": ["description"]},
+    {"owner": {"mid": "²", "name": "UP 主"}, "staff": [{"mid": 210887872}]},
     {"pubdate": True}, {"pubdate": -62_135_596_801}, {"pubdate": 253_402_300_800},
     {"pages": [{"cid": 100, "page": 1_000_000_000}]}, {"pages": [{"cid": 100, "page": 2**63}]},
 ])
