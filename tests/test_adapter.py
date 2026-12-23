@@ -7,6 +7,7 @@ from farida.adapter import BilibiliAdapter, UpstreamError, parse_source, sign_wb
 @pytest.mark.parametrize("url,kind",[("394803911","uploader"),("https://space.bilibili.com/394803911","uploader"),("https://space.bilibili.com/1/lists/2?type=season","season"),("https://space.bilibili.com/1/channel/seriesdetail?sid=2","series"),("https://space.bilibili.com/1/favlist?fid=2","favorites")])
 def test_source_routes(url,kind):
     assert parse_source(url)["source_type"]==kind
+    assert parse_source(f"\t{url}\r\n") == parse_source(url)
 
 
 def test_list_link_with_only_a_matching_sid_keeps_its_series_identity():
@@ -34,9 +35,15 @@ def test_source_links_from_html_preserve_identity_and_conflict_checks(separator)
             parse_source(copied + separator + conflict)
 
 
-@pytest.mark.parametrize("uid", ["UID: 394803911", "uid　394803911", "ＵＩＤ：３９４８０３９１１", "３９４８０３９１１"])
+@pytest.mark.parametrize("uid", ["UID: 394803911", "UID:\t394803911", "uid　394803911", "ＵＩＤ：３９４８０３９１１", "３９４８０３９１１"])
 def test_labelled_uid_has_the_same_canonical_source(uid):
     assert parse_source(uid) == parse_source("394803911")
+
+
+@pytest.mark.parametrize("path", ["123\t456", "123/lists/4\n56?type=season", "123/favlist?fid=45\r6"])
+def test_source_links_do_not_join_ids_across_cells_or_lines(path):
+    with pytest.raises(ValueError):
+        parse_source("https://space.bilibili.com/" + path)
 
 
 @pytest.mark.parametrize("url",["UID: 01", "UID: 1 UID: 2", "UID: https://example.com/1", "http://127.0.0.1:8000/","https://evil.com/123","https://space.bilibili.com.evil.com/123","https://user@space.bilibili.com/123","https://space.bilibili.com/123?fid=nan","file:///etc/passwd","0","-1"])

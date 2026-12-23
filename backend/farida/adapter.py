@@ -105,6 +105,9 @@ def parse_source(value: str) -> dict:
     if labelled_uid:
         uid = numeric_id(unicodedata.normalize("NFKC", labelled_uid[1]))
         return {"source_type": "uploader", "uid": uid, "collection_id": None, "canonical_url": f"https://space.bilibili.com/{uid}"}
+    # urlsplit removes tabs and line breaks, which can join two pasted IDs into one.
+    if "\t" in value or "\r" in value or "\n" in value:
+        raise ValueError("来源链接中含有制表符或换行，请只复制一个完整链接")
     parsed = urlsplit(decode_link_ampersands(value))
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port or parsed.hostname not in {"space.bilibili.com", "www.bilibili.com"}:
         raise ValueError("仅接受 HTTPS 哔哩哔哩个人空间、合集、列表或收藏夹链接")
