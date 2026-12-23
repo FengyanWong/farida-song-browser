@@ -613,6 +613,11 @@ export class PlaylistPlayer {
       }
       if(!choices.length&&this.repeat==='all'){
         this.visited=new Set([this.index]);
+        // With no skipped songs, draw directly from every position except the current one.
+        if(this.queue.length>1&&(!this.skipUnavailable||!this.unavailable.size)){
+          const pick=Math.floor(Math.random()*(this.queue.length-1));
+          return pick<this.index?pick:pick+1;
+        }
         for(let i=0;i<this.queue.length;i++){
           if(i!==this.index&&allowed(i))choices.push(i);
         }

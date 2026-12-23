@@ -220,6 +220,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.ok(await page.locator(target).evaluate(el=>document.activeElement===el),control+' lost keyboard focus');
     }
     pass('Keyboard playback keeps focus on a chosen song and moves to Play/Pause when Previous or Next reaches the end');
+    await page.locator('#player-shuffle').click();
+    await page.locator('#player-repeat').click();
+    for(const index of [0,1,0,1]){
+      await startClick('#player-next');
+      assert.equal(requests.at(-1),saved.items[index].id);
+    }
+    await page.locator('#player-repeat').click();await page.locator('#player-repeat').click();
+    await page.locator('#player-shuffle').click();
+    pass('A two-song queue never repeats the current song when starting a new shuffle cycle');
     await startClick('#player-prev');
     await playAllDuring(async()=>{
       await video.evaluate(v=>{v.loop=false;});
