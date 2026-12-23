@@ -88,16 +88,18 @@ async def test_download_releases_tempfile_on_disconnect(settings):
     assert response.stream.closed
 
 
-def test_download_write_failure_closes_file_and_reports_reason(settings, monkeypatch):
+@pytest.mark.parametrize("operation", ["write", "seek"])
+def test_download_write_failure_closes_file_and_reports_reason(settings, monkeypatch, operation):
     app_module = import_module("farida.app")
 
-    class DiskFull(io.BytesIO):
-        def write(self, data):
-            raise OSError("simulated full disk")
+    def disk_full(*args):
+        raise OSError("simulated full disk")
 
     with TestClient(create_app(settings, scan_on_start=False, preview_mode=True)) as client:
-        stream = DiskFull()
-        monkeypatch.setattr(app_module.tempfile, "TemporaryFile", lambda: stream)
+        # Buffered writes can first fail when seeking to measure the download.
+        stream = io.BytesIO()
+        monkeypatch.setattr(stream, operation, disk_full)
+        monkeypatch.setattr(app_module.tempfile, "TemporaryFile", lambda **kwargs: stream)
         response = client.get("/api/backup")
         assert response.status_code == 507 and "磁盘空间" in response.json()["detail"]
         assert stream.closed

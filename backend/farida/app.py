@@ -74,6 +74,8 @@ class DownloadResponse(StreamingResponse):
     """Own the completed spool until the HTTP download finishes or disconnects."""
 
     chunk_size = 32 * 1024
+    # Batch small row writes to disk for both catalog exports and manual backups.
+    buffer_size = max(io.DEFAULT_BUFFER_SIZE, chunk_size)
 
     def __init__(self, stream, media_type, filename):
         self.stream = stream
@@ -623,10 +625,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         filters = dict(q=q, status=status, source_id=source_id, uploader=uploader,
                        after=after, before=before, before_exclusive=before_exclusive,
                        bookmarked=bookmarked, sort=sort, grouped=grouped)
-        # After rollover, buffer at least one download chunk to batch small row writes.
-        stream = tempfile.SpooledTemporaryFile(
-            max_size=256 * 1024, buffering=max(io.DEFAULT_BUFFER_SIZE, DownloadResponse.chunk_size)
-        )
+        stream = tempfile.SpooledTemporaryFile(max_size=256 * 1024, buffering=DownloadResponse.buffer_size)
         try:
             with db.export_rows(format, **filters) as rows:
                 if format == "json":
@@ -741,7 +740,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
     def backup():
         with ExitStack() as cleanup:
             try:
-                stream = cleanup.enter_context(tempfile.TemporaryFile())
+                stream = cleanup.enter_context(tempfile.TemporaryFile(buffering=DownloadResponse.buffer_size))
                 write_backup(db, stream)
                 response = DownloadResponse(stream, "application/json", "farida-backup.json")
             except OSError as error:
