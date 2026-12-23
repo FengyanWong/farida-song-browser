@@ -327,6 +327,12 @@ def utc_timestamp(value):
     return utc + ("." + digits.ljust(6, "0") if digits else "") + "+00:00"
 
 
+def source_time_key(stamp):
+    # Keep the old text ordering only when none of the restored times have a known instant.
+    instant = utc_timestamp(stamp)
+    return instant is not None, instant or stamp
+
+
 def repaired_video_tags(con):
     candidates = con.execute("""
         SELECT bvid,tags,EXISTS (SELECT 1 FROM json_each(tags) WHERE type!='text') AS mixed
@@ -574,7 +580,7 @@ class Database:
     def _read_collection_status(self, con, source, recent_jobs):
         job = self._latest_source_job(con, source, recent_jobs)
         successful = [source.get(key) for key in ('last_refresh_at','last_complete_scan_at','last_discovery_at') if source.get(key)]
-        last_success = max(successful, key=lambda stamp: utc_timestamp(stamp) or stamp, default=None)
+        last_success = max(successful, key=source_time_key, default=None)
         result = {'state': 'idle', 'last_success_at': last_success,
                   'last_attempt_at': None, 'finished_at': None, 'processed': 0, 'added_clips': None,
                   'added_included': None, 'skipped': 0, 'error': None, 'job_id': None, 'mode': None,

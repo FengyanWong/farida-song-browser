@@ -23,6 +23,18 @@ def test_last_success_after_restore_compares_source_timestamps_by_instant(db):
     assert status(db)['last_success_at'] == source['last_complete_scan_at']
 
 
+@pytest.mark.parametrize("invalid", ["unknown", "2027-02-29T00:00:00Z", "2027-01-01T00:00:00"])
+def test_restored_scan_time_cannot_hide_a_valid_refresh(db, invalid):
+    backup = export_backup(db)
+    source = next(row for row in backup["tables"]["sources"] if row["id"] == 1)
+    source["last_complete_scan_at"] = invalid
+    source["last_refresh_at"] = "2026-01-02T23:50:00-10:00"
+    restore_backup(db, backup)
+
+    assert status(db)["last_success_at"] == source["last_refresh_at"]
+    assert db.source(1)["last_complete_scan_at"] == invalid
+
+
 async def test_new_counts_repeat_new_part_and_overlap(db, settings, video):
     adapter=FakeAdapter(video)
     worker=Collector(db,settings,lambda _:adapter)
