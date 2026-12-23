@@ -74,6 +74,24 @@ def test_backup_history_roundtrip_and_recovery(db, source, video):
     assert recovery['tables']['listening_history'][0]['last_played_at'] == changed_time
 
 
+def test_restored_history_keeps_a_song_without_its_annotation_until_repaired(db, source, video):
+    db.save_video(source, video, [])
+    clip = video['bvid'] + ':200'
+    db.record_listening(clip)
+    original = db.listening_history()[0]
+    backup = export_backup(db)
+    annotations = backup['tables']['annotations']
+    backup['tables']['annotations'] = [row for row in annotations if row['clip_id'] != clip]
+    restore_backup(db, backup)
+
+    assert db.listening_history() == [{
+        **original, 'display_song_title': video['title'] + ' · P2', 'playback_url': None,
+    }]
+    assert db.playback_target(clip) is None
+    db.save_video(source, video, [])
+    assert db.listening_history() == [original]
+
+
 def test_restored_history_uses_absolute_times_for_display_and_retention(db, source, video):
     video['pages'] = [{**video['pages'][0], 'cid': i, 'page': i} for i in range(1, 102)]
     db.save_video(source, video, [])
