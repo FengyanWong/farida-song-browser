@@ -1217,6 +1217,7 @@ function scheduleSearch() {
   clearTimeout(searchTimer);
   if (searchTimer!==undefined && scope===displayedCatalogScope && state.page===state.clips?.page && !catalogLoadError) {
     searchTimer=undefined;
+    if (refreshCatalog && !polling) loadClips();
     return;
   }
   searchTimer = setTimeout(filtersChanged, 250);
@@ -1375,8 +1376,11 @@ async function poll() {
     if (overview.status==='rejected') throw overview.reason;
     if (document.hidden || state.stopping) return;
     if (state.view === 'catalog') {
-      if (previousOverview !== state.overview || (refreshCatalog && searchTimer===undefined)) await loadClips();
-      else if (retryCatalog && searchTimer===undefined) await loadClips({retry:true});
+      // Let the pending search or its undo refresh the catalog without applying a partial query.
+      if (previousOverview !== state.overview) refreshCatalog=true;
+      if (searchTimer!==undefined) return;
+      if (refreshCatalog) await loadClips();
+      else if (retryCatalog) await loadClips({retry:true});
     }
   } catch {
     if (state.stopping) return;

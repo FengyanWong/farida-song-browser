@@ -554,6 +554,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('#bulk-bar').evaluate(bar=>bar.inert),false);
     assert.equal(queries.length,readsBeforeUndo);
     pass('Undoing a search before it runs keeps the current page and selection without another request');
+    const changedOverview=await api('/api/overview?compact=true');
+    changedOverview.included=Number(await page.locator('#nav-included').textContent())+1;
+    await page.route(url=>url.pathname==='/api/overview',async route=>{
+      await search.fill('temporary');
+      await route.fulfill({json:changedOverview});
+    },{times:1});
+    const refreshed=catalogResponse();
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(n=>document.querySelector('#nav-included').textContent===String(n),changedOverview.included);
+    await search.fill('');
+    await refreshed;
+    await delay(350);
+    assert.deepEqual(queries.slice(readsBeforeUndo),[null]);
+    assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
+    assert.equal(await selectedSong.isChecked(),true);
+    pass('A background update during a reverted search refreshes the selected page once without sending the draft');
     await search.focus();
     const ime=await context.newCDPSession(page);
     const compose=text=>ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
