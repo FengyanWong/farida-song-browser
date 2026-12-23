@@ -988,7 +988,7 @@ function showSource(source) {
   window.addEventListener('beforeunload',guardSourceUnload);
 }
 const detailDialog = $('#detail-dialog');
-let detailEditor=null;
+let detailEditor=null,detailError;
 function annotationChanges(editor) {
   return Object.fromEntries([...new FormData(editor.form)].filter(([field,value])=>editor.original[field]!==value));
 }
@@ -1052,6 +1052,12 @@ async function showDetail(button) {
   // A restored title made only of line breaks appears empty in a single-line input.
   form.elements.namedItem('display_song_title').required=!!detailEditor.original.display_song_title;
   detailDialog.showModal();
+  if (detailError?.id===id) {
+    // A later action may have replaced either message, even with the same text.
+    if (detailError.notice?.isConnected) notice('');
+    if (detailError.toast?.isConnected) $('#toast').hidden=true;
+    detailError=null;
+  }
   window.addEventListener('beforeunload',guardDetailUnload);
 }
 async function saveAnnotation(editor, patch, message, {automaticTitle=false}={}) {
@@ -1210,7 +1216,11 @@ document.addEventListener('click',async event=>{
     if(button.dataset.fullSource)await startSync({mode:'full',sourceIds:[button.dataset.fullSource]});
     if(button.dataset.editSource)showSource(state.overview.sources.find(s=>s.id===button.dataset.editSource));
     if(button.dataset.toggleSource)await toggleSource(button);
-  }catch(error){notice(error.message,true);toast(error.message);if(error.status===401)await accountLogin.requireLogin();}
+  }catch(error){
+    notice(error.message,true);toast(error.message);
+    if(button.dataset.detail) detailError={id:button.dataset.detail,notice:$('#notice').firstChild,toast:$('#toast').firstChild};
+    if(error.status===401)await accountLogin.requireLogin();
+  }
 });
 document.addEventListener('submit',async event=>{
   if(event.target.id!=='annotation-form')return;event.preventDefault();

@@ -237,10 +237,14 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await detailReads[0].fulfill({status:503,json:{detail:'片段详情读取失败'}});
     await until(async()=>detailReads.length>1 || await page.locator('#toast').textContent()==='片段详情读取失败');
     assert.equal(detailReads.length,1);
+    assert.equal(await page.locator('#notice').textContent(),'片段详情读取失败');
     await page.unroute(detailUrl);
     await page.keyboard.press('Enter');await dialog.waitFor();
     assert.equal(await form.getAttribute('data-id'),clipA);
     await dialog.locator('.close-dialog').click();
+    assert.ok(await page.locator('#notice').isHidden());
+    assert.ok(await page.locator('#toast').isHidden());
+    pass('Reopening the song after a failed Details read clears its warning and toast');
     pass('Double-clicking Details reads the clip once and Enter retries after a failed read');
     async function checkDetailsAfterNavigation(navigate) {
       const id=await firstDetails.first().getAttribute('data-detail'), pending=await holdDetailReply(id);
