@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from copy import deepcopy
 from threading import Barrier
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from farida.app import create_app
 from farida.backup import export_backup, restore_backup
 from farida.classifier import classify
 from farida.db import Database, utc_timestamp
+from farida.metadata import decode_metadata
 
 
 def test_utc_timestamp_validates_and_preserves_fractional_precision():
@@ -476,6 +478,20 @@ def test_bulk_review_preserves_each_clips_manual_fields(db, source, video):
         ["inclusion_status"], ["display_song_title", "inclusion_status"], ["inclusion_status"]]
     assert all(clip["classification_reason"] == "用户手动确认" for clip in clips)
     assert clips[1]["display_song_title"] == "手动歌名"
+
+
+def test_multipart_refresh_reuses_manual_fields_but_keeps_each_decision(db, source, video):
+    db.save_video(source, video, [])
+    first, second = (video["bvid"] + suffix for suffix in (":100", ":200"))
+    db.annotate([first, second], {"inclusion_status": "excluded"})
+    db.annotate([second], {"inclusion_status": "needs_review"})
+    video["pages"][0]["part"] = "新歌名"
+    with patch("farida.db.decode_metadata", wraps=decode_metadata) as decode:
+        db.save_video(source, video, [])
+        decode.assert_called_once_with('["inclusion_status"]')
+    assert db.clip(first)["display_song_title"] == "新歌名"
+    assert db.clip(first)["inclusion_status"] == "excluded"
+    assert db.clip(second)["inclusion_status"] == "needs_review"
 
 
 def test_multipart_parent_song_does_not_replace_other_parts(db,source,video):

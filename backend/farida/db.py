@@ -871,6 +871,8 @@ class Database:
                 SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason,a.classification_version
                 FROM parts p LEFT JOIN annotations a ON a.clip_id=p.id WHERE p.video_bvid=?
             """, (bvid,))}
+            # Bulk reviews repeat the same field names. Cache the eight combinations of title, group and status.
+            decode_fields = lru_cache(maxsize=8)(decode_metadata) if len(unseen_parts) > 1 else decode_metadata
             for part in data["pages"]:
                 # Public snapshots can represent an omitted caption as JSON null.
                 if part.get("part") is None:
@@ -893,7 +895,7 @@ class Database:
                     added_clips += 1
                     added_included += int(status == "included")
                 if previous is not None and previous["manual_fields"] is not None:
-                    manual = decode_metadata(previous["manual_fields"])
+                    manual = decode_fields(previous["manual_fields"])
                     if "display_song_title" in manual:
                         title = previous["display_song_title"]
                     if "inclusion_status" in manual:
