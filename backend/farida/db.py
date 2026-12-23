@@ -12,7 +12,8 @@ from urllib.parse import parse_qs
 
 from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, valid_bvid, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
-                         matches_required_tags, mentions_performer, normalize, normalize_performer, song_title_and_quote)
+                         matches_required_tags, mentions_performer, normalize, normalize_performer,
+                         singing_in_title_or_tags, song_title_and_quote)
 from .metadata import decode_metadata, encode
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
@@ -837,6 +838,9 @@ class Database:
                 if is_singing_collection(classification_source):
                     break
             required_tags_match = matches_required_tags(classification_source, tags)
+            shared_singing = None
+            if len(data["pages"]) > 1 and required_tags_match and not is_singing_collection(classification_source):
+                shared_singing = singing_in_title_or_tags(data, tags)
             # Old CIDs stay stored so annotations/bookmarks can survive a later reappearance.
             unseen_parts = {row["id"]: row for row in con.execute("""
                 SELECT p.id,a.manual_fields,a.display_song_title,a.inclusion_status,a.classification_reason,a.classification_version
@@ -858,7 +862,7 @@ class Database:
                 curated = match_curated(part.get("part", ""))
                 title,status,reason,version = classify(data,part,tags,classification_source,
                                                       curated_song=curated, performer_mentioned=performer_mentioned,
-                                                      required_tags_match=required_tags_match)
+                                                      required_tags_match=required_tags_match, shared_singing=shared_singing)
                 previous = unseen_parts.pop(clip_id, None)
                 if previous is None:
                     added_clips += 1

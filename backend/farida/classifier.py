@@ -67,7 +67,13 @@ def matches_required_tags(source, tags):
     return all(isinstance(tag, str) and normalize(tag) in actual for tag in source.get("required_tags", []))
 
 
-def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None, required_tags_match=None):
+def singing_in_title_or_tags(video, tags):
+    # Singing keywords never span the spaces separating the title, caption and tags.
+    return bool(SINGING_SIGNAL.search(normalize(" ".join([video["title"], *tags]))))
+
+
+def classify(video, part, tags, source, *, curated_song=None, performer_mentioned=None, required_tags_match=None,
+             shared_singing=None):
     title = video["title"]
     part_title = part.get("part", "")
     multipart = len(video["pages"]) > 1
@@ -80,9 +86,12 @@ def classify(video, part, tags, source, *, curated_song=None, performer_mentione
         performer_mentioned = mentions_performer(video, tags)
     local = normalize(part_title if multipart else title)
     collection = is_singing_collection(source)
-    singing_signal = quoted or collection or bool(
-        SINGING_SIGNAL.search(normalize(title + " " + part_title + " " + " ".join(tags)))
-    )
+    if quoted or collection:
+        singing_signal = True
+    elif multipart and shared_singing is not None:
+        singing_signal = shared_singing or bool(SINGING_SIGNAL.search(local))
+    else:
+        singing_signal = bool(SINGING_SIGNAL.search(normalize(title + " " + part_title + " " + " ".join(tags))))
     negative = bool(NON_SINGING_SIGNAL.search(local))
     if negative and quoted:
         # In a caption such as 法里达翻唱《Reaction》, the format label is outside the song title.

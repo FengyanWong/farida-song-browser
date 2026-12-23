@@ -358,6 +358,28 @@ def test_discovery_only_rechecks_required_tags_once_per_video_refresh(db, video,
             assert db.clip(f"{video['bvid']}:{part['cid']}")["inclusion_status"] == status
 
 
+def test_multipart_singing_signals_share_tags_but_keep_caption_evidence_local(db, source, video, monkeypatch):
+    video.update(title="法里达 现场记录", desc="")
+    video["pages"][0]["part"] = "钢琴弹唱"
+    video["pages"][1]["part"] = "聊天"
+    video["pages"].append({"cid": 300, "page": 3, "part": "夜に駆ける"})
+    normalize = classifier.normalize
+    scanned = []
+
+    def record(value):
+        if "现场录音" in value:
+            scanned.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr(classifier, "normalize", record)
+    for tags, expected in [(["现场录音"], ["included", "excluded", "needs_review"]),
+                           (["现场录音", "ＣＯＶＥＲ"], ["included", "needs_review", "included"])]:
+        scanned.clear()
+        db.save_video(source, video, tags)
+        assert len(scanned) == 2  # Once for performer credits and once for singing keywords.
+        assert [db.clip(f"{video['bvid']}:{part['cid']}")["inclusion_status"] for part in video["pages"]] == expected
+
+
 def test_classifier_ambiguity_and_search_tags(video,source):
     talking=deepcopy(video);talking["title"]="法里达 聊天《月亮代表我的心》";talking["pages"]=talking["pages"][:1]
     assert classify(talking,talking["pages"][0],[],source)[1]=="needs_review"
