@@ -1126,6 +1126,7 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#listening-history-dialog .close-dialog').first().click();
     assert.equal((await api('/api/playlists/'+playlistId)).items.length,50);
     const legacy=structuredClone(snapshot);legacy.version=1;delete legacy.tables.listening_history;
+    legacy.tables.annotations.find(row=>row.clip_id===clipA).display_song_title='\r\n';
     await restoreFromUI(legacy,'legacy-v1.json');
     assert.equal((await api('/api/listening-history')).items.length,0);
     assert.equal((await api('/api/overview')).entries,94);
@@ -1145,6 +1146,22 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal((await api('/api/listening-history')).items.length,0);
     assert.equal(recoveryChecks,2);await page.locator('#account-toggle').click();
     pass('Restoring exposes the latest pre-restore backup in the account menu only on demand; downloading preserves the current catalog');
+
+    await page.locator('[data-group="0"]').click();
+    await openDetail(clipA);await expand();
+    assert.equal(await titleInput.inputValue(),'');
+    await note.fill('恢复后添加的备注');
+    assert.ok(await form.evaluate(el=>el.checkValidity()),'An unchanged imported title must allow note edits');
+    await save.click();await dialog.waitFor({state:'hidden'});
+    assert.deepEqual(mutations.at(-1),{notes:'恢复后添加的备注'});
+    const annotated=await api(detailPath(clipA));
+    assert.equal(annotated.notes,'恢复后添加的备注');
+    assert.equal(annotated.display_song_title,'\r\n');
+    await openDetail(clipA);await expand();await autoTitle.click();await autoTitle.waitFor({state:'hidden'});
+    await titleInput.fill('');
+    assert.ok(await titleInput.evaluate(el=>el.validity.valueMissing),'Clearing the replacement title must still be invalid');
+    await dialog.locator('.close-dialog').click();
+    pass('Notes save without changing a restored line-break-only title and a replacement title is required again');
 
     await page.screenshot({path:path.join(output,'groups-desktop.png'),fullPage:false});
     await api('/api/listening-history','POST',{clip_id:historyIds[0]});

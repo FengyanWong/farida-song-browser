@@ -997,6 +997,8 @@ async function showDetail(id) {
   const form=el.querySelector('#annotation-form');
   form.elements.namedItem('notes').value=clip.notes;
   detailEditor={id,form,original:Object.fromEntries(new FormData(form)),saving:false,returnFocus:catalogFocus(state.clips.page)};
+  // A restored title made only of line breaks appears empty in a single-line input.
+  form.elements.namedItem('display_song_title').required=!!detailEditor.original.display_song_title;
   detailDialog.showModal();
   window.addEventListener('beforeunload',guardDetailUnload);
 }
@@ -1047,6 +1049,7 @@ async function saveAnnotation(editor, patch, message, {automaticTitle=false}={})
         editor.original.display_song_title=automaticValue;
         if (titleInput.value===submittedTitle) titleInput.value=automaticValue;
       }
+      if (renamed) titleInput.required=!!editor.original.display_song_title;
       const hasDraft=hasAnnotationChanges(editor);
       if (automaticTitle || hasDraft) {
         // The user can keep typing during a save. Preserve edits newer than the submitted values.
