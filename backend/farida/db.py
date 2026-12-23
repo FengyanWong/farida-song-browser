@@ -290,9 +290,10 @@ QUEUE_COLUMNS = QUEUE_FIELDS + "," + PLAYBACK_URL
 PLAYABLE_QUEUE_COLUMNS = QUEUE_FIELDS + "," + KNOWN_PLAYABLE_URL
 QUEUE_SELECT = "SELECT " + QUEUE_COLUMNS + CLIP_FROM
 
-# Only combine a long queue with its small checkpoint when a caller reads it.
-PLAYER_STATE_SQL = """SELECT s.id, CASE WHEN p.id IS NULL THEN s.value
- ELSE json_patch(s.value,p.value) END AS value FROM playback_state s
+# A new queue starts with an empty checkpoint. Avoid rewriting all its IDs until progress changes.
+PLAYER_STATE_VALUE = """CASE WHEN p.value IS NULL OR p.value='{}' THEN s.value
+ ELSE json_patch(s.value,p.value) END"""
+PLAYER_STATE_SQL = f"""SELECT s.id, {PLAYER_STATE_VALUE} AS value FROM playback_state s
  LEFT JOIN playback_progress p ON s.id=p.id WHERE s.id=1"""
 
 CURATED_CREDIT = "EXISTS(SELECT 1 FROM curated_songs cs WHERE cs.bvid=v.bvid) AS has_curated_credit"
@@ -1204,11 +1205,12 @@ class Database:
     def resume_state(self, *, summary):
         # Removing clip_ids before applying the small checkpoint avoids sending the whole
         # array through Python just to show the current song and preferences at startup.
-        value = "json_remove(s.value,'$.clip_ids')" if summary else "s.value"
+        value = ("json_patch(json_remove(s.value,'$.clip_ids'),COALESCE(p.value,'{}'))"
+                 if summary else PLAYER_STATE_VALUE)
         with self.connect() as con:
             con.execute("BEGIN")
             row = con.execute(f"""
-                SELECT json_patch({value},COALESCE(p.value,'{{}}')) AS value,
+                SELECT {value} AS value,
                        CASE WHEN json_type(s.value,'$.clip_ids[0]') IS NOT NULL THEN
                          COALESCE(p.queue_key,json_array(json_extract(s.value,'$.name'),json_extract(s.value,'$.clip_ids')))
                        END AS queue_identity
