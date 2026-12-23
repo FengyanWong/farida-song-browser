@@ -146,6 +146,24 @@ def test_export_uses_one_snapshot(db, source, video):
 
 
 @pytest.mark.parametrize("format", ["csv", "json"])
+def test_large_unicode_export_streams_bounded_utf8_chunks(settings, video, format):
+    app = create_app(settings, scan_on_start=False)
+    db = app.state.db
+    db.initialize()
+    db.save_video(db.source(1), video, [])
+    db.execute("UPDATE videos SET raw_title=?", ("月🎵" * 20000,))
+    items = db.clips()["items"]
+    expected = expected_csv(items) if format == "csv" else JSONResponse(items).body
+    assert len(expected) > 256 * 1024  # Exercise the disk-backed spool.
+    endpoint = next(route.endpoint for route in app.routes if route.path == "/api/export")
+    response = endpoint(format=format)
+    with response.stream:
+        chunks = list(response.chunks())
+    assert all(isinstance(chunk, bytes) and len(chunk) <= 32 * 1024 for chunk in chunks)
+    assert b"".join(chunks) == expected
+
+
+@pytest.mark.parametrize("format", ["csv", "json"])
 async def test_export_closes_spool_on_disconnect(settings, format):
     app = create_app(settings, scan_on_start=False)
     app.state.db.initialize()
@@ -168,7 +186,7 @@ async def test_export_closes_spool_on_disconnect(settings, format):
 def test_export_closes_spool_on_query_failure(settings, monkeypatch, format):
     app_module = importlib.import_module("farida.app")
     app = create_app(settings, scan_on_start=False)
-    stream = app_module.tempfile.SpooledTemporaryFile(mode="w+", encoding="utf-8", newline="")
+    stream = app_module.tempfile.SpooledTemporaryFile()
     monkeypatch.setattr(app_module.tempfile, "SpooledTemporaryFile", lambda **kwargs: stream)
 
     def bad_rows(*_, **kwargs):

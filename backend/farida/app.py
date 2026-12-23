@@ -1,4 +1,5 @@
 import asyncio
+import codecs
 from collections import OrderedDict
 from threading import Lock
 import csv
@@ -612,20 +613,20 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         filters = dict(q=q, status=status, source_id=source_id, uploader=uploader,
                        after=after, before=before, before_exclusive=before_exclusive,
                        bookmarked=bookmarked, sort=sort, grouped=grouped)
-        stream = tempfile.SpooledTemporaryFile(max_size=256 * 1024, mode="w+", encoding="utf-8", newline="")
+        # Spool UTF-8 bytes once so downloads can send bounded chunks directly.
+        stream = tempfile.SpooledTemporaryFile(max_size=256 * 1024)
         try:
             with db.export_rows(format, **filters) as rows:
                 if format == "json":
                     encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-                    stream.write("[")
+                    stream.write(b"[")
                     for index, entry in enumerate(rows):
                         if index:
-                            stream.write(",")
-                        stream.write(encoder.encode(entry))
-                    stream.write("]")
+                            stream.write(b",")
+                        stream.write(encoder.encode(entry).encode("utf-8"))
+                    stream.write(b"]")
                     return DownloadResponse(stream, "application/json", "farida-clips.json")
-                stream.write("\ufeff")
-                writer = csv.writer(stream)
+                writer = csv.writer(codecs.getwriter("utf-8-sig")(stream))
                 writer.writerow(("display_song_title", "raw_title", "uploader_name", "published_at", "video_bvid",
                                  "cid", "part_number", "playback_url", "inclusion_status", "songlist_attribution",
                                  "songlist_url"))
