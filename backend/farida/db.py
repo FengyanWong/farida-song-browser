@@ -330,7 +330,7 @@ def utc_timestamp(value):
 def repaired_video_tags(con):
     candidates = con.execute("""
         SELECT bvid,tags,EXISTS (SELECT 1 FROM json_each(tags) WHERE type!='text') AS mixed
-        FROM videos WHERE CASE WHEN json_valid(tags) THEN
+        FROM videos WHERE tags!='[]' AND CASE WHEN json_valid(tags) THEN
             json_type(tags)='array' AND (mixed OR tags GLOB ?)
         END
     """, (r"*\u[dD][89a-fA-F]???*",))

@@ -555,6 +555,8 @@ async def test_refresh_reuses_fresh_metadata_without_fake_timestamp(db,settings,
 @pytest.mark.parametrize("repair_on", ["restore", "reopen"])
 async def test_repaired_tag_arrays_keep_cached_clips_usable(db, settings, video, source, repair_on):
     bvid = video["bvid"]
+    untagged = "BV0000000001"
+    db.save_video(source, {**video, "bvid": untagged}, [])
     db.save_video(source, video, [])
     clip_id = bvid + ":200"
     db.bookmark(clip_id, True)
@@ -562,11 +564,12 @@ async def test_repaired_tag_arrays_keep_cached_clips_usable(db, settings, video,
     mixed = encode([tags[0], None, *tags[1:], {"label": "broken-tag-marker"}])
     if repair_on == "restore":
         backup = export_backup(db)
-        backup["tables"]["videos"][0]["tags"] = mixed
+        next(row for row in backup["tables"]["videos"] if row["bvid"] == bvid)["tags"] = mixed
         restore_backup(db, backup)
     else:
-        db.execute("UPDATE videos SET tags=?", (mixed,))
+        db.execute("UPDATE videos SET tags=? WHERE bvid=?", (mixed, bvid))
         db.initialize()
+    assert db.clip(untagged + ":100")["tags"] == []
     assert db.clip(clip_id)["tags"] == tags
     adapter = FakeAdapter(video)
     worker = Collector(db, settings, lambda _: adapter)
