@@ -297,7 +297,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const list=page.locator('#missing-links-list'), status=page.locator('#missing-links-status'), more=page.locator('#missing-links-more');
     assert.equal(await page.getByRole('button',{name:'查看待补全链接'}).count(),1);
     assert.deepEqual(missingRequests,[]);
-    await action.click();
+    await action.focus();await holdEnter();
+    assert.ok(await dialog.isVisible(),'Holding Enter should leave missing links open');
     const real=await(await fetch(base+missingPath+'?limit=40')).json();
     await until(async()=>/已显示|当前没有/.test(await status.textContent()));
     assert.equal(await list.locator('li').count(),real.items.length);
@@ -348,9 +349,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await list.locator('li').nth(0).locator('small').textContent(),'原唱：原唱 1');
     assert.equal(await list.locator('li').nth(1).locator('small').count(),0);
     assert.doesNotMatch(await list.textContent(),/CLANNADOR|UP 主|上传时间/);
-    await more.click();await until(async()=>await more.textContent()==='重试');
+    await more.focus();await page.keyboard.down('Enter');
+    await until(async()=>await more.textContent()==='重试');
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
     assert.equal(await status.textContent(),'读取失败测试');assert.equal(await list.locator('li').count(),40);
-    await more.click();await until(async()=>await list.locator('li').count()===80);
+    assert.deepEqual(requested,[null,cursors[1]]);
+    await page.keyboard.press('Enter');await until(async()=>await list.locator('li').count()===80);
     assert.equal(await list.locator('li a').nth(40).evaluate(el=>el===document.activeElement),true);
     for(const count of [120,122]){
       await more.click();await until(async()=>await list.locator('li').count()===count);
@@ -359,7 +363,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.ok(await more.isHidden());assert.equal(await status.textContent(),'已显示 122 条');
     assert.deepEqual(await list.locator('a').evaluateAll(nodes=>nodes.map(a=>a.href)),entries.map(item=>item.url));
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
-    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await dialog.locator('.close-dialog').focus();await holdEnter();
+    assert.ok(await dialog.isHidden(),'Holding Enter on Close should not reopen missing links');
+    pass('Holding Enter opens or closes missing links once and a failed page waits for a fresh press to retry');
     await page.unroute(pattern,pages);
     pass('Missing-link pagination preserves exact signed cursors and zero across retries, keeps distinct entries, and focuses the next page');
 

@@ -769,6 +769,8 @@ async function loadMissingLinks() {
     if (view===missingLinksView) more.removeAttribute('aria-disabled');
   }
 }
+// Opening, closing and loading more can all move focus before Enter is released.
+missingLinksDialog.onkeydown=preventRepeatedEnter;
 $('#missing-links-more').onclick=loadMissingLinks;
 missingLinksDialog.addEventListener('close',()=>{
   if (missingLinksDialog.open || !missingLinksView) return;
@@ -922,7 +924,7 @@ function guardSourceUnload(event) {
 $('#source-name').onkeydown=preventRepeatedEnter;
 $('#sources-view').addEventListener('keydown',event=>{
   // A refresh can focus the opposite toggle action before Enter is released.
-  if(event.target.matches('#add-source,[data-edit-source],[data-toggle-source]'))preventRepeatedEnter(event);
+  if(event.target.matches('#add-source,[data-edit-source],[data-toggle-source],[data-missing-links]'))preventRepeatedEnter(event);
 });
 $('#source-dialog').addEventListener('close',event=>{
   const dialog=event.currentTarget, active=document.activeElement;
