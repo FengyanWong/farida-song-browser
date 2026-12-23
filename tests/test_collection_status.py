@@ -75,6 +75,29 @@ async def test_partial_failure_resume_and_unattempted_source(db, settings, video
     assert skipped['error'] is None and skipped['added_clips']==0
 
 
+@pytest.mark.parametrize("reason", ["restricted", "retry_later", "authentication"])
+async def test_paused_scan_keeps_an_earlier_source_failure_distinct(db, settings, video, reason):
+    class Adapter(FakeAdapter):
+        async def resolve_source(self, source):
+            raise UpstreamError("network" if source["id"] == 1 else reason, "fixture")
+
+    worker = Collector(db, settings, lambda _: Adapter(video))
+    job_id = worker.start([1, 2, 3], "incremental")["id"]
+    await worker.task
+    job = db.job(job_id)
+    assert job["state"] == "paused" and job["errors"][0]["source_id"] == 2
+    statuses = {s["id"]: s["collection_status"] for s in db.overview(compact=True)["sources"]}
+    assert statuses[1]["state"] == "failed" and statuses[1]["error"]["category"] == "network"
+    assert statuses[2]["state"] == "paused" and statuses[2]["error"]["category"] == reason
+    assert statuses[3]["state"] == "not_started" and statuses[3]["error"] is None
+    assert all(statuses[sid]["can_resume"] for sid in (1, 2, 3))
+
+    # Older collectors appended the pause reason after earlier failures.
+    job["errors"].reverse()
+    db.save_job(job)
+    assert [db.collection_status(db.source(sid))["state"] for sid in (1, 2)] == ["failed", "paused"]
+
+
 def make_running_job(db, source, checkpoint):
     stamp = now()
     checkpoints = {str(source['id']):checkpoint, '99':{'processed':3,'state':'completed'}}

@@ -275,6 +275,7 @@ SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.sourc
             FROM sources s LEFT JOIN curated_songs cs ON cs.source_id=s.id"""
 
 OVERVIEW_JOB_LIMIT = 10
+SCAN_PAUSE_CATEGORIES = frozenset({"restricted", "retry_later", "authentication"})
 
 # Restored rows can contain text or fractions even in an INTEGER column.
 # A part URL cannot distinguish two active CIDs, even if a restored annotation is missing.
@@ -695,16 +696,18 @@ class Database:
         if cp.get('index_fetched_at'):
             result['index_fetched_at'] = cp['index_fetched_at']
         phase = cp.get('state')
+        error = next((item for item in reversed(job['errors']) if item.get('source_id') == source['id']), None)
         active = job['state'] in {'queued', 'running'}
         if phase == 'completed':
             state = 'completed'
         elif phase == 'running':
             state = 'running' if active else job['state']
         elif phase == 'failed':
-            state = 'paused' if job['state'] == 'paused' else 'failed'
+            # Earlier sources can fail independently before another one pauses the scan.
+            paused = job['state'] == 'paused' and (error is None or error.get('category') in SCAN_PAUSE_CATEGORIES)
+            state = 'paused' if paused else 'failed'
         else:
             state = 'queued' if active else 'not_started'
-        error = next((item for item in reversed(job['errors']) if item.get('source_id') == source['id']), None)
         if not error and phase == 'running' and job['state'] == 'failed':
             error = next((item for item in reversed(job['errors']) if item.get('category') == 'internal'), None)
         result.update(state=state, last_attempt_at=cp.get('attempted_at', job['started_at'] if cp and phase != 'pending' else None),

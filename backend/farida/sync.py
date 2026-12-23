@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 from .adapter import BilibiliAdapter, UpstreamError, cached_video_matches_parts, video_has_uploader
-from .db import decode_metadata, encode, now, updated_seen_ids
+from .db import SCAN_PAUSE_CATEGORIES, decode_metadata, encode, now, updated_seen_ids
 
 
 class Cancelled(Exception):
@@ -233,7 +233,7 @@ class Collector:
                     error = {"source_id":source_id, **exc.as_dict()}
                     self.db.execute("UPDATE sources SET last_error=? WHERE id=? AND canonical_url=? AND enabled=1",
                                     (encode(error), source_id, cp.get("source_url")))
-                    if not index_only and exc.category in {"restricted","retry_later","authentication"}:
+                    if not index_only and exc.category in SCAN_PAUSE_CATEGORIES:
                         job["errors"].insert(0, error)
                         job["state"] = "paused"
                         break
