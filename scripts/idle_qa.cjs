@@ -34,6 +34,7 @@ async function until(test) {
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     let overviews=0, clips=0, active=false, clipFailure=0, offline=false;
+    const authRequests=[];
     let readLists=false,readPlayer=false,releaseLists;
     const delayedLists=new Promise(resolve=>{releaseLists=resolve;});
     const overview = await (await fetch(base+'/api/overview?compact=true')).json();
@@ -41,7 +42,10 @@ async function until(test) {
     await page.route('**/*', async route => {
       const url=new URL(route.request().url());
       if (url.origin!==base) return route.abort();
-      if (url.pathname.startsWith('/api/auth')) return route.fulfill({json:{state:'connected',stored:true,account:{uid:'1',name:'测试'}}});
+      if (url.pathname.startsWith('/api/auth')) {
+        authRequests.push(url.pathname);
+        return route.fulfill({json:{state:'connected',stored:true,account:{uid:'1',name:'测试'}}});
+      }
       if (url.pathname==='/api/clips') {
         clips++;
         if (clipFailure) return route.fulfill({status:clipFailure,json:{detail:'目录读取失败 '+clipFailure}});
@@ -61,13 +65,16 @@ async function until(test) {
       return route.continue();
     });
     await page.goto(base+'/#sources',{waitUntil:'commit'});
-    try { await until(()=>readLists&&readPlayer&&overviews>0); }
-    finally { releaseLists(); }
+    try {
+      await until(()=>readLists&&readPlayer&&overviews>0);
+      await page.waitForFunction(()=>document.querySelector('#account-name').textContent==='测试');
+    } finally { releaseLists(); }
     await page.locator('#source-list .source-card').first().waitFor();
     assert.equal(overviews,1);
     assert.equal(clips,0);
     await page.locator('[data-view=catalog]').click();
     await page.locator('#clip-rows tr').first().waitFor();
+    assert.deepEqual(authRequests,['/api/auth/check'],'Opening Sources should reuse the successful startup check');
     await until(async()=>await page.locator('#pet-sprite').evaluate(el=>el.style.backgroundImage.includes('frida.webp')));
     // Exercise both layouts and a rejected file without read or write access to browser storage.
     await page.locator('#pet-settings').click();

@@ -171,7 +171,9 @@ function setView(view, rememberView=false) {
     ++state.request;
     if(searchTimer!==undefined) resetCatalogPage();
     clearCatalogError();
-    renderSources();accountLogin.refresh();
+    renderSources();
+    // Reuse a successful startup check. Later visits and failed checks still read local status.
+    if (initialViewReady || !accountLogin.auth || !accountLogin.canCollect()) accountLogin.refresh();
   }else loadClips();
 }
 const filterOptions=new WeakMap();
