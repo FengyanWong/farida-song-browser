@@ -1292,8 +1292,8 @@ async function goToPage(page) {
 }
 $('#prev-page').onclick=()=>goToPage(state.page-1);
 $('#next-page').onclick=()=>goToPage(state.page+1);
-$('#page-number').onkeydown=preventRepeatedEnter;
-$('#page-target').onkeydown=preventRepeatedEnter;
+// Until a page loads, the focused Previous or Next button can still receive repeats.
+$('.table-footer').onkeydown=preventRepeatedEnter;
 $('#page-number').onclick=()=>{
   $('#page-controls').hidden=true;
   $('#page-jump').hidden=false;

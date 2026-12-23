@@ -771,11 +771,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await search.fill('');await onPage(1);
     pass('Export immediately after typing runs one search from page one and downloads the matching songs');
 
+    async function holdToMiddlePage(selector) {
+      const pending=await holdCatalogResponse(params=>params.get('page')==='2');
+      await page.locator(selector).focus();await holdEnter();await pending.started;
+      await pending.finish();await onPage(2);
+      assert.ok(await firstSong.evaluate(el=>el===document.activeElement));
+    }
+    const firstSong=page.locator('#clip-rows [data-select]').first();
     await page.route(catalogPattern,route=>route.fulfill({status:503,json:{detail:'分页读取失败测试'}}),{times:1});
     await page.locator('#next-page').click();await until(async()=>await page.locator('#notice').textContent()==='分页读取失败测试');
-    await onPage(1);await page.locator('#next-page').click();await onPage(2);
+    await onPage(1);await holdToMiddlePage('#next-page');
     assert.ok(await page.locator('#notice').isHidden());
-    const firstSong=page.locator('#clip-rows [data-select]').first();
     await page.locator('#prev-page').press('Enter');await onPage(1);
     assert.ok(await firstSong.evaluate(el=>el===document.activeElement));
     const delayedPage=await holdCatalogResponse(params=>params.get('page')==='2');
@@ -787,7 +793,8 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('[data-select]').first().getAttribute('data-select'),page3First);
     pass('Retrying a failed Next loads the missing page; two rapid clicks still reach page three when page two arrives last');
 
-    await page.locator('#prev-page').press('Enter');await onPage(2);
+    await holdToMiddlePage('#prev-page');
+    pass('Holding Enter on Next or Previous moves only one page while the catalog loads');
     const lastPage=await holdCatalogResponse(params=>params.get('page')==='3');
     await page.locator('#next-page').press('Enter');await lastPage.started;
     await search.focus();await lastPage.finish();await onPage(3);
