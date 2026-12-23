@@ -1,4 +1,4 @@
-import { $, toast } from './ui.js';
+import { $, toast, preventRepeatedEnter } from './ui.js';
 
 // Layout contract: 192x208 cells, eight columns; unused columns never animate.
 export const STATES = [
@@ -68,7 +68,10 @@ export class Pet {
     this.reduced.addEventListener('change', () => this.resetAnimation());
     this.resize = new ResizeObserver(() => { if (this.visible && this.pageActive && !document.hidden) this.paint(); });
     this.resize.observe(this.node);
-    $('#pet-settings').onclick = () => $('#pet-dialog').showModal();
+    const settings = $('#pet-settings'), dialog = $('#pet-dialog');
+    settings.onkeydown = preventRepeatedEnter;
+    dialog.onkeydown = preventRepeatedEnter;
+    settings.onclick = () => dialog.showModal();
     $('#pet-files').onchange = e => this.import(e.target.files);
     for (const option of ['visible','motion']) {
       const control = $('#pet-' + option);

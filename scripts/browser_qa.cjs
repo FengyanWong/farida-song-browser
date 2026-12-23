@@ -384,7 +384,18 @@ async function checkCatalogRefreshFocus(browser, base) {
       canvas.getContext('2d').drawImage(image,0,0);image.close();
       return canvas.toDataURL('image/png').split(',')[1];
     });
-    await page.locator('#pet-settings').click();
+    const petSettings=page.locator('#pet-settings'),petDialog=page.locator('#pet-dialog');
+    const holdEnter=async()=>{
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    };
+    await petSettings.focus();await holdEnter();
+    assert.ok(await petDialog.isVisible());
+    assert.ok(await petDialog.locator('.close-dialog').first().evaluate(el=>el===document.activeElement));
+    await holdEnter();
+    assert.ok(await petDialog.isHidden());
+    assert.ok(await petSettings.evaluate(el=>el===document.activeElement));
+    checks.push('Holding Enter opens or closes pet settings once and keeps focus on the next control');
+    await petSettings.click();
     await page.getByRole('dialog',{name:'桌面小伙伴',exact:true}).locator('#pet-files').setInputFiles([{name:'v1-test.png',mimeType:'image/png',buffer:Buffer.from(sprite,'base64')},{name:'pet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({displayName:'V1 测试',spriteVersionNumber:1}))}]);
     await page.waitForFunction(()=>document.querySelector('#pet-name').textContent==='V1 测试');
     await page.locator('#pet-dialog .close-dialog').last().click();await page.reload();
