@@ -14,7 +14,9 @@ export class MiniPlayer {
     const show=$('#mini-player-show');
     show.onclick=()=>this.showMain();
     show.onkeydown=preventRepeatedEnter;
-    $('#mini-player-mute').onclick=()=>{
+    const mute=$('#mini-player-mute');
+    mute.onkeydown=preventRepeatedEnter;
+    mute.onclick=()=>{
       if(this.video.muted||this.video.volume===0){if(!this.video.volume)this.video.volume=this.lastVolume;this.video.muted=false;}
       else this.video.muted=true;
     };

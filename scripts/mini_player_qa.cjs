@@ -160,8 +160,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#mini-player-title').textContent(),all[0].display_song_title);assert.equal(plays.length,3);
     await page.locator('#mini-player-volume').evaluate(input=>{input.value='37';input.dispatchEvent(new Event('input',{bubbles:true}));});
     await until(async()=>Math.abs((await state()).volume-.37)<.001);
-    await page.locator('#mini-player-mute').click();await until(async()=>(await state()).muted===true);
-    assert.equal(await page.locator('#song-video').evaluate(video=>video.muted),true);
+    const muteButton=page.locator('#mini-player-mute');
+    await muteButton.focus();await page.keyboard.down('Enter');
+    await until(async()=>await muteButton.getAttribute('aria-pressed')==='true');
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.equal(await nativeVideo.evaluate(video=>video.muted),true,'Holding Enter must keep the song muted');
+    await page.keyboard.press('Enter');
+    assert.equal(await nativeVideo.evaluate(video=>video.muted),false);
+    pass('Holding Enter keeps the mini-player muted and a fresh press restores sound');
+    await muteButton.click();await until(async()=>(await state()).muted===true);
+    assert.equal(await nativeVideo.evaluate(video=>video.muted),true);
     assert.equal(await page.locator('#mini-player-original').getAttribute('href'),all[0].playback_url);
     await page.screenshot({path:path.join(output,'mini-desktop.png'),fullPage:false});
     pass('Source-tab navigation preserves playback; volume and mute use the same video and persist, and the original-video link follows the current song');
