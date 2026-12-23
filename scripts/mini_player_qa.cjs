@@ -81,8 +81,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     let releaseSummary;
     const heldSummary=new Promise(resolve=>{releaseSummary=resolve;});
     await page.route(base+'/api/player-state?summary=true',async route=>{
+      if(summaryReads===1)return route.fulfill({status:503,json:{detail:'播放记录暂时无法读取'}});
       const response=await route.fetch();await heldSummary;await route.fulfill({response});
-    },{times:1});
+    },{times:2});
     await page.goto(base);
     assert.equal(await page.locator('#mini-player').isVisible(),false);
     await page.evaluate(()=>document.querySelector('#song-video').loop=true);
@@ -100,11 +101,12 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await nativeVideo.evaluate(video=>{video.muted=false;});
     await page.locator('#player-compact').click();
     releaseSummary();await page.locator('#clip-rows tr').first().waitFor();
+    assert.equal(summaryReads,2);assert.equal(fullReads,0);
     assert.equal(await nativeVideo.evaluate(video=>video.muted),false,'Startup must keep the listener’s decision to unmute');
     assert.equal(await nativeVideo.evaluate(video=>video.volume),.42);
     assert.equal(await page.locator('#player-compact').getAttribute('aria-expanded'),'true','Startup must keep a player the listener expanded again');
     await until(async()=>{const saved=await state();return saved.current_id===all[0].id && saved.volume===.42 && !saved.muted && !saved.compact;});
-    pass('A delayed startup read keeps the player unmuted and expanded again while restoring untouched volume');
+    pass('One retry after a temporary startup failure restores volume and keeps the listener’s mute and layout changes');
     await nativeVideo.evaluate(video=>{video.volume=.25;});
     await until(async()=>(await state()).volume===.25);
     await nativeVideo.evaluate(video=>{video.volume=0;});

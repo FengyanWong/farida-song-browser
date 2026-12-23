@@ -508,7 +508,12 @@ export class PlaylistPlayer {
     try {
       const initial=this.preferences();
       this.startupPreferences=initial;
-      const summary=await this.api('/api/player-state?summary=true');
+      // A temporary startup failure would disable Resume and preference saves until reload.
+      const readSummary=()=>this.api('/api/player-state?summary=true');
+      const summary=await readSummary().catch(error=>{
+        if(this.persistenceSuspended || error.name==='AbortError' || (error.status && error.status<500))throw error;
+        return readSummary();
+      });
       this.preferenceWriter=summary.preference_writer;this.preferenceSequence=0;
       // A saved playlist can start while the playback summary is still loading.
       const stored={volume:summary.volume??1,muted:!!summary.muted,compact:!!summary.compact};
