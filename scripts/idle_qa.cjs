@@ -150,6 +150,7 @@ async function until(test) {
     const unchangedRows=clips;
     await page.evaluate(()=>{
       window.firstCatalogRow=document.querySelector('#clip-rows tr');
+      window.countLabels=Array.from(document.querySelectorAll('#clip-filter option,#nav-included,#count-included,#count-submissions,#coverage-summary'),el=>el.firstChild);
       window.connectionWrites=0;
       window.connectionObserver=new MutationObserver(records=>window.connectionWrites+=records.length);
       window.connectionObserver.observe(document.querySelector('.local-note'),{subtree:true,childList:true,attributes:true,characterData:true});
@@ -164,6 +165,7 @@ async function until(test) {
     await until(async()=>!(await page.locator('#job-banner').isVisible()));
     assert.equal(await uploader.inputValue(),'77');
     assert.equal(await uploader.evaluate(el=>el.selectedOptions[0].textContent),overview.uploaders[0].name);
+    assert.ok(await page.evaluate(()=>window.countLabels.every(text=>text.isConnected)));
     await page.evaluate(()=>{
       window.previousFilter=document.querySelector('#source-filter option');
       window.authChanges=0;
@@ -178,9 +180,13 @@ async function until(test) {
       return window.connectionWrites;
     }),0,'Active and idle polls should leave a healthy connection indicator untouched');
     overview.uploaders[0].uid='78';
+    overview.entries++;overview.excluded++;
     await page.clock.runFor(10100);
     await until(async()=>await uploader.inputValue()==='');
     assert.equal(await uploader.locator('option').last().getAttribute('value'),'78');
+    assert.equal(await page.locator('#clip-filter option[value=all]').textContent(),`全部候选 (${overview.entries})`);
+    assert.equal(await page.locator('#clip-filter option[value=excluded]').textContent(),`已排除 (${overview.excluded})`);
+    console.log('Passed: scan and uploader changes preserve unchanged catalog labels and new counts update the matching filters');
     await until(async()=>await page.locator('#clip-rows tr').count()>0);
     const pollOnce=async()=>{
       const before=overviews;

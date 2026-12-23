@@ -205,7 +205,8 @@ async function loadOverview() {
   if (request !== overviewRequest || state.stopping) return;
   // Compare the server's JSON directly so identical polls skip both parsing and re-encoding.
   const changed=signature!==lastOverview;
-  let o=state.overview;
+  const previous=state.overview;
+  let o=previous;
   if (changed) {
     try {o=JSON.parse(signature);} catch {throw new Error(invalidResponse);}
   }
@@ -217,11 +218,18 @@ async function loadOverview() {
   lastOverview = signature;
   for (const source of o.sources) source.id=String(source.id_text ?? source.id);
   state.overview = o;
-  $('#nav-included').textContent=o.included;
-  for(const option of $('#clip-filter').options)option.textContent=`${clipFilters[option.value]} (${option.value==='all'?o.entries:o[option.value]})`;
-  $('#count-included').textContent=o.included.toLocaleString();$('#count-submissions').textContent=o.submissions.toLocaleString();
+  if (o.included!==previous?.included) {
+    $('#nav-included').textContent=o.included;
+    $('#count-included').textContent=o.included.toLocaleString();
+  }
+  if (o.submissions!==previous?.submissions) $('#count-submissions').textContent=o.submissions.toLocaleString();
+  for (const option of $('#clip-filter').options) {
+    const key=option.value==='all'?'entries':option.value;
+    if (o[key]!==previous?.[key]) option.textContent=`${clipFilters[option.value]} (${o[key]})`;
+  }
   const configured=o.sources.filter(s=>s.enabled && s.source_type!=='search');const complete=configured.filter(s=>s.last_complete_scan_at);
-  $('#coverage-summary').textContent=complete.length?`${complete.length} / ${configured.length} 个来源完成过完整扫描`:'尚未完成完整扫描';
+  const summary=$('#coverage-summary'), coverage=complete.length?`${complete.length} / ${configured.length} 个来源完成过完整扫描`:'尚未完成完整扫描';
+  if (summary.textContent!==coverage) summary.textContent=coverage;
   optionList('#source-filter',o.sources,s=>s.id,s=>s.display_name,'全部来源');
   optionList('#uploader-filter',o.uploaders,s=>s.uid,s=>s.name,'全部 UP 主');
   renderJob();if(state.view==='sources')renderSources();
