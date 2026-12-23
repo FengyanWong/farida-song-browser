@@ -97,7 +97,10 @@ def test_restored_playlist_chooser_orders_by_instant_and_preserves_timestamps(se
 
         items = client.get('/api/playlists').json()['items']
         # IDs 3 and 2 denote equal instants. ID 1 is a tenth of a nanosecond newer.
-        assert [row['id'] for row in items[:4]] == [1, 3, 2, 4]
+        # Both unrecognized timestamps sort last, also in descending ID order.
+        assert [row['id'] for row in items] == [1, 3, 2, 4, 6, 5]
+        assert all(row['name'] == f"歌单 {row['id']}" and row['created_at'] == '2020-01-01T00:00:00Z'
+                   and row['count'] == 0 for row in items)
         assert {row['id']: row['updated_at'] for row in items} == stamps
         headers = {'X-Farida-Playlist-Revision': revision}
         assert client.patch('/api/playlists/1', headers=headers, json={}).json()['revision'] == revision

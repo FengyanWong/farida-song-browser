@@ -1336,10 +1336,15 @@ class Database:
                 "missing": target_count - matched, "unavailable": matched - len(items)}
 
     def playlists(self):
-        rows = self.all('SELECT l.*,(SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id) AS count '
-                        'FROM playlists l')
-        # The raw timestamp is part of the revision. Convert it only for display ordering.
-        rows.sort(key=lambda row: (utc_timestamp(row['updated_at']) or '', row['id']), reverse=True)
+        sql = """SELECT l.id,l.name,l.created_at,l.updated_at,
+                        (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=l.id)
+                 FROM playlists l ORDER BY l.id DESC"""
+        with self.connect() as con:
+            con.row_factory = None
+            rows = [{'id': pid, 'name': name, 'created_at': created, 'updated_at': updated, 'count': count}
+                    for pid, name, created, updated, count in con.execute(sql)]
+        # Stable sorting keeps descending ID order for tied instants and leaves revision timestamps untouched.
+        rows.sort(key=lambda row: utc_timestamp(row['updated_at']) or '', reverse=True)
         return rows
 
     @staticmethod
