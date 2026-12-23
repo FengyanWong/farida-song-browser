@@ -129,8 +129,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const bannerButton=page.locator('#job-banner button');
     const bannerFocused=()=>bannerButton.evaluate(button=>button===document.activeElement);
     const updateBanner=async job=>deliver(await holdPoll(),{json:{...overview,jobs:[job,...overview.jobs.slice(1)]}});
-    await bannerButton.focus();await updateBanner({...task,processed:33});
+    const checkpoints=structuredClone(task.checkpoints);
+    checkpoints[complete.id].unavailable=[{...unavailable,upstream_code:62012},{...unavailable,bvid:'BV0000000456',upstream_code:62004}];
+    await bannerButton.focus();await updateBanner({...task,processed:33,checkpoints});
     assert.ok(await bannerFocused(),'Resume should keep focus for the same job');
+    const skipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
+    assert.match(await skipped.locator('summary').textContent(),/已跳过 2 个不可访问视频/);
+    assert.deepEqual(await skipped.locator('li').allTextContents(),[
+      unavailable.bvid+' · 视频不存在或已移除','BV0000000456 · 视频审核中',
+    ]);
+    pass('Job history lists a skipped video once in first-seen order with the last reported reason');
     const running={...task,state:'running'};
     await updateBanner(running);assert.equal(await bannerButton.getAttribute('data-cancel'),task.id);
     assert.equal(await bannerFocused(),false,'A focused Resume must not transfer to Cancel');
