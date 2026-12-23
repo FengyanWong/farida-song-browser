@@ -679,11 +679,31 @@ async def test_thumbnail_metadata_during_scan_and_cache_reuse(db, settings, vide
     assert adapter.video_calls == [video["bvid"]]
 
 
+async def test_incomplete_refresh_keeps_the_previous_parts_until_retry(db, settings, source, video):
+    db.save_video(source, video, [])
+    second = video["bvid"] + ":200"
+    db.bookmark(second, True)
+    adapter = FakeAdapter({**video, "videos": "2", "pages": video["pages"][:1]})
+    worker = Collector(db, settings, lambda _: adapter)
+    job_id = worker.start([source["id"]], "full")["id"]
+    await worker.task
+    assert db.job(job_id)["state"] == "failed"
+    assert not db.source(source["id"])["last_complete_scan_at"]
+    assert db.overview()["bookmarked"] == 1 and db.clip(second)["playback_url"].endswith("/?p=2")
+
+    adapter.video["pages"] = video["pages"]
+    worker.resume(job_id)
+    await worker.task
+    assert db.job(job_id)["state"] == "completed"
+    assert db.source(source["id"])["last_complete_scan_at"]
+
+
 @pytest.mark.parametrize("overrides", [
     None, {"pages": []}, {"pages": [None]}, {"bvid": "BV0000000002"},
     {"pages": [{"cid": 100, "page": 1}]},
     {"pages": [{"cid": 100, "page": 2}, {"cid": 200, "page": 1}]},
-], ids=["empty-detail", "no-parts", "invalid-part", "wrong-video", "missing-part", "swapped-parts"])
+    {"videos": "3"},
+], ids=["empty-detail", "no-parts", "invalid-part", "wrong-video", "missing-part", "swapped-parts", "wrong-count"])
 async def test_refresh_repairs_inconsistent_restored_video(db, settings, video, source, overrides):
     db.save_video(source, video, [])
     bvid = video["bvid"]

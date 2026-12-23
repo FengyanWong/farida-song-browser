@@ -174,7 +174,9 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Invalid video upload time")
     if data.get("desc") is not None and not isinstance(data["desc"], str):
         raise UpstreamError("schema", "Invalid video description")
-    if isinstance(data.get("videos"), int) and data["videos"] > 0 and data["videos"] != len(pages):
+    # A truncated list would archive existing songs. Check quoted counts too.
+    count = data.get("videos")
+    if count is not None and (type(count) not in (int, str) or str(count) != str(len(pages))):
         raise UpstreamError("schema", "Video metadata contains an incomplete part list")
     cids, numbers = set(), set()
     for part in pages:

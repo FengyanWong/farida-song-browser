@@ -109,9 +109,11 @@ def test_largest_supported_part_number_round_trips_in_links(db, source, video):
     assert [item["id"] for item in db.resolve_playlist_links(links)["items"]] == [clip_id]
 
 
-def test_incomplete_part_list_is_rejected(video):
-    video['videos']=3
-    with pytest.raises(UpstreamError):validated_video(video,video['bvid'])
+@pytest.mark.parametrize("count", [3, "3", 0, True, 2.5, "unknown"])
+def test_incomplete_part_list_is_rejected(video, count):
+    video["videos"] = count
+    with pytest.raises(UpstreamError, match="incomplete part list"):
+        validated_video(video, video["bvid"])
 
 
 async def test_changed_response_is_not_empty_success(settings):
