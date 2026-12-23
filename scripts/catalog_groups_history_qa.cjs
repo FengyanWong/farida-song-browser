@@ -1146,6 +1146,19 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const backupFile=path.join(output,'manual-history-backup.json');await download.saveAs(backupFile);
     assert.equal(backupRequests,1,'Holding Enter must request only one manual backup');
     pass('Holding Enter on the backup button requests one file');
+    let restorePrompts=0;
+    const countPrompt=()=>restorePrompts++;
+    page.on('filechooser',countPrompt);
+    await page.locator('#backup-restore').focus();
+    for (const expected of [1,2]) {
+      const picker=page.waitForEvent('filechooser');
+      await page.keyboard.down('Enter');
+      await (await picker).setFiles([]);
+      await holdEnter(); // Repeat before releasing the key after cancelling the picker.
+      assert.equal(restorePrompts,expected,'Restore must open once per Enter press');
+    }
+    page.off('filechooser',countPrompt);
+    pass('Cancelling Restore keeps the file picker closed until a fresh Enter press');
     const snapshot=JSON.parse(fs.readFileSync(backupFile,'utf8'));
     assert.equal(snapshot.version,2);assert.equal(snapshot.tables.listening_history.length,3);
     await accountToggle.focus();await holdEnter();

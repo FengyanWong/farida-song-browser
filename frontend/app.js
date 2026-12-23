@@ -1475,7 +1475,6 @@ $('#retry-session').onclick=initializeApp;
 await initializeApp();
 
 const backupImportLimit=64*1024*1024;
-$('#backup-download').onkeydown=preventRepeatedEnter;
 $('#backup-download').onclick=async()=>{
   try {
     await playlistPlayer.persistPreferences();
