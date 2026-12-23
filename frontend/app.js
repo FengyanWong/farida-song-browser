@@ -281,6 +281,7 @@ function showColumnOrder(order) {
   }
 }
 for(const button of sortButtons){
+  button.onkeydown=preventRepeatedEnter;
   button.onclick=()=>{
     const {first,reverse}=button.dataset;
     sortSelect.value=sortSelect.value===first?reverse:first;
