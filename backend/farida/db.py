@@ -634,7 +634,8 @@ class Database:
             return self._read_sources(con, include_status, recent_jobs)
 
     def _read_sources(self, con, include_status, recent_jobs):
-        rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")]
+        cursor = con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")
+        rows = [self._source_row(row) for row in dict_rows(cursor)]
         if include_status:
             if recent_jobs is None:
                 recent_jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT, compact=True)
@@ -707,7 +708,6 @@ class Database:
 
     @staticmethod
     def _source_row(row):
-        row = dict(row)
         if row["source_type"] not in SINGING_COLLECTION_TYPES:
             row["singing_collection"] = 0
         row["required_tags"] = decode_metadata(row["required_tags"])
@@ -718,7 +718,7 @@ class Database:
         query = (SOURCE_SELECT + " WHERE s.id=? GROUP BY s.id" if include_counts
                  else "SELECT * FROM sources WHERE id=?")
         row = con.execute(query, (source_id,)).fetchone()
-        return self._source_row(row) if row is not None else None
+        return self._source_row(dict(row)) if row is not None else None
 
     def source(self, source_id, *, include_counts=True):
         with self.connect() as con:
