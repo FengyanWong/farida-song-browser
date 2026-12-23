@@ -569,7 +569,7 @@ class Database:
         self._majority_status = None
         self._date_page_max_offset = 100
         self._average_parts_per_upload = 0
-        self._many_bookmarked_parts = False
+        self._bookmarks_per_upload = 0
         self._cache_uploader_names = False
         self._small_sources = set()
 
@@ -1054,8 +1054,11 @@ class Database:
         extra_join = ""
         count_args = ()
         if filters.get("bookmarked"):
-            # The overview estimates the full Favorites list. Additional filters can narrow it to one song.
-            broad_multipart = self._many_bookmarked_parts and where == f"{ACTIVE_CLIPS} AND {BOOKMARK_FILTER}"
+            # Source, uploader and date filters keep whole uploads together, but grouping
+            # a subset only paid off reliably for longer videos in export benchmarks.
+            threshold = 4 if where == f"{ACTIVE_CLIPS} AND {BOOKMARK_FILTER}" else 32
+            broad_multipart = (self._bookmarks_per_upload >= threshold and filters.get("status") == "all"
+                               and not filters.get("q", "").strip())
         else:
             # Even a source with a single upload can match thousands of parts.
             broad_multipart = self._average_parts_per_upload >= 2 and not reference
@@ -1547,8 +1550,7 @@ class Database:
             """).fetchone())
             # Query plan hints only. Even if stale, the page query checks every filter and count.
             self._average_parts_per_upload = counts["entries"] / max(1, counts["submissions"])
-            # Grouping all uploads pays off when several parts per upload are starred.
-            self._many_bookmarked_parts = counts["bookmarked"] >= 4 * max(1, counts["submissions"])
+            self._bookmarks_per_upload = counts["bookmarked"] / max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
                                           if counts[status] * 2 > counts["entries"]), None)
             # Extend indexed paging to the first quarter of the majority status (or All).

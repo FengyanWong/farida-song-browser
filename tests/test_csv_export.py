@@ -160,17 +160,28 @@ def test_filtered_json_export_keeps_live_part_counts_and_order(db, source, video
 
 
 @pytest.mark.parametrize("grouped", [False, True])
-def test_favorites_json_export_counts_unstarred_siblings_after_changes(db, source, video, grouped):
-    video["pages"].extend({**video["pages"][0], "page": i, "cid": i * 100} for i in range(3, 6))
+@pytest.mark.parametrize("stars", [4, 32])
+def test_favorites_json_export_counts_unstarred_siblings_after_changes(db, source, video, grouped, stars):
+    video["pages"].extend({**video["pages"][0], "page": i, "cid": i * 100} for i in range(3, stars + 2))
     db.save_video(source, video, [])
     bvid = video["bvid"]
-    for cid in (100, 200, 300, 400):
-        db.bookmark(f"{bvid}:{cid}", True)
-    assert db.overview()["bookmarked"] == 4
+    for part in range(1, stars + 1):
+        db.bookmark(f"{bvid}:{part * 100}", True)
+    assert db.overview()["bookmarked"] == stars
     db.bookmark(bvid + ":200", False)
     db.execute("UPDATE parts SET active=0 WHERE id=?", (bvid + ":400",))
+    expected = [(f"{bvid}:{part * 100}", stars) for part in range(1, stars + 1) if part not in (2, 4)]
     with db.export_rows("json", grouped=grouped, bookmarked=True, status="all") as rows:
-        assert [(row["part_number"], row["part_count"]) for row in rows] == [(1, 4), (3, 4)]
+        assert [(row["id"], row["part_count"]) for row in rows] == expected
+
+    other = db.source(2)
+    db.save_video(other, {**video, "bvid": "BV0000000002", "pubdate": video["pubdate"] + 86400,
+                          "owner": {"mid": int(other["uid"]), "name": "Other"}}, [])
+    db.bookmark("BV0000000002:100", True)
+    day = datetime.fromtimestamp(video["pubdate"], timezone.utc).date()
+    for scope in ({"source_id": source["id"]}, {"uploader": source["uid"]}, {"after": day, "before": day}):
+        with db.export_rows("json", grouped=grouped, bookmarked=True, status="all", **scope) as rows:
+            assert [(row["id"], row["part_count"]) for row in rows] == expected
 
 
 def test_export_uses_one_snapshot(db, source, video):
