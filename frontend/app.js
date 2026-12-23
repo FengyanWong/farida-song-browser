@@ -1475,7 +1475,10 @@ $('#retry-session').onclick=initializeApp;
 await initializeApp();
 
 const backupImportLimit=64*1024*1024;
-$('#backup-download').onclick=async()=>{
+$('#backup-download').onclick=async event=>{
+  const button=event.currentTarget;
+  if(button.getAttribute('aria-disabled')==='true')return;
+  button.setAttribute('aria-disabled','true');
   try {
     await playlistPlayer.persistPreferences();
     await playlistPlayer.remember({includePending:true});
@@ -1488,6 +1491,7 @@ $('#backup-download').onclick=async()=>{
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast(file.size>backupImportLimit?'已导出完整备份。此文件超过应用可恢复的 64 MiB 上限。':'备份已下载，不含登录凭据。');
   }catch(error){toast(error.message);}
+  finally{button.removeAttribute('aria-disabled');}
 };
 $('#backup-restore').onclick=()=>$('#backup-file').click();
 $('#backup-file').onchange=async event=>{
