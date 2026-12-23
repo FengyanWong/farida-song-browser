@@ -628,11 +628,17 @@ class Database:
                 return None
         # CASE keeps SQLite from parsing large checkpoints for unrelated jobs.
         # A legacy checkpoint without a source URL still matches.
-        row = con.execute("""SELECT * FROM sync_jobs j WHERE CASE
+        # For an older scan, load just this source's status without its resume history.
+        key = str(source["id"])
+        path = f'$."{key}"'
+        row = con.execute("""SELECT id,source_ids,mode,state,started_at,finished_at,errors,
+                   json_object(?,json_remove(COALESCE(json_extract(checkpoints, ?),'{}'),
+                                             '$.seen','$.page_hashes')) AS checkpoints
+            FROM sync_jobs j WHERE CASE
             WHEN EXISTS (SELECT 1 FROM json_each(j.source_ids) WHERE value=?)
             THEN COALESCE(json_extract(j.checkpoints, ?)=?, 1) END
             ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT 1""",
-            (source['id'], f'$."{source["id"]}".source_url', source['canonical_url'])).fetchone()
+            (key, path, source["id"], path + ".source_url", source["canonical_url"])).fetchone()
         return self.decode_job(dict(row)) if row else None
 
     def collection_status(self, source, recent_jobs=None):
