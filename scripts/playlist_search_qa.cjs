@@ -705,7 +705,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await page.locator('#playlist-edit').click();await editor.locator('[data-remove="0"]').click();
     await page.route(queueURL,r=>r.fulfill({status:503,json:{detail:'筛选结果暂时无法读取'}}),{times:1});
-    await addFiltered.press('Enter');await until(async()=>(await page.locator('#playlist-error').textContent()).includes('暂时无法读取'));
+    await addFiltered.focus();await page.keyboard.down('Enter');
+    await page.locator('#playlist-error').filter({hasText:'暂时无法读取'}).waitFor();
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.match(await page.locator('#playlist-error').textContent(),/暂时无法读取/,'Holding Enter must not retry a failed lookup');
     assert.equal(await editor.locator('[data-remove]').count(),fixtures.length-1);
     assert.equal(await saveButton.isEnabled(),true);assert.equal(await addFiltered.isEnabled(),true);
     assert.equal(await addFiltered.evaluate(button=>button===document.activeElement),true);
@@ -714,7 +717,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#playlist-error').textContent(),'');
     await saveButton.click();await editor.waitFor({state:'hidden'});
     assert.deepEqual(await savedIds(),[...fixtures.slice(1),fixtures[0]].map(i=>i.id));
-    pass('Saving waits for filtered songs to arrive. Enter retries a failed lookup and adds missing songs in order without duplicates');
+    pass('Saving waits for filtered songs. Only a fresh Enter retries a failed lookup and adds missing songs in order');
 
     await page.locator('#playlist-edit').click();await editor.waitFor();
     const originalCount=await page.locator('#playlist-item-count').textContent();
@@ -825,8 +828,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       ...copiedLinks.slice(1),'',copiedLinks[0],'🎵'.repeat(2048),'BV0000000000',unavailable.playback_url].join('\n');
     await pasted.fill(mixed);
     assert.equal(await importStatus.textContent(),'','A corrected paste clears the old length warning');
-    await importButton.press('Enter');
+    await importButton.focus();await page.keyboard.down('Enter');
     await until(async()=>(await importStatus.textContent()).includes('已加入 4 首'));
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    assert.match(await importStatus.textContent(),/已加入 4 首/,'Holding Enter must not reimport a partial paste');
     assert.equal(await importButton.evaluate(button=>button===document.activeElement),true);
     assert.match(await importStatus.textContent(),/重复输入 1 行，格式无效 2 行，本机未找到 1 行，不可播放 1 行/);
     assert.equal(await pasted.inputValue(),mixed);
@@ -834,6 +839,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.route(resolver,route=>route.fulfill({status:503,json:{detail:'链接查找失败'}}),{times:1});
     await importButton.press('Enter');
     await importStatus.filter({hasText:'链接查找失败'}).waitFor();
+    assert.equal(lookups,2);
+    pass('Holding Enter imports pasted links once, preserves the counts and allows a fresh press to retry');
     await saveButton.click();
     assert.match(await importStatus.textContent(),/请先点击/);
     assert.equal(await importButton.evaluate(el=>el===document.activeElement),true);
