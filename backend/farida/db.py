@@ -10,7 +10,7 @@ from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from .adapter import BVID, decode_link_ampersands, parse_source, validated_video, video_has_uploader
+from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
                          matches_required_tags, mentions_performer, normalize, normalize_performer, song_title_and_quote)
 from .player_state import PlayerState
@@ -255,7 +255,9 @@ SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.sourc
 
 OVERVIEW_JOB_LIMIT = 10
 
-PLAYABLE = "p.active=1 AND v.verification_status='verified' AND v.availability_status='available'"
+# Restored rows can contain text or fractions even in an INTEGER column.
+PLAYABLE = ("p.active=1 AND v.verification_status='verified' AND v.availability_status='available' "
+            f"AND typeof(p.part_number)='integer' AND p.part_number BETWEEN 1 AND {MAX_PART_NUMBER}")
 PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
 PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
 

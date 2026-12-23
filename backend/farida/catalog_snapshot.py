@@ -9,7 +9,7 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import BVID, cached_video_matches_parts, numeric_id
+from .adapter import BVID, cached_video_matches_parts, numeric_id, valid_part_number
 from .db import Database, dict_rows, duration_seconds, encode, now, repaired_video_tags
 from .songlist import URL as SONGLIST_URL
 
@@ -165,7 +165,7 @@ def write_public_catalog(database_path, output_dir):
             annotation = annotations.get(part["id"], {})
             bvid = video["bvid"]
             playable = (part["active"] == 1 and video["verification_status"] == "verified"
-                        and video["availability_status"] == "available")
+                        and video["availability_status"] == "available" and valid_part_number(part["part_number"]))
             write({
                 "song_title": annotation.get("display_song_title") or f"{video['raw_title']} · P{part['part_number']}",
                 "original_title": video["raw_title"],

@@ -547,3 +547,25 @@ def test_invalid_part_links_never_select_a_restored_part_zero(db, source, video)
             assert list(rows) == []
     assert [row["part_number"] for row in db.playback_queue(q=link + "2")] == [2]
     assert db.clip(first["id"])["part_number"] == 0
+
+
+@pytest.mark.parametrize("number", [0, -1, 1.5, 1_000_000_000, "2#other"])
+def test_restored_invalid_part_keeps_its_notes_but_has_no_playback_link(db, source, video, number):
+    db.save_video(source, video, [])
+    first, second = (f"{video['bvid']}:{cid}" for cid in (100, 200))
+    db.annotate([first], {"notes": "keep me"})
+    backup = export_backup(db)
+    part = next(row for row in backup["tables"]["parts"] if row["id"] == first)
+    part["part_number"] = number
+    restore_backup(db, backup)
+
+    link = f"https://www.bilibili.com/video/{video['bvid']}/?p="
+    assert db.playlist_copy_links([first, second]) == {"links": [link + "2"], "skipped": 1}
+    assert db.clip(first)["playback_url"] is None
+    assert [row["id"] for row in db.saved_queue([first, second], compact=True)] == [second]
+    with db.export_rows("json") as rows:
+        assert {row["id"]: row["playback_url"] for row in rows} == {first: None, second: link + "2"}
+
+    db.save_video(source, video, [])
+    repaired = db.clip(first)
+    assert repaired["playback_url"] == link + "1" and repaired["notes"] == "keep me"

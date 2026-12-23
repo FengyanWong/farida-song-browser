@@ -179,6 +179,15 @@ def test_public_csv_keeps_archived_parts_without_linking_to_another_recording(db
     assert links == {"100": video_url + "?p=1", "200": "", "300": video_url + "?p=2"}
 
 
+def test_public_csv_keeps_invalid_parts_without_linking_to_a_different_part(db, source, video, tmp_path):
+    db.save_video(source, video, [])
+    db.execute("UPDATE parts SET part_number='2#other' WHERE cid='100'")
+    write_public_catalog(db.path, tmp_path)
+    with (tmp_path / "bilibili-clips.csv").open(encoding="utf-8-sig", newline="") as stream:
+        links = {row["cid"]: row["url"] for row in csv.DictReader(stream)}
+    assert links == {"100": "", "200": f"https://www.bilibili.com/video/{video['bvid']}/?p=2"}
+
+
 @pytest.mark.parametrize("verification,availability", [("verified", "unavailable"), ("pending", "available")])
 def test_public_csv_omits_part_links_when_video_is_unplayable(db, source, video, tmp_path, verification, availability):
     db.save_video(source, video, [])

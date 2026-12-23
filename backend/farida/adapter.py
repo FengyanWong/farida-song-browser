@@ -21,6 +21,8 @@ from .session import SessionStore
 from .songlist import URL as SONGLIST_URL, ENDPOINT as SONGLIST_ENDPOINT, parse_songlist
 
 BVID = re.compile(r"^BV[0-9A-Za-z]{10}$")
+# Catalog search and playlist import accept up to nine digits in a part link.
+MAX_PART_NUMBER = 999_999_999
 HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
 MIXIN_ORDER = (46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13)
 
@@ -147,6 +149,10 @@ def sign_wbi(params: dict, keys: tuple[str, str], timestamp: int | None = None) 
     return {**clean, "w_rid": hashlib.md5((encoded + salt).encode()).hexdigest()}
 
 
+def valid_part_number(number) -> bool:
+    return type(number) is int and 1 <= number <= MAX_PART_NUMBER
+
+
 def validated_video(data: dict, bvid: str) -> dict:
     if not isinstance(data, dict) or data.get("bvid") != bvid or not BVID.fullmatch(bvid):
         raise UpstreamError("schema", "Video identity missing or mismatched")
@@ -168,9 +174,8 @@ def validated_video(data: dict, bvid: str) -> dict:
         raise UpstreamError("schema", "Video metadata contains an incomplete part list")
     cids, numbers = set(), set()
     for part in pages:
-        # Catalog search and playlist import accept up to nine digits in a part link.
         if (not isinstance(part, dict) or type(part.get("cid")) is not int or part["cid"] <= 0
-                or type(part.get("page")) is not int or not 1 <= part["page"] <= 999_999_999):
+                or not valid_part_number(part.get("page"))):
             raise UpstreamError("schema", "Invalid video part identity")
         if part["cid"] in cids or part["page"] in numbers:
             raise UpstreamError("schema", "Duplicate video part identity")
