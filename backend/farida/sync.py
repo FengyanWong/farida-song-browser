@@ -155,8 +155,10 @@ class Collector:
         # The public index can be reordered between attempts. Replay its current
         # BV list when this source reaches its normal turn for video metadata.
         current_ids = {row["bvid"] for row in songs if row["bvid"]}
-        seen = sorted(set(cp["seen"]) & current_ids)
-        cp.update(page=1, page_hashes={}, seen=seen, processed=len(seen), state="pending", index_fetched_at=now())
+        seen = current_ids.intersection(cp["seen"])
+        # A replaced link no longer counts as skipped on the refreshed list.
+        cp["unavailable"] = [item for item in cp.get("unavailable", []) if item["bvid"] in seen]
+        cp.update(page=1, page_hashes={}, seen=sorted(seen), processed=len(seen), state="pending", index_fetched_at=now())
         job["processed"] = sum(checkpoint.get("processed", 0) for checkpoint in job["checkpoints"].values())
 
     async def run(self, job_id):

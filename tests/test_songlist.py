@@ -183,7 +183,7 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
     response = payload(video)
     response['data']['songs'] = [{'id': i+1, 'name': f'歌曲{i}', 'video': f'BV{i:010d}'} for i in range(61)]
     blocked, calls, index_calls = True, [], []
-    private, missing = 'BV0000000031', 'BV0000000034'
+    private, missing, removed = 'BV0000000031', 'BV0000000004', 'BV0000000005'
     def handler(request):
         if str(request.url) == ENDPOINT:
             index_calls.append(request)
@@ -193,7 +193,7 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
             calls.append(bvid)
             if bvid == private:
                 return httpx.Response(200, json={'code': -500 if blocked else 62012, 'data': None})
-            if bvid == missing:
+            if bvid in (missing, removed):
                 return httpx.Response(200, json={'code': -404, 'data': None})
             return httpx.Response(200, json={'code': 0, 'data': {**video, 'bvid': bvid}})
         assert request.url.path == '/x/tag/archive/tags'
@@ -204,8 +204,11 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
     await worker.task
     saved = db.job(job['id'])
     assert saved['state'] == 'failed' and saved['processed'] == 31
+    assert db.collection_status(curated)['skipped'] == 2
     db.bookmark('BV0000000000:100', True)
     db.annotate(['BV0000000000:100'], {'display_song_title': '保留我的名称'})
+    # The curator replaced one broken link on an already scanned page.
+    response['data']['songs'][5]['video'] = 'BV0000000061'
     blocked = False
     worker.resume(job['id'])
     await worker.task
@@ -214,6 +217,8 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
     assert saved['state'] == 'completed' and saved['processed'] == 61 and not saved['errors']
     assert cp['enumeration_finished'] and cp['total'] == len(cp['seen']) == 61
     assert {(e['bvid'], e['upstream_code']) for e in cp['unavailable']} == {(private, 62012), (missing, -404)}
+    assert db.collection_status(curated)['skipped'] == 2
+    assert calls.count(missing) == calls.count(removed) == calls.count('BV0000000061') == 1
     assert db.source(curated['id'])['submissions'] == 59 and db.source(curated['id'])['last_error'] is None
     assert db.source(curated['id'])['listed_songs'] == 61
     assert len(index_calls) == 2 and calls.count(private) == 2
