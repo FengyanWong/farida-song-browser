@@ -250,10 +250,19 @@ async function loadOverview() {
   optionList('#source-filter',o.sources,s=>s.id,s=>s.display_name,'全部来源');
   optionList('#uploader-filter',o.uploaders,s=>s.uid,s=>s.name,'全部 UP 主');
   renderJob();if(state.view==='sources')renderSources();
+  return o;
 }
 // The server confirmed the change. Only the overview needs to be retried.
-function refreshAfterChange(message) {
-  return loadOverview().catch(error=>showOverviewError(message+error.message));
+async function refreshAfterChange(message) {
+  const previous=state.overview?.jobs[0];
+  const updated=await loadOverview().catch(error=>showOverviewError(message+error.message));
+  // A scan can finish before this read, even when a bookmark supersedes the
+  // original progress request. The next poll would see no change.
+  const job=updated?.jobs[0];
+  if (!job || state.view!=='catalog' || ['running','queued'].includes(job.state)) return;
+  if (previous && job.id===previous.id && job.state===previous.state && job.heartbeat===previous.heartbeat) return;
+  refreshCatalog=true;
+  if (!polling && !document.hidden && searchTimer===undefined) loadClips();
 }
 let displayedCatalogScope, catalogLoadError, bookmarksDuringRead;
 // Catalog edits and restores can change results without changing any overview counts.

@@ -65,6 +65,36 @@ async function checkCoverRecovery(browser, base) {
   }
 }
 
+async function checkFastScan(browser, base) {
+  const page = await browser.newPage();
+  try {
+    let started = false;
+    const job = {id:'fast-scan', mode:'incremental', state:'completed', processed:1, checkpoints:{}, errors:[]};
+    await page.route(url => url.pathname === '/api/sync', route => {
+      started = true;
+      return route.fulfill({status:202, json:{...job, state:'queued'}});
+    });
+    await page.route(url => url.pathname === '/api/overview', async route => {
+      const overview = await (await route.fetch()).json();
+      overview.jobs = started ? [job] : [];
+      await route.fulfill({json:overview});
+    });
+    await page.route(url => url.pathname === '/api/clips', async route => {
+      const catalog = await (await route.fetch()).json();
+      if (started) catalog.items[0].display_song_title = '快速采集后的歌名';
+      await route.fulfill({json:catalog});
+    });
+    await page.goto(base);
+    const first = page.locator('#clip-rows [data-select]').first();
+    await first.check();
+    await page.locator('#sync-button').click();
+    await page.locator('.row-title').filter({hasText:'快速采集后的歌名'}).waitFor({timeout:4000});
+    assert.ok(await first.isChecked());
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkCatalogRefreshFocus(browser, base) {
   const context = await browser.newContext();
   try {
@@ -169,6 +199,8 @@ async function checkCatalogRefreshFocus(browser, base) {
     assert.equal(startupJobs.length,1);assert.equal(startupJobs[0].mode,'incremental');assert.equal(startupJobs[0].source_ids.length,6);
     await page.waitForFunction(async()=>{const jobs=await(await fetch('/api/sync')).json();return jobs[0].state==='completed';});
     checks.push('Automatic startup update includes all six enabled sources');
+    await checkFastScan(browser, page.url());
+    checks.push('A scan completed before the first progress read refreshes titles and keeps the selection');
     await page.screenshot({path:path.join(output,'catalog-desktop.png'),fullPage:true});
     const moonSearch=url=>url.pathname==='/api/clips' && url.searchParams.get('q')==='月亮';
     let heldSearch;
