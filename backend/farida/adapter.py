@@ -120,8 +120,6 @@ def parse_source(value: str) -> dict:
             collection = numeric_id(parts[2])
             if kind not in {"season", "series"}:
                 raise ValueError("不支持此列表类型")
-            if "fid" in query or any(sid != collection for sid in query.get("sid", ())):
-                raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
         elif query.get("fid"):
             if "sid" in query:
                 raise ValueError("链接中同时包含收藏夹和列表 ID，请重新复制链接")
@@ -139,6 +137,13 @@ def parse_source(value: str) -> dict:
             raise ValueError("不支持此播放列表类型")
     else:
         raise ValueError("无法识别来源；请粘贴个人空间、合集或收藏夹链接")
+    # A pasted link can mix identifiers from the space and playlist URL formats.
+    if collection is not None and (
+        ("fid" in query and kind != "favorites")
+        or source_parameter("sid", collection) != collection
+        or source_parameter("business_id", collection) != collection
+    ):
+        raise ValueError("链接中的列表 ID 或类型不一致，请重新复制列表链接")
     if kind == "uploader":
         url = f"https://space.bilibili.com/{uid}"
     elif kind == "favorites":
