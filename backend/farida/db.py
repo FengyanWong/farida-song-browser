@@ -417,6 +417,9 @@ def repaired_video_tags(con):
 
 
 def normalize_catalog_metadata(con):
+    # Source edits compare the displayed switches with the stored values. Only 1 opts in.
+    con.execute("UPDATE sources SET enabled=0 WHERE enabled NOT IN (0,1)")
+    con.execute("UPDATE sources SET singing_collection=0 WHERE singing_collection NOT IN (0,1)")
     # Compare and sort the stored UTC strings using the ordinary published_at index.
     # Freshly collected videos already use whole seconds in this format.
     dates = con.execute("SELECT DISTINCT published_at FROM videos "

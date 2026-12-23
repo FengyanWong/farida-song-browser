@@ -78,6 +78,26 @@ def test_restored_bookmark_flags_match_the_favorites_filter(db, source, video, f
     assert db.clip(first)["notes"] == "旧备注"
 
 
+@pytest.mark.parametrize("entry", ["restore", "restart"])
+def test_invalid_source_flags_stay_off_and_can_be_enabled_again(db, entry):
+    source = db.add_source("合集", "https://space.bilibili.com/123/lists/456")
+    sid = source["id"]
+    db.execute("UPDATE sources SET enabled='false', singing_collection=2 WHERE id=?", (sid,))
+    if entry == "restore":
+        restore_backup(db, export_backup(db))
+    else:
+        db.initialize()
+
+    shown = next(row for row in db.overview()["sources"] if row["id"] == sid)
+    assert shown["enabled"] == shown["singing_collection"] == 0
+    for key in ("enabled", "singing_collection"):
+        saved = db.update_source(sid, {key: True, "expected": {"canonical_url": shown["canonical_url"], key: False}})
+        assert saved[key] == 1
+    db.initialize()
+    saved = db.source(sid)
+    assert saved["enabled"] == saved["singing_collection"] == 1
+
+
 def test_playlist_item_must_remain_visible_after_restore(db, source, video):
     db.save_video(source, video, [])
     clip_id = video["bvid"] + ":100"
