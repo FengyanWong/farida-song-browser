@@ -342,10 +342,12 @@ async function loadClips({retry=false}={}) {
     displayedCatalogScope=scope;
     showColumnOrder(params.get('sort'));
     state.clips=result;
-    if (state.selected.size) {
-      result.items.forEach((clip, index) => {
-        if (state.selected.has(clip.id)) selectClip(clip, index, true);
-      });
+    let remaining=state.selected.size;
+    for (let index=0;remaining && index<result.items.length;index++) {
+      const clip=result.items[index];
+      if (!state.selected.has(clip.id)) continue;
+      selectClip(clip,index,true);
+      remaining--;
     }
     const focusBeforeRender=document.activeElement;
     renderClips();

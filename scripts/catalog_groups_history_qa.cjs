@@ -942,10 +942,16 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#select-page').check();
     assert.equal(await page.locator('#selected-count').textContent(),`已选择 ${50+second.items.length} 项（本页 ${second.items.length} 项）`);
     await page.locator('#select-page').uncheck();
+    const lastRecording=first.items[first.groups[0].count-1];
+    const annotation=detailPath(lastRecording.id)+'/annotation';
+    await api(annotation,'PATCH',{display_song_title:'最后一个版本的新歌名',song_group:first.groups[0].title});
     await page.locator('#prev-page').click();await until(async()=>await page.locator('#page-number').textContent()==='1 / 2');
     assert.equal(await page.locator('[data-select-group="0"]').isChecked(),true);
     pass('Grouped page counts include collapsed versions and distinguish selections on other pages');
     await page.locator('#playlist-add-selected').click();assert.equal(await page.locator('#playlist-items li').count(),50);
+    assert.equal(await page.locator('#playlist-items li b').last().evaluate(el=>el.firstChild.textContent),'最后一个版本的新歌名');
+    await api(annotation,'PATCH',{display_song_title:lastRecording.display_song_title,song_group:lastRecording.song_group});
+    pass('Returning to a collapsed group refreshes the title of its last selected recording in the playlist editor');
     await page.locator('#playlist-name').fill('隐藏版本完整歌单');await page.locator('#playlist-save-button').click();
     await page.locator('#playlist-dialog').waitFor({state:'hidden'});
     const playlistId=await page.locator('#playlist-select').inputValue();
