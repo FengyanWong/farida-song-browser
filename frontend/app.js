@@ -41,6 +41,10 @@ async function api(path, {asBlob=false, asText=false, ...options}={}) {
 }
 function notice(message, error=false) { const el=$('#notice');el.textContent=message;el.hidden=!message;el.classList.toggle('error',error); }
 let actionError;
+function showActionError(message,action,id) {
+  notice(message,true);toast(message);
+  if (action) actionError={action,id,notice:$('#notice').firstChild,toast:$('#toast').firstChild};
+}
 function clearActionError(action,id) {
   if (actionError?.action!==action || actionError.id!==id) return;
   // A later action may have replaced either message, even with the same text.
@@ -844,13 +848,15 @@ async function startSync({mode='incremental',sourceIds=[],resume}={}) {
   startingSync=true;
   try {
     notice('');
-    if (resume) await api(`/api/sync/${resume}/resume`,{method:'POST'});
-    else await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});
+    if (resume) {
+      await api(`/api/sync/${resume}/resume`,{method:'POST'});
+      clearActionError('resume',resume);
+    } else await api('/api/sync',{method:'POST',body:JSON.stringify({mode,source_ids:sourceIds})});
     await loadOverview();
     if (!resume) toast('采集任务已启动，内容会逐条保存。');
   } catch(error) {
-    notice(error.message,true);
-    if (resume) toast(error.message);
+    if (resume) showActionError(error.message,'resume',resume);
+    else notice(error.message,true);
     if (error.status===401) await accountLogin.requireLogin();
   } finally {startingSync=false;}
 }
@@ -1262,9 +1268,8 @@ document.addEventListener('click',async event=>{
     if(button.dataset.editSource)showSource(state.overview.sources.find(s=>s.id===button.dataset.editSource));
     if(button.dataset.toggleSource)await toggleSource(button);
   }catch(error){
-    notice(error.message,true);toast(error.message);
     const action=['detail','bookmark','cancel','toggleSource','bulk'].find(name=>button.dataset[name]);
-    if(action) actionError={action,id:button.dataset[action],notice:$('#notice').firstChild,toast:$('#toast').firstChild};
+    showActionError(error.message,action,button.dataset[action]);
     if(error.status===401)await accountLogin.requireLogin();
   }
 });

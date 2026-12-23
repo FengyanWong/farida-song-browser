@@ -292,12 +292,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Space opens the intended skipped-video list across a refresh of source cards or job history');
     await sourceSkipped.locator('summary').focus();await holdEnter();
     await oldJobSkipped.locator('summary').click();
+    await page.route(scanAction,route=>route.fulfill({status:503,json:{detail:'暂时无法继续采集'}}),{times:1});
+    await bannerButton.press('Enter');
+    await page.locator('#toast').filter({hasText:'暂时无法继续采集'}).waitFor();
     const previousOverview=structuredClone(overview), pendingPoll=await holdPoll();
     await card(paused).locator('[data-resume]').evaluate(button=>{
       button.click();document.querySelector('#job-banner [data-resume]').click();
     });
     await until(async()=>(await page.locator('#job-banner').textContent()).includes('第 3 页'));
     assert.deepEqual(resumeRequests,['/api/sync/status-task/resume']);
+    assert.ok(await notice.isHidden());
+    assert.ok(await page.locator('#toast').isHidden(),'Resume succeeded but its failure is still visible');
+    pass('Resuming from a source card clears the failed banner retry for the same task');
     pass('Overlapping scan clicks send one request and a failed start allows a single retry from the resume controls');
     await deliver(pendingPoll,{json:previousOverview});
     assert.equal(await sourceSkipped.evaluate(el=>el.open),true);
