@@ -206,7 +206,11 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.locator('#player-queue-count').textContent(),'2 / 6 首');
     assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),['1','4']);
     pass('Different queries keep the same queue rows only when the matching songs agree, even with equal counts');
-    for (const [query,expected] of [['月亮之',['4']],['月亮之 阿',['4']],['月亮之 阿月',[]],['月亮之 阿月光',[]],['月亮',['1','4']]]) {
+    const narrowSearch=index=>[
+      ['月亮之',[index]],['月亮之 阿',[index]],['月亮之 阿月',[]],['月亮之 阿月光',[]],
+      ['月亮之 阿见',[index]],['月亮之 阿见 分Ｐ ４',[index]],['月亮之 阿见 分Ｐ ４０',[]]
+    ];
+    for (const [query,expected] of [...narrowSearch('4'),['月亮',['1','4']]]) {
       await page.locator('#player-queue-search').fill(query);
       assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),expected);
     }
@@ -330,7 +334,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-items [data-remove="1"]').click();
     assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-remove="2"]')),true);
     assert.match(await page.locator('#playlist-item-count').textContent(),/^1 \/ 5 首/);
-    for(const [query,expected] of [['月亮之',['2']],['月亮之 阿',['2']],['月亮之 阿月',[]],['月亮之 阿月光',[]],['月亮',['2']]]){
+    for(const [query,expected] of [...narrowSearch('2'),['月亮',['2']]]){
       await page.locator('#playlist-search').fill(query);
       assert.deepEqual(await visibleIndexes(),expected);
     }

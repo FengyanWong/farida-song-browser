@@ -354,9 +354,14 @@ export class PlaylistPlayer {
       }
     };
   }
-  matchingIndexes(items,query,start=0,candidates=null) {
+  matchingIndexes(items,query,previousQuery,candidates,start=0) {
     // An unfiltered list can use the original items directly. An empty array means no matches.
     if(!query)return null;
+    if (candidates) {
+      // Previous matches already contain every complete term before the one being extended.
+      if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
+      else candidates=null;
+    }
     const terms=query.split(' ');
     const matches=[];
     const count=candidates?.length ?? items.length;
@@ -394,9 +399,7 @@ export class PlaylistPlayer {
     const previousQuery=this.queueSearch.appliedQuery;
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
-    // Extending the normalized query can only narrow the current matches.
-    const candidates=searchOnly && query.startsWith(previousQuery) ? this.queueMatches : null;
-    const indexes=this.matchingIndexes(this.queue,query,0,candidates);
+    const indexes=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : null);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     const matches=indexes?.length===this.queue.length ? null : indexes;
@@ -1189,9 +1192,9 @@ export class PlaylistPlayer {
     // With the same filter, only newly appended songs can add matches. An empty hint counts as zero.
     const keep=query && down;
     const previous=this.editing.matches;
-    const candidates=query.startsWith(previousQuery) ? previous : null;
     // If the only match was removed, the unchanged search has no results left.
-    const indexes=removedMatch ? [] : this.matchingIndexes(items,query,append && query ? items.length-added : 0,candidates);
+    const start=append && query ? items.length-added : 0;
+    const indexes=removedMatch ? [] : this.matchingIndexes(items,query,previousQuery,previous,start);
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
     $('#playlist-item-count').textContent=count(visible);
     if (searchOnly) {
