@@ -717,8 +717,9 @@ function focusedSourceControl() {
 }
 $('#sources-view').addEventListener('keydown',event=>{
   const original=event.target;
-  if (event.key!==' ' || event.defaultPrevented || !original.matches('#source-list button,#job-history button')) return;
-  // A repeat must not arm a new button after a refresh cancelled the original press.
+  if (event.key!==' ' || event.defaultPrevented ||
+      !original.matches('#source-list button,#job-history button,summary[data-skipped-key]')) return;
+  // A repeat must not activate a different button or skipped-video list after a refresh.
   if (event.repeat || original.getAttribute('aria-disabled')==='true') return event.preventDefault();
   const id=original.closest('[data-source-id]')?.dataset.sourceId;
   const source=state.overview.sources.find(s=>s.id===id);

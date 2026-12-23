@@ -257,6 +257,16 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
+    for(const [list,snapshot] of [[sourceSkipped,reordered],[currentJobSkipped,overview]]){
+      await list.locator('summary').focus();await page.keyboard.down('Space');
+      await deliver(await holdPoll(),{json:snapshot});
+      await page.keyboard.up('Space');
+      assert.ok(await list.evaluate(el=>el.open && el.querySelector('summary')===document.activeElement));
+      assert.equal(await oldJobSkipped.evaluate(el=>el.open),false);
+      await page.keyboard.press('Space');
+      assert.equal(await list.evaluate(el=>el.open),false);
+    }
+    pass('Space opens the intended skipped-video list across a refresh of source cards or job history');
     await sourceSkipped.locator('summary').focus();await holdEnter();
     await oldJobSkipped.locator('summary').click();
     const previousOverview=structuredClone(overview), pendingPoll=await holdPoll();
