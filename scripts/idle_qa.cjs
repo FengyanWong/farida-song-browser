@@ -224,7 +224,7 @@ async function until(test) {
       const url=new URL(route.request().url());
       if(url.origin!==base)return route.abort();
       if(url.pathname==='/api/session' && ++sessions<=4) {
-        if (sessions===3) await retryPage.keyboard.press('Enter'); // Already connecting.
+        if (sessions===3) await retryPage.locator('#retry-session').dispatchEvent('click'); // Already connecting.
         if (sessions===4) await retryPage.locator('#account-toggle').focus();
         return route.fulfill({status:503,json:{detail:'本地服务正在启动'}});
       }
@@ -244,15 +244,24 @@ async function until(test) {
     await until(async()=>sessions===2 && await retry.isEnabled());
     assert.equal(await retry.isVisible(),true);
     assert.deepEqual([authChecks,playlistReads],[0,0]);
-    await retry.press('Enter');
+    await retry.focus();await retryPage.keyboard.down('Enter');
     await until(async()=>sessions===3 && await retry.isEnabled());
+    await retryPage.evaluate(()=>{
+      window.retryClicks=[];
+      document.addEventListener('click',event=>window.retryClicks.push(event.target.id || event.target.dataset.view));
+    });
+    await retryPage.keyboard.down('Enter');await retryPage.keyboard.up('Enter');
+    assert.deepEqual(await retryPage.evaluate(()=>window.retryClicks),[],'Holding Enter must not retry a failed request');
     assert.equal(await retryPage.evaluate(()=>document.activeElement.id),'retry-session','Enter should retry another failed connection');
     await retryPage.keyboard.press('Enter');
     await until(async()=>sessions===4 && await retry.isEnabled());
     assert.equal(await retryPage.evaluate(()=>document.activeElement.id),'account-toggle');
-    await retry.press('Enter');
+    await retry.focus();await retryPage.keyboard.down('Enter');
     await retryPage.locator('#sources-view').waitFor({state:'visible'});
     assert.equal(await retryPage.evaluate(()=>document.activeElement.dataset.view),'sources');
+    await retryPage.keyboard.down('Enter');await retryPage.keyboard.up('Enter');
+    assert.deepEqual(await retryPage.evaluate(()=>window.retryClicks),['retry-session','retry-session'],
+      'Only fresh Enter presses retry the connection, and none activate the newly focused tab');
     await until(async()=>await retryPage.locator('#notice').textContent().then(text=>text.includes('自动重试')));
     assert.equal(await retryPage.locator('#connection-retry').isVisible(),false);
     allowStatus();

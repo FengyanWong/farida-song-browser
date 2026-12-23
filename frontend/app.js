@@ -1466,6 +1466,8 @@ async function initializeApp() {
   if (retryFocused && (document.activeElement===retry || document.activeElement===document.body))
     $('.nav-item.active').focus({preventScroll:true});
 }
+// A connection attempt can finish and move focus to a tab before Enter is released.
+for (const button of $$('#retry-session,.nav-item')) button.onkeydown=preventRepeatedEnter;
 $('#retry-session').onclick=initializeApp;
 await initializeApp();
 
