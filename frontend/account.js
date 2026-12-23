@@ -1,4 +1,4 @@
-import { $, $$, avatarInitial, icon, toast } from './ui.js';
+import { $, $$, avatarInitial, icon, toast, preventRepeatedEnter } from './ui.js';
 
 const labels={checking:'正在验证登录',signed_out:'未登录',saved:'等待验证',connected:'已登录',expired:'登录已失效',unknown:'状态待检查',unavailable:'登录信息无法读取',preview:'演示模式'};
 const activeStates=new Set(['waiting','scanned']);
@@ -16,6 +16,7 @@ export class AccountLogin {
       ++this.peerEpoch;this.refresh(true);
     });
     this.dialog=$('#login-dialog');
+    $('#account-toggle').onkeydown=preventRepeatedEnter;
     $('#account-toggle').onclick=()=>this.toggleMenu();
     $('#login-button').onclick=()=>this.openQR();
     $('#login-retry').onclick=()=>this.generate();

@@ -1065,8 +1065,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#listening-history-dialog .close-dialog').first().click();
     assert.equal(recoveryChecks,0);
     const emptyRecovery=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/backup/recovery');
-    await page.locator('#account-toggle').click();
+    const accountToggle=page.locator('#account-toggle');
+    await accountToggle.focus();await holdEnter();
     assert.deepEqual(await(await emptyRecovery).json(),{available:false});
+    assert.equal(await accountToggle.getAttribute('aria-expanded'),'true','Holding Enter must leave the account menu open');
     assert.equal(await page.locator('#backup-recovery').isHidden(),true);
     const downloadPromise=page.waitForEvent('download');await page.locator('#backup-download').focus();await holdEnter();
     const download=await downloadPromise;assert.match(download.suggestedFilename(),/^farida-backup-\d{4}-\d{2}-\d{2}\.json$/);
@@ -1075,7 +1077,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     pass('Holding Enter on the backup button requests one file');
     const snapshot=JSON.parse(fs.readFileSync(backupFile,'utf8'));
     assert.equal(snapshot.version,2);assert.equal(snapshot.tables.listening_history.length,3);
-    await page.locator('#account-toggle').click();
+    await accountToggle.focus();await holdEnter();
+    assert.equal(await accountToggle.getAttribute('aria-expanded'),'false','Holding Enter must leave the account menu closed');
+    assert.equal(recoveryChecks,1);
+    pass('Holding Enter opens or closes the account menu once and checks for a recovery backup only on open');
     const beforeOverview=await api('/api/overview'),beforePlaylist=await api('/api/playlists/'+playlistId);
     await page.locator('#listening-history-open').click();await page.locator('#listening-history-clear').click();
     await page.locator('#listening-history-empty').waitFor({state:'visible'});
