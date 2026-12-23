@@ -169,13 +169,20 @@ class Collector:
         if seen:
             # A curator can correct a title without changing the video link.
             # Reclassify only those videos, ignoring row order and duplicate credits.
-            current = {(row["bvid"], row["song_title"]) for row in songs if row["bvid"] in seen}
-            seen = {bvid for bvid, _ in current}
+            matched = {(row["bvid"], row["song_title"]): False for row in songs if row["bvid"] in seen}
+            seen.clear()
+            seen.update(bvid for bvid, _ in matched)
             with self.db.connect() as con:
                 rows = con.execute("SELECT bvid,song_title FROM curated_songs WHERE source_id=?", (source["id"],))
-                previous = {(bvid, title) for bvid, title in rows if bvid in seen}
-            skipped = {item["bvid"] for item in cp.get("unavailable", [])}
-            retitled = {bvid for bvid, _ in previous ^ current if bvid not in skipped}
+                # Mark matches as we read them instead of retaining the old index too.
+                rows.row_factory = None
+                for credit in rows:
+                    if credit in matched:
+                        matched[credit] = True
+                    elif credit[0] in seen:
+                        retitled.add(credit[0])
+            retitled.update(bvid for (bvid, _), found in matched.items() if not found)
+            retitled.difference_update(item["bvid"] for item in cp.get("unavailable", []))
             seen.difference_update(retitled)
         self.db.save_songlist(source, songs)
         # A replaced link no longer counts as skipped on the refreshed list.
