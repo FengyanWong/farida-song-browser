@@ -2,6 +2,9 @@
 import json
 import re
 
+# Each video stores several JSON fields with the same formatting.
+_ENCODER = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"))
+
 
 def valid_bvid(value) -> bool:
     # BV followed by ten ASCII letters or digits.
@@ -10,7 +13,7 @@ def valid_bvid(value) -> bool:
 
 
 def encode(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return _ENCODER.encode(value)
 
 
 def decode_metadata(raw: str | bytes):
