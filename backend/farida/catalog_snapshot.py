@@ -83,6 +83,9 @@ def public_snapshot(database_path):
     for video in tables["videos"]:
         video["tags"] = repaired_tags.get(video["bvid"], video["tags"])
         original = decode_metadata(video["raw_metadata"])
+        # Older caches can omit the ID. Never copy another video's parts or credits.
+        if original.get("bvid", video["bvid"]) != video["bvid"]:
+            original = {}
         statistics = decode_metadata(video["statistics"])
         uid = video["uploader_uid"]
         # Reconstruct the small public response needed by cache reuse. Do not

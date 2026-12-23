@@ -138,6 +138,8 @@ def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source,
     {"pages": [{"cid": 100, "page": 1}]},
     {"pages": [{"cid": 100, "page": 2}, {"cid": 200, "page": 1}]},
     {"videos": "3", "pages": [{"cid": 100, "page": 1}, {"cid": 200, "page": 2}]},
+    {"bvid": "BV0000000002", "staff": [{"mid": 123, "name": "Other video"}],
+     "pages": [{"cid": 100, "page": 1, "part": "Wrong title"}, {"cid": 200, "page": 2}]},
 ])
 def test_public_export_preserves_parts_when_restored_page_cache_is_unusable(db, source, video, tmp_path, legacy_detail):
     db.save_video(source, video, [])
@@ -152,8 +154,8 @@ def test_public_export_preserves_parts_when_restored_page_cache_is_unusable(db, 
     assert seed_new_catalog(target, tmp_path / "catalog.json")
     seeded = Database(target)
     bvid = video["bvid"]
-    cached = seeded.one("SELECT raw_metadata FROM videos WHERE bvid=?", (bvid,))
-    assert json.loads(cached["raw_metadata"])["pages"] == []
+    cached = json.loads(seeded.one("SELECT raw_metadata FROM videos WHERE bvid=?", (bvid,))["raw_metadata"])
+    assert cached["bvid"] == bvid and cached["pages"] == [] and cached["staff"] == []
     for part in video["pages"]:
         clip = seeded.clip(f"{bvid}:{part['cid']}")
         assert clip["raw_part_title"] == part["part"]
