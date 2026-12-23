@@ -69,6 +69,18 @@ def test_standalone_public_export_keeps_only_text_tags(db, source, video):
     assert db.one("SELECT tags FROM videos")["tags"] == mixed
 
 
+def test_public_export_repairs_lone_surrogates_in_cached_captions(db, source, video, tmp_path):
+    db.save_video(source, video, [])
+    video["pages"][0]["part"] = "现场\udfff🎵"
+    raw = json.dumps(video)
+    db.execute("UPDATE videos SET raw_metadata=?", (raw,))
+    write_public_catalog(db.path, tmp_path)
+    snapshot = json.loads((tmp_path / "catalog.json").read_text(encoding="utf-8"))
+    cached = json.loads(snapshot["tables"]["videos"][0]["raw_metadata"])
+    assert cached["pages"][0]["part"] == "现场�🎵"
+    assert db.one("SELECT raw_metadata FROM videos")["raw_metadata"] == raw
+
+
 def test_seed_round_trip_preserves_parts_memberships_and_attribution(db, source, video, tmp_path):
     del video["pages"][1]["part"]
     video["pages"].reverse()  # Upstream can list P2 before P1.

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 from .adapter import BilibiliAdapter, UpstreamError, cached_video_matches_parts, video_has_uploader
-from .db import encode, now, updated_seen_ids
+from .db import decode_metadata, encode, now, updated_seen_ids
 
 
 class Cancelled(Exception):
@@ -302,7 +302,7 @@ class Collector:
                             }
                         use_cached = bvid in other_sources_seen
                     if use_cached:
-                        data = json.loads(existing["raw_metadata"])
+                        data = decode_metadata(existing["raw_metadata"])
                         use_cached = cached_video_matches_parts(data, bvid, json.loads(existing["active_parts"]))
                     if not use_cached:
                         data = await adapter.get_video_details(bvid)

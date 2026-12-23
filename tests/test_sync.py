@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 from contextlib import contextmanager
 from copy import deepcopy
@@ -706,6 +707,30 @@ async def test_refresh_repairs_inconsistent_restored_video(db, settings, video, 
     clip = db.clip(clip_id)
     assert clip["bookmarked"] and clip["active"] and clip["playback_url"].endswith("/?p=2")
     assert clip["display_song_title"] == "我的歌名" and "翻唱" in clip["tags"]
+
+
+@pytest.mark.parametrize("incremental", [True, False])
+async def test_restored_cache_with_broken_text_can_be_reused(db, settings, source, video, incremental):
+    db.save_video(source, video, ["翻唱"])
+    clip_id = video["bvid"] + ":100"
+    db.annotate([clip_id], {"display_song_title": "我的歌名"})
+    backup = export_backup(db)
+    stored = backup["tables"]["videos"][0]
+    stored["raw_metadata"] = json.dumps({**video, "desc": "前\ud800后🎵"})
+    restore_backup(db, backup)
+
+    if incremental:
+        adapter = FakeAdapter(video)
+        worker = Collector(db, settings, lambda _: adapter)
+        job = worker.start([source["id"]], "incremental")
+        await worker.task
+        assert db.job(job["id"])["state"] == "completed"
+        assert adapter.video_calls == []
+    else:
+        db.reuse_video(source, stored)
+    clip = db.clip(clip_id)
+    assert clip["description"] == "前�后🎵"
+    assert clip["display_song_title"] == "我的歌名" and clip["fetched_at"] == stored["fetched_at"]
 
 
 async def test_tag_failure_does_not_mark_available_video_deleted(db,settings,video,source):

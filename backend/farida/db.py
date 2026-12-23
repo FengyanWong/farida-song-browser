@@ -122,8 +122,8 @@ def decode_metadata(raw):
         return []
     value = json.loads(raw)
     if "\\" in raw and ("\\ud" in raw or "\\uD" in raw):
-        # Decode first to preserve emoji pairs and literal escapes. Repair only
-        # lone surrogates in the response, leaving the original backup fields intact.
+        # Decode first to preserve emoji pairs and literal escapes. Lone
+        # surrogates cannot be written to SQLite or exported as UTF-8.
         cleaned, changed = re.subn(r"[\ud800-\udfff]", "\ufffd", encode(value))
         if changed:
             return json.loads(cleaned)
@@ -875,8 +875,8 @@ class Database:
     def reuse_video(self, source, video, collection_job=None, *, metadata=None):
         # Reclassification and a new membership are not a fresh upstream retrieval.
         if metadata is None:
-            metadata = json.loads(video["raw_metadata"])
-        self.save_video(source, metadata, json.loads(video["tags"]), cached=video, collection_job=collection_job)
+            metadata = decode_metadata(video["raw_metadata"])
+        self.save_video(source, metadata, decode_metadata(video["tags"]), cached=video, collection_job=collection_job)
 
     def catalog_query(self, sort, q="", status="included", source_id=None, uploader=None, after=None, before=None,
                       bookmarked=False, before_exclusive=False, **_):

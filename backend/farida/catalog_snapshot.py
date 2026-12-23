@@ -10,7 +10,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from .adapter import BVID, cached_video_matches_parts, numeric_id, valid_part_number
-from .db import Database, dict_rows, duration_seconds, encode, now, repaired_video_tags
+from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags
 from .songlist import URL as SONGLIST_URL
 
 
@@ -76,8 +76,8 @@ def public_snapshot(database_path):
             active_parts.setdefault(part["video_bvid"], {})[part["cid"]] = part["part_number"]
     for video in tables["videos"]:
         video["tags"] = repaired_tags.get(video["bvid"], video["tags"])
-        original = json.loads(video["raw_metadata"])
-        statistics = json.loads(video["statistics"])
+        original = decode_metadata(video["raw_metadata"])
+        statistics = decode_metadata(video["statistics"])
         # Reconstruct the small public response needed by cache reuse. Do not
         # publish arbitrary fields returned to an authenticated Bilibili client.
         metadata = {
