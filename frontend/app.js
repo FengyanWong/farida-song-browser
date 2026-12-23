@@ -1140,7 +1140,7 @@ document.addEventListener('click',async event=>{
       playlistPlayer.start(state.clips.items.slice(startIndex,startIndex+count),title+' · 不同版本');
     }
     if(button.dataset.play && !(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)) {
-      event.preventDefault();await playlistPlayer.fromResults(button.dataset.play);
+      event.preventDefault();await playlistPlayer.fromResults(button);
     }
     if(button.dataset.copyClip) {
       if (button.getAttribute('aria-disabled')==='true') return;

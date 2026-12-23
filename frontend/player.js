@@ -542,8 +542,9 @@ export class PlaylistPlayer {
     this.resumeLoad=null;
     $('#player-remembered').disabled=false;
   }
-  beginQueueRequest() {
-    this.pendingPlaylistOption=null;
+  beginQueueRequest(control=null) {
+    // A refreshed catalog or playlist chooser has fresh controls even when IDs match.
+    this.pendingQueueControl=control;
     this.cancelResumeLoad();$('#play-all').disabled=false;
     this.queueRequestedWhilePaused=this.video.paused;
     return ++this.queueRequest;
@@ -749,9 +750,9 @@ export class PlaylistPlayer {
     const params=this.parameters();params.delete('page');params.delete('page_size');
     return (await this.api('/api/play-queue?'+params)).items;
   }
-  async fromResults(id) {
-    if (!this.canPlay()) return;
-    const request=this.beginQueueRequest();
+  async fromResults(link) {
+    if (!this.canPlay() || (link && link===this.pendingQueueControl)) return;
+    const id=link?.dataset.play, request=this.beginQueueRequest(link);
     const button=$('#play-all'), hadFocus=id===undefined && document.activeElement===button;
     button.disabled=true;
     let items;
@@ -762,6 +763,7 @@ export class PlaylistPlayer {
       return;
     } finally {
       if(request===this.queueRequest) {
+        this.pendingQueueControl=null;
         button.disabled=false;
         if (hadFocus && document.activeElement===document.body) button.focus({preventScroll:true});
       }
@@ -925,11 +927,9 @@ export class PlaylistPlayer {
   }
   async playSaved() {
     if (!this.canPlay()) return;
-    // A refreshed chooser has new options even if an edited playlist kept its ID.
     const option=$('#playlist-select').selectedOptions[0];
-    if (!option?.value || option===this.pendingPlaylistOption) return;
-    const id=option.value, request=this.beginQueueRequest();
-    this.pendingPlaylistOption=option;
+    if (!option?.value || option===this.pendingQueueControl) return;
+    const id=option.value, request=this.beginQueueRequest(option);
     // Deleting a playlist can finish before its earlier Play request returns.
     const current=()=>request===this.queueRequest && !!playlistOption(id);
     try {
@@ -942,7 +942,7 @@ export class PlaylistPlayer {
         this.loadPlaylists().catch(error=>toast(error.message));
       }else toast(error.message);
     } finally {
-      if (request===this.queueRequest) this.pendingPlaylistOption=null;
+      if (request===this.queueRequest) this.pendingQueueControl=null;
     }
   }
   cancelPendingEdit() { ++this.editRequest; }

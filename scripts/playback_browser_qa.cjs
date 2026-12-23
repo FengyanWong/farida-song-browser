@@ -156,18 +156,24 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
     pass('Enter retries a failed Play All lookup and respects focus moved to Search');
 
-    const savedUrl=base+'/api/playlists/'+savedId, playlistReads=[];
-    await page.route(savedUrl,route=>{playlistReads.push(route);});
-    await page.locator('#playlist-play').dblclick();
-    await until(()=>playlistReads.length);
-    await failLookup(playlistReads[0],'歌单读取失败');
-    await until(async()=>playlistReads.length>1 || await page.locator('#toast').textContent()==='歌单读取失败');
-    assert.equal(playlistReads.length,1);
-    await page.keyboard.press('Enter');
-    await until(()=>playlistReads.length===2);
-    await failLookup(playlistReads[1],'歌单重试失败');
-    await until(async()=>await page.locator('#toast').textContent()==='歌单重试失败');
-    await page.unroute(savedUrl);
+    async function checkSingleLookup(control,url){
+      const reads=[];
+      await page.route(url,route=>{reads.push(route);});
+      await control.dblclick();
+      await until(()=>reads.length);
+      await failLookup(reads[0],'播放列表读取失败');
+      await until(async()=>reads.length>1 || await page.locator('#toast').textContent()==='播放列表读取失败');
+      assert.equal(reads.length,1);
+      assert.ok(await control.evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Enter');
+      await until(()=>reads.length===2);
+      await failLookup(reads[1],'播放列表重试失败');
+      await until(async()=>await page.locator('#toast').textContent()==='播放列表重试失败');
+      await page.unroute(url);
+    }
+    await checkSingleLookup(page.locator('[data-play]').first(),queueLookup);
+    pass('Double-clicking a song title reads the queue once and Enter retries after a failed read');
+    await checkSingleLookup(page.locator('#playlist-play'),base+'/api/playlists/'+savedId);
     pass('Double-clicking Play reads the saved playlist once and Enter retries after a failed read');
 
     let releaseLookup;
