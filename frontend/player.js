@@ -364,7 +364,9 @@ export class PlaylistPlayer {
       if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
       else candidates=null;
     }
-    const terms=query.split(' ');
+    // Typing usually leaves just one term to check, even in a longer search.
+    const remaining=query.includes(' ') ? query.split(' ') : null;
+    const first=remaining ? remaining.shift() : query;
     // Reuse the previous indexes until the search actually rules out a song.
     let matches=candidates && start===0 ? null : [];
     const count=candidates?.length ?? items.length;
@@ -377,7 +379,7 @@ export class PlaylistPlayer {
         // A renamed selection is a spread copy. Keep the cached text non-enumerable.
         if(Object.isExtensible(item))Object.defineProperty(item,searchText,{value:text});
       }
-      if (matchesTerms(text,terms)) matches?.push(index);
+      if (text.includes(first) && (!remaining || matchesTerms(text,remaining))) matches?.push(index);
       else if (!matches) matches=candidates.slice(0,i);
     }
     return matches ?? candidates;
