@@ -216,6 +216,10 @@ async function until(test) {
     await pollOnce();
     assert.equal(clips,beforeEdit+1);
     console.log('Passed: the next healthy poll refreshes a saved title once even when all counts stay the same');
+    const stars=page.locator('#clip-rows [data-bookmark]');
+    overview.bookmarked=1;
+    await stars.first().press('Enter');
+    await until(async()=>await stars.first().getAttribute('aria-pressed')==='true');
     clipFailure=503;
     await filter.selectOption('bookmarked');
     await until(async()=>await notice.textContent()==='目录读取失败 503');
@@ -226,7 +230,18 @@ async function until(test) {
     assert.equal(clips,failed+1,'An unchanged overview should retry the failed filter');
     await until(async()=>await notice.isHidden());
     assert.equal(await page.locator('#clip-rows').evaluate(el=>el.inert),false);
+    assert.equal(await stars.count(),1);
+    overview.bookmarked=0;clipFailure=503;
+    await stars.first().press('Enter');
+    await until(async()=>await notice.textContent()==='目录读取失败 503');
+    assert.equal(await stars.first().getAttribute('aria-pressed'),'false');
+    const afterUnstar=clips;
+    clipFailure=0;await pollOnce();await pollOnce();
+    assert.equal(clips,afterUnstar+1);
     assert.equal(await page.locator('#clip-rows tr').count(),0);
+    assert.ok(await notice.isHidden());
+    assert.ok(await filter.evaluate(el=>el===document.activeElement));
+    console.log('Passed: removing the last favorite recovers from a failed list refresh with one extra read');
     for (const status of [503,422]) {
       clipFailure=status;
       await filter.selectOption(status===503?'all':'included');

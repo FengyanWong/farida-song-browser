@@ -386,11 +386,11 @@ async function loadClips({retry=false}={}) {
     return focusBeforeRender;
   } catch(error) {
     if (request!==state.request || scope!==catalogScope(parameters())) return;
-    // Relative navigation starts from the page that is still on screen after a failed request.
-    state.page=displayedCatalogScope===scope && state.clips ? state.clips.page : 1;
+    // Retry stale rows once, but leave a failed page change for the user to retry.
+    const displayedPage=scope===displayedCatalogScope ? state.clips?.page : undefined;
+    retryCatalog=!retry && (!displayedPage || displayedPage===state.page) && (error.status>=500 || error instanceof TypeError);
+    state.page=displayedPage || 1;
     guardCatalogResults(scope);
-    // A failed initial read or filter change leaves no usable rows. Retry once on the next poll.
-    retryCatalog=!retry && scope!==displayedCatalogScope && (error.status>=500 || error instanceof TypeError);
     showCatalogError(error.message);
   } finally {
     if (bookmarksDuringRead===newerBookmarks) bookmarksDuringRead=null;
