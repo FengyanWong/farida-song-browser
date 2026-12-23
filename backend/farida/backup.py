@@ -1,4 +1,5 @@
 """Portable data-only backups. Login credentials and executable SQL are excluded."""
+import io
 import json
 import os
 import re
@@ -217,9 +218,10 @@ def _save_recovery(con, folder):
     folder.mkdir(exist_ok=True)
     pending = None
     try:
+        # Batch small row writes while the restore holds the database write lock.
         with tempfile.NamedTemporaryFile(
-            mode="wb", dir=folder, prefix="before-restore-" + now().replace(":", "-") + "-",
-            suffix=".tmp", delete=False,
+            mode="wb", buffering=max(io.DEFAULT_BUFFER_SIZE, 32 * 1024), dir=folder,
+            prefix="before-restore-" + now().replace(":", "-") + "-", suffix=".tmp", delete=False,
         ) as stream:
             pending = Path(stream.name)
             _write_snapshot(con, stream, max_bytes=LIMIT)
