@@ -358,7 +358,8 @@ export class PlaylistPlayer {
   matchingIndexes(items,query,previousQuery,candidates,start=0) {
     // An unfiltered list can use the original items directly. An empty array means no matches.
     if(!query)return null;
-    if (candidates) {
+    // Null means every song matched. Undefined means the list changed and needs a full scan.
+    if (candidates!==undefined && previousQuery) {
       // Previous matches already contain every complete term before the one being extended.
       if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
       else candidates=null;
@@ -389,7 +390,7 @@ export class PlaylistPlayer {
   }
   releaseQueueRows() {
     this.setQueueTabStop(null);
-    this.queueMatches=null;
+    this.queueMatches=undefined;
     $('#player-queue').replaceChildren();
   }
   queueButton(list,index) {
@@ -402,7 +403,7 @@ export class PlaylistPlayer {
     const previousQuery=this.queueSearch.appliedQuery;
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
-    const indexes=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : null);
+    const indexes=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : undefined);
     $('#player-queue-count').textContent=query?`${indexes.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`;
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     const matches=indexes?.length===this.queue.length ? null : indexes;
@@ -1121,7 +1122,7 @@ export class PlaylistPlayer {
     this.playlistDrag?.cancel();
     if (!searchOnly) {
       // Even edits that update only a few rows can shift the previous search positions.
-      this.editing.matches=null;
+      this.editing.matches=undefined;
       // A changed song list can be copied immediately, even while an older lookup finishes.
       this.editing.pendingCopyIds=null;
       this.updateCopyButton();

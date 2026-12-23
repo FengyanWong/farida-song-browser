@@ -212,7 +212,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     ];
     for (const [query,expected] of [
       ...narrowSearch('4'),['CLANNADOR',['0','1','2','3','5']],
-      ['CLANNADOR 歌',['0','5']],['CLANNADOR 歌切',['0','5']],['月亮',['1','4']]
+      ['CLANNADOR 歌',['0','5']],['CLANNADOR 歌切',['0','5']],
+      ['分Ｐ',['0','1','2','3','4','5']],['分Ｐ 月亮',['1','4']],['月亮',['1','4']]
     ]) {
       await page.locator('#player-queue-search').fill(query);
       assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),expected);
@@ -331,6 +332,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await page.locator('#playlist-items [data-item="4"][data-move="-1"]').click();
     assert.equal(await page.locator('#playlist-items [data-item="3"][data-move="-1"]').count(),1);
     assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-item="3"][data-move="-1"]')),true);
+    await page.locator('#playlist-search').fill('月亮 分P');
+    assert.deepEqual(await visibleIndexes(),['1','3'],'After moving a song, recheck earlier terms even if the new word matches every row');
     await page.locator('#playlist-search').fill('月亮之');
     assert.deepEqual(await visibleIndexes(),['3']);
     await page.locator('#playlist-search').fill('月亮');
