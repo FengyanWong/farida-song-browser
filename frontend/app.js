@@ -870,7 +870,18 @@ async function startSync({mode='incremental',sourceIds=[],resume}={}) {
     if (error.status===401) await accountLogin.requireLogin();
   } finally {startingSync=false;}
 }
-async function refresh() {try {await loadOverview();if(!state.stopping && state.view!=='sources')await loadClips();}catch(error){if(state.stopping)return;notice(error.message,true);$('#connection-label').textContent='本地服务未连接';$('.status-dot').style.background='var(--danger)';}}
+async function refresh() {
+  try {await loadOverview();}
+  catch(error) {
+    if (state.stopping) return;
+    // A saved title can change the visible rows without changing any overview counts.
+    refreshCatalog=true;
+    showOverviewError(error.message);
+    showConnection('本地服务未连接','var(--danger)');
+    return;
+  }
+  if (!state.stopping && state.view!=='sources') await loadClips();
+}
 function selectClip(clip, index, checked) {
   if (!checked) {
     state.selected.delete(clip.id);
