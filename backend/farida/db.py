@@ -1341,10 +1341,12 @@ class Database:
                     found[ordinal] = 1
                     if row[url_index]:
                         playable[ordinal] = dict(zip(columns, row))
-        items = [item for item in playable if item is not None]
+        # A fully matched paste is already in input order. Only copy rows to close gaps.
+        if None in playable:
+            playable = [item for item in playable if item is not None]
         matched = found.count(1)
-        return {"items": items, "invalid": invalid, "duplicates": duplicates,
-                "missing": target_count - matched, "unavailable": matched - len(items)}
+        return {"items": playable, "invalid": invalid, "duplicates": duplicates,
+                "missing": target_count - matched, "unavailable": matched - len(playable)}
 
     def playlists(self):
         sql = """SELECT l.id,l.name,l.created_at,l.updated_at,
