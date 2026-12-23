@@ -934,17 +934,20 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
       for (const item of items) if (state.selected.has(item.id)) selected++;
     }
   }
-  if ((!totalSelected && bar.contains(focused)) || (!items.length && focused===selectPage)) {
-    (items.length ? selectPage : $('#clip-filter')).focus({preventScroll:true});
+  const hidden=!totalSelected, empty=!items.length;
+  if ((hidden && bar.contains(focused)) || (empty && focused===selectPage)) {
+    (empty ? $('#clip-filter') : selectPage).focus({preventScroll:true});
   }
-  bar.hidden=!totalSelected;
-  $('#selected-count').textContent = `已选择 ${totalSelected} 项` + (selected < totalSelected ? `（本页 ${selected} 项）` : '');
-  selectPage.disabled=!items.length;
-  selectPage.checked=items.length>0 && selected===items.length;
-  selectPage.indeterminate=selected>0 && selected<items.length;
+  const count=$('#selected-count'), label=`已选择 ${totalSelected} 项` + (selected < totalSelected ? `（本页 ${selected} 项）` : '');
+  const all=!empty && selected===items.length, mixed=selected>0 && selected<items.length;
+  if (bar.hidden!==hidden) bar.hidden=hidden;
+  if (count.textContent!==label) count.textContent=label;
+  if (selectPage.disabled!==empty) selectPage.disabled=empty;
+  if (selectPage.checked!==all) selectPage.checked=all;
+  if (selectPage.indeterminate!==mixed) selectPage.indeterminate=mixed;
   // Row rendering and single-checkbox clicks already set the affected checkboxes.
   if (syncClipCheckboxes) {
-    const checked=selectPage.indeterminate ? undefined : selectPage.checked;
+    const checked=mixed ? undefined : all;
     // A bulk review clears at most 100 selections per batch, even in a large expanded group.
     const inputs=rows.querySelectorAll('[data-select]');
     for (let i=0;i<inputs.length;i++) {
