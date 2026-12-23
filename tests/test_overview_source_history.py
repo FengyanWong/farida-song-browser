@@ -39,6 +39,21 @@ def test_overview_uses_already_loaded_jobs_for_each_source(db, monkeypatch):
     assert sum("FROM sync_jobs" in query for query in queries) == 1
 
 
+def test_older_jobs_match_only_selected_sources_even_without_checkpoint_urls(db):
+    add_job(db, 1, [1, 2, 3], {
+        "1": {"state": "completed", "processed": 12},
+        "2": {"state": "completed", "source_url": None},
+    })
+    for number in range(2, 12):
+        add_job(db, number, [4])
+    sources = db.overview(compact=True)["sources"]
+    statuses = {s["id"]: s["collection_status"] for s in sources}
+    assert statuses[1]["processed"] == 12
+    assert statuses[2]["state"] == "completed"
+    assert statuses[3]["state"] == "not_started"
+    assert statuses[5]["state"] == "idle"
+
+
 def test_recent_job_index_preserves_active_priority_and_breaks_ties_by_insertion(db):
     db.execute("DROP INDEX sync_jobs_recent")
     for number in (1, 3, 2):

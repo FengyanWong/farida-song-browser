@@ -557,12 +557,13 @@ class Database:
                         return job
             if len(recent_jobs) < OVERVIEW_JOB_LIMIT:
                 return None
-        # A rarely used source can have its latest compatible task outside the overview.
-        row = con.execute("""SELECT * FROM sync_jobs j WHERE EXISTS
-            (SELECT 1 FROM json_each(j.source_ids) WHERE value=?)
-            AND (json_extract(j.checkpoints, ?) IS NULL OR json_extract(j.checkpoints, ?)=?)
+        # CASE keeps SQLite from parsing large checkpoints for unrelated jobs.
+        # A legacy checkpoint without a source URL still matches.
+        row = con.execute("""SELECT * FROM sync_jobs j WHERE CASE
+            WHEN EXISTS (SELECT 1 FROM json_each(j.source_ids) WHERE value=?)
+            THEN COALESCE(json_extract(j.checkpoints, ?)=?, 1) END
             ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT 1""",
-            (source['id'], f'$."{source["id"]}".source_url', f'$."{source["id"]}".source_url', source['canonical_url'])).fetchone()
+            (source['id'], f'$."{source["id"]}".source_url', source['canonical_url'])).fetchone()
         return self.decode_job(dict(row)) if row else None
 
     def collection_status(self, source, recent_jobs=None):
