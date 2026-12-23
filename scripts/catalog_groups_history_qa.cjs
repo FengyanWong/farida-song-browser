@@ -108,9 +108,10 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await context.addInitScript(()=>{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedUrl=text;}}});
     });
-    let recoveryChecks=0;
+    let recoveryChecks=0,backupRequests=0;
     page.on('request',request=>{
       const url=new URL(request.url());
+      if(url.pathname==='/api/backup') backupRequests++;
       if(url.pathname==='/api/backup/recovery' && url.searchParams.has('check')) recoveryChecks++;
     });
     await page.goto(base+'/#catalog');await page.locator('#clip-rows tr').first().waitFor();
@@ -1067,9 +1068,11 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     await page.locator('#account-toggle').click();
     assert.deepEqual(await(await emptyRecovery).json(),{available:false});
     assert.equal(await page.locator('#backup-recovery').isHidden(),true);
-    const downloadPromise=page.waitForEvent('download');await page.locator('#backup-download').click();
+    const downloadPromise=page.waitForEvent('download');await page.locator('#backup-download').focus();await holdEnter();
     const download=await downloadPromise;assert.match(download.suggestedFilename(),/^farida-backup-\d{4}-\d{2}-\d{2}\.json$/);
     const backupFile=path.join(output,'manual-history-backup.json');await download.saveAs(backupFile);
+    assert.equal(backupRequests,1,'Holding Enter must request only one manual backup');
+    pass('Holding Enter on the backup button requests one file');
     const snapshot=JSON.parse(fs.readFileSync(backupFile,'utf8'));
     assert.equal(snapshot.version,2);assert.equal(snapshot.tables.listening_history.length,3);
     await page.locator('#account-toggle').click();
