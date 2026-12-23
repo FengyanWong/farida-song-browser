@@ -373,7 +373,8 @@ export class PlaylistPlayer {
       if (candidates===null && !start && previousQuery.includes(query)) return null;
       // Previous matches already contain every complete term before the one being extended.
       if (query.startsWith(previousQuery)) query=query.slice(query.lastIndexOf(' ',previousQuery.length)+1);
-      else candidates=null;
+      // Adding text at the front also narrows the results if the old query stays intact.
+      else if (!query.includes(previousQuery)) candidates=null;
     }
     // Typing usually leaves just one term to check, even in a longer search.
     const remaining=query.includes(' ') ? query.split(' ') : null;
