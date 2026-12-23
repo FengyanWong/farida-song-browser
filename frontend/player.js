@@ -141,7 +141,7 @@ export class PlaylistPlayer {
     };
     // A held Enter can follow focus or retry a lookup as soon as it finishes.
     for (const selector of ['#playlist-name','#player-save','#playlist-new','#playlist-edit','#playlist-add-selected',
-                            '#playlist-add-results','#playlist-import-add'])
+                            '#playlist-add-results','#playlist-import-add','#playlist-copy-links'])
       $(selector).onkeydown=preventRepeatedEnter;
     $('#playlist-name').oninput=event=>{
       const error=$('#playlist-name-error');

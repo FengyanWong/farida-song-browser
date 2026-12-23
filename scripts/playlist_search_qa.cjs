@@ -336,11 +336,19 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     }
     pass('Extending and shortening a playlist search follows a moved song after another match is removed');
     const links=[fixtures[0],fixtures[4],fixtures[3],fixtures[5]].map(item=>item.playback_url).join('\n');
-    await page.locator('#playlist-copy-links').click();
+    const copyButton=page.locator('#playlist-copy-links');
+    let copyRequests=0;
+    page.on('request',request=>{if(new URL(request.url()).pathname==='/api/playlists/copy-links')copyRequests++;});
+    await copyButton.focus();await page.keyboard.down('Enter');
     await until(async()=>await page.evaluate(()=>window.__copied)===links);
+    await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+    await until(()=>copyButton.isEnabled());
+    assert.equal(copyRequests,1,'Holding Enter must request playlist links only once');
     assert.match(await page.locator('#playlist-copy-status').textContent(),/已复制 4 个链接，跳过 1 个/);
-    await page.evaluate(()=>window.__denyClipboard=true);await page.locator('#playlist-copy-links').click();
+    await page.evaluate(()=>window.__denyClipboard=true);await page.keyboard.press('Enter');
     await page.locator('#playlist-copy-text').waitFor();
+    assert.equal(copyRequests,2);
+    pass('Holding Enter copies playlist links once and a fresh press requests them again');
     assert.equal(await page.locator('#playlist-copy-text').inputValue(),links);
     assert.equal(await page.locator('#playlist-copy-text').isVisible(),true);
     assert.match(await page.locator('#playlist-copy-status').textContent(),/手动复制以下 4 个链接/);
