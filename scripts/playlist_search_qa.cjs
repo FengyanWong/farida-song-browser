@@ -447,14 +447,20 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     await nameInput.fill('第一版');
     for (const moveFocus of [true,false]) {
       const message=moveFocus?'写入失败，请稍后重试':'暂时无法保存';
-      await page.route(target,async route=>{
+      let attempts=0;
+      const failSave=async route=>{
+        attempts++;
         if(moveFocus)await nameInput.focus();
         await route.fulfill({status:503,json:{detail:message}});
-      },{times:1});
-      await saveAction.press('Enter');
+      };
+      await page.route(target,failSave);
+      await saveAction.focus();await page.keyboard.down('Enter');
       await page.locator('#playlist-error').filter({hasText:message}).waitFor();
+      await page.keyboard.down('Enter');await page.keyboard.up('Enter');
       assert.equal(await nameInput.inputValue(),'第一版');
       assert.equal(await (moveFocus?nameInput:saveAction).evaluate(el=>el===document.activeElement),true);
+      await page.unroute(target,failSave);
+      assert.equal(attempts,1,'Holding Enter must not retry a failed save');
     }
     let releaseSave, announceSave;
     const hold = new Promise(resolve=>{releaseSave=resolve;});
@@ -477,7 +483,7 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await editor.isVisible(),true);
     assert.equal(await unloadGuarded(),true);
     assert.equal((await(await fetch(base+'/api/playlists/'+savedId)).json()).name,'第一版');
-    pass('After a failed playlist save, Enter retries the draft and focus stays on another control if the user moved there');
+    pass('A failed save keeps the draft and focus, and only a fresh Enter press retries it');
     await page.locator('#playlist-save-button').click();await editor.waitFor({state:'hidden'});
     assert.equal((await(await fetch(base+'/api/playlists/'+savedId)).json()).name,'第二版');
     assert.equal(await unloadGuarded(),false);

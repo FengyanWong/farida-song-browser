@@ -139,8 +139,9 @@ export class PlaylistPlayer {
       if(this.editing)this.editing.linksChecked=false;
       $('#playlist-import-status').textContent='';
     };
-    // A held Enter can follow focus or retry a lookup as soon as it finishes.
+    // A held Enter can follow focus or retry an action as soon as its button is enabled again.
     for (const selector of ['#playlist-name','#player-save','#playlist-new','#playlist-edit','#playlist-add-selected',
+                            '#playlist-save-button','#playlist-save-copy','#playlist-reload','#playlist-delete',
                             '#playlist-add-results','#playlist-import-add','#playlist-copy-links'])
       $(selector).onkeydown=preventRepeatedEnter;
     $('#playlist-name').oninput=event=>{
