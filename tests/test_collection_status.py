@@ -211,7 +211,11 @@ def test_compact_overview_preserves_resume_state(db):
     stamp = now()
     db.execute("INSERT INTO sync_jobs(id,source_ids,mode,state,checkpoints,started_at,heartbeat) "
                "VALUES('compact','[1]','full','paused',?,?,?)",(encode(cp),stamp,stamp))
-    small = db.overview(compact=True)["jobs"][0]["checkpoints"]["1"]
+    overview = db.overview(compact=True)
+    small = overview["jobs"][0]["checkpoints"]["1"]
     assert set(small) == {"state","unavailable","processed"}
+    full = db.overview()
+    assert db.sources(include_status=True) == overview["sources"] == full["sources"]
     assert db.job("compact")["checkpoints"] == cp
-    assert db.overview()["jobs"][0]["checkpoints"] == cp
+    assert db.jobs()[0]["checkpoints"] == cp
+    assert full["jobs"][0]["checkpoints"] == cp

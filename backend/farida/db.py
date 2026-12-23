@@ -542,7 +542,7 @@ class Database:
         rows = [self._source_row(row) for row in con.execute(SOURCE_SELECT + " GROUP BY s.id ORDER BY s.id")]
         if include_status:
             if recent_jobs is None:
-                recent_jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT)
+                recent_jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT, compact=True)
             for row in rows:
                 row["collection_status"] = self._read_collection_status(con, row, recent_jobs)
         return rows
@@ -1408,7 +1408,7 @@ class Database:
     def overview(self, compact=False):
         with self.connect() as con:
             con.execute("BEGIN")
-            jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT)
+            jobs = self._read_jobs(con, OVERVIEW_JOB_LIMIT, compact=compact)
             counts = dict(con.execute("""SELECT COUNT(*) AS entries,COUNT(DISTINCT p.video_bvid) AS submissions,
                 SUM(a.inclusion_status='included') AS included,SUM(a.inclusion_status='needs_review') AS needs_review,
                 SUM(a.inclusion_status='excluded') AS excluded,COUNT(DISTINCT NULLIF(a.song_group,'')) AS song_groups,
@@ -1430,12 +1430,6 @@ class Database:
             sources = self._read_sources(con, include_status=True, recent_jobs=jobs)
             self._small_sources = {source["id"] for source in sources
                                    if source["submissions"] * 2 < counts["submissions"]}
-        if compact:
-            # Only the collector/resume endpoint needs the checkpoint traversal history.
-            for job in jobs:
-                for checkpoint in job['checkpoints'].values():
-                    checkpoint.pop('seen', None)
-                    checkpoint.pop('page_hashes', None)
         return {**{k: v or 0 for k,v in counts.items()}, "uploaders": uploaders,
                 "sources": sources, "jobs": jobs}
 
@@ -1453,9 +1447,18 @@ class Database:
         with self.connect() as con:
             return self._read_jobs(con, limit)
 
-    def _read_jobs(self, con, limit):
+    def _read_jobs(self, con, limit, *, compact=False):
         rows = con.execute("SELECT * FROM sync_jobs ORDER BY (state IN ('queued','running')) DESC,heartbeat DESC,rowid DESC LIMIT ?", (limit,))
-        return [self.decode_job(row) for row in dict_rows(rows)]
+        jobs = []
+        for row in dict_rows(rows):
+            job = self.decode_job(row)
+            if compact:
+                # Release each job's traversal history before decoding the next job.
+                for checkpoint in job['checkpoints'].values():
+                    checkpoint.pop('seen', None)
+                    checkpoint.pop('page_hashes', None)
+            jobs.append(job)
+        return jobs
 
     def save_job(self, job):
         self.execute("UPDATE sync_jobs SET state=?,checkpoints=?,processed=?,errors=?,finished_at=?,heartbeat=? WHERE id=?", (job["state"],encode(job["checkpoints"]),job["processed"],encode(job["errors"]),job.get("finished_at"),datetime.now(timezone.utc).isoformat(timespec="microseconds"),job["id"]))
