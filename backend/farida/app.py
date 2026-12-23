@@ -41,7 +41,7 @@ CatalogSort = Literal["newest", "oldest", "title", "title_desc", "uploader", "up
 class PydanticJSONResponse(JSONResponse):
     """Encode large JSON objects directly to UTF-8 without a second copy as text."""
 
-    _encoder = TypeAdapter(dict[str, object])
+    _encoder = TypeAdapter(dict[str, object] | list[dict[str, object]])
 
     def render(self, content):
         return self._encoder.dump_json(content)
@@ -579,22 +579,22 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
             await require_login_locked()
             job = collector.start(body.source_ids,body.mode)
             startup_pending = False
-            return job
+            return PydanticJSONResponse(job, status_code=202)
 
     @app.get("/api/sync")
     def jobs():
-        return db.jobs()
+        return PydanticJSONResponse(db.jobs())
 
     @app.get("/api/sync/{job_id}")
     def job(job_id: str):
         result = db.job(job_id)
         if not result:
             raise KeyError(job_id)
-        return result
+        return PydanticJSONResponse(result)
 
     @app.post("/api/sync/{job_id}/cancel")
     async def cancel(job_id: str):
-        return collector.cancel(job_id)
+        return PydanticJSONResponse(collector.cancel(job_id))
 
     @app.post("/api/sync/{job_id}/resume",status_code=202)
     async def resume(job_id: str):
@@ -603,7 +603,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
             await require_login_locked()
             job = collector.resume(job_id)
             startup_pending = False
-            return job
+            return PydanticJSONResponse(job, status_code=202)
 
     @app.get("/api/export")
     def export(format: Literal["json","csv"]="csv", q: str="", status: Literal["included","excluded","needs_review","all"]="included",

@@ -49,6 +49,30 @@ def test_local_ui_defaults_and_csrf(settings):
         assert client.get('/api/clips?after=2024-02-01&before=2024-01-01').status_code==400
 
 
+def test_sync_responses_keep_full_checkpoints_and_status_codes(settings, monkeypatch):
+    app = create_app(settings, scan_on_start=False, preview_mode=True)
+    with TestClient(app) as client:
+        authorize(client)
+        db = app.state.db
+        # Keep jobs queued so the collector cannot change the response while we check it.
+        monkeypatch.setattr(app.state.collector, "_schedule", db.job)
+        assert client.get("/api/sync").json() == []
+        started = client.post("/api/sync", json={"source_ids": [1]})
+        assert started.status_code == 202
+        job = started.json()
+        path = "/api/sync/" + job["id"]
+        job["state"] = "paused"
+        job["checkpoints"]["1"].update(seen=["BV0000000001"], page_hashes={"first": 1})
+        job["errors"] = [{"source_id": 1, "message": "暂停采集 🎵"}]
+        db.save_job(job)
+        saved = db.job(job["id"])
+        assert client.get("/api/sync").json() == [saved]
+        assert client.get(path).json() == saved
+        resumed = client.post(path + "/resume")
+        assert resumed.status_code == 202 and resumed.json() == db.job(job["id"])
+        assert client.post(path + "/cancel").json() == db.job(job["id"])
+
+
 def test_real_target_opening_and_export(settings,video):
     app,opened=client_app(settings)
     with TestClient(app) as client:
