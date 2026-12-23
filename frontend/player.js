@@ -74,8 +74,8 @@ function songRows(items, indexes, rowMarkup) {
   return rows.join('');
 }
 
-function updateSearchCount(label, text) {
-  // Both counts are live regions. Only announce a change to the displayed text.
+function updateLabel(label, text) {
+  // Avoid repeated live announcements and mini-player updates when the text hasn't changed.
   if (label.textContent!==text) label.textContent=text;
 }
 
@@ -271,7 +271,7 @@ export class PlaylistPlayer {
       if(!this.segments.length||this.loading||this.handlingFailure===this.generation)return;
       if(this.unavailable.delete(this.index))this.updateNavigation();
       if (this.logicalPlay) this.logicalPlay.playedAt ??= Date.now();
-      this.status('正在播放');$('#player-toggle').textContent='暂停';
+      this.status('正在播放');updateLabel(toggle,'暂停');
       hidePlaybackPrompt($('#player-resume'));this.recordHistory();
     });
     this.video.addEventListener('pause',()=>{
@@ -280,7 +280,7 @@ export class PlaylistPlayer {
         if(!this.queueRequestedWhilePaused)this.beginQueueRequest();
         this.status('已暂停');
       }
-      $('#player-toggle').textContent='播放';
+      updateLabel(toggle,'播放');
     });
     this.video.addEventListener('waiting',()=>{if(this.segments.length&&!this.failed&&this.handlingFailure!==this.generation)this.status('正在缓冲…');});
     this.video.addEventListener('error',()=>{
@@ -443,7 +443,7 @@ export class PlaylistPlayer {
     const query=this.queueSearch.read(searchOnly);
     if(query===null)return;
     const matches=this.matchingIndexes(this.queue,query,previousQuery,searchOnly ? this.queueMatches : undefined);
-    updateSearchCount($('#player-queue-count'),query?`${matches?.length ?? this.queue.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`);
+    updateLabel($('#player-queue-count'),query?`${matches?.length ?? this.queue.length} / ${this.queue.length} 首`:`共 ${this.queue.length} 首`);
     const list = $('#player-queue'), hadFocus = list.contains(document.activeElement);
     if (searchOnly && sameMatches(this.queueMatches,matches)) {
       // Clearing a search can leave every row intact while the playing song is offscreen.
@@ -460,10 +460,10 @@ export class PlaylistPlayer {
     if (hadFocus) (this.queueTabStop || $('#player-queue-search')).focus();
     else if (selected && (!searchOnly || !query)) revealQueueButton(list,selected);
   }
-  status(message) {$('#player-status').textContent=message;}
+  status(message) {updateLabel($('#player-status'),message);}
   failure(message) {
     this.loading=false;this.failed=true;this.video.pause();this.status(message);$('#player-retry').hidden=false;
-    $('#player-toggle').textContent='播放';hidePlaybackPrompt($('#player-resume'));this.remember();
+    updateLabel($('#player-toggle'),'播放');hidePlaybackPrompt($('#player-resume'));this.remember();
   }
   position() {
     if(this.resumePoint)return {...this.resumePoint};
@@ -1279,7 +1279,7 @@ export class PlaylistPlayer {
     const start=append && query ? items.length-added : 0;
     const indexes=removedMatch ? [] : this.matchingIndexes(items,query,previousQuery,previous,start);
     const visible=(indexes?.length ?? items.length)+(keep?list.childElementCount:0);
-    updateSearchCount($('#playlist-item-count'),count(visible));
+    updateLabel($('#playlist-item-count'),count(visible));
     if (searchOnly) {
       this.editing.matches=indexes;
       if (previous ? sameMatches(previous,indexes) : showsPlaylistResults(list,indexes,items.length)) return;

@@ -159,15 +159,18 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       const writes=[],messages=[];
       const observer=new MutationObserver(records=>writes.push(...records.map(r=>r.target.id)));
       observer.observe(document.querySelector('#mini-player'),{subtree:true,attributes:true,childList:true});
+      observer.observe(document.querySelector('#player-status'),{childList:true});
+      observer.observe(document.querySelector('#player-toggle'),{childList:true});
       for(const type of ['waiting','playing']){
-        video.dispatchEvent(new Event(type));await frame();await frame();
+        video.dispatchEvent(new Event(type));video.dispatchEvent(new Event(type));
+        await frame();await frame();
         messages.push(document.querySelector('#mini-player-status').textContent);
       }
       observer.disconnect();
       return {writes,messages};
     });
-    assert.deepEqual(buffering,{writes:['mini-player-status','mini-player-status'],messages:['正在缓冲…','正在播放']});
-    pass('Buffering and recovery update only the pinned status');
+    assert.deepEqual(buffering,{writes:['player-status','mini-player-status','player-status','mini-player-status'],messages:['正在缓冲…','正在播放']});
+    pass('Repeated buffering and recovery events update each status once and leave the play buttons unchanged');
     async function holdToMiddle(selector){
       const before=plays.length;
       await page.locator(selector).focus();await page.keyboard.down('Enter');
