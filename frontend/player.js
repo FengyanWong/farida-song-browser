@@ -79,6 +79,13 @@ function updateLabel(label, text) {
   if (label.textContent!==text) label.textContent=text;
 }
 
+function updateModeToggle(button, label, enabled) {
+  const pressed=String(enabled);
+  if (button.getAttribute('aria-pressed')===pressed) return;
+  button.setAttribute('aria-pressed',pressed);
+  button.textContent=label+(enabled?'：开':'：关');
+}
+
 function sameMatches(previous, next) {
   // Null means every song is visible. An empty array means no songs matched.
   if (previous===next) return true;
@@ -623,11 +630,9 @@ export class PlaylistPlayer {
     if (keepFocus() && !$('#music-player').hidden) $('#player-compact').focus({preventScroll:true});
   }
   modeButtons() {
-    $('#player-shuffle').textContent=this.shuffle?'随机：开':'随机：关';
-    $('#player-shuffle').setAttribute('aria-pressed',String(this.shuffle));
-    $('#player-repeat').textContent={off:'循环：关',all:'列表循环',one:'单曲循环'}[this.repeat];
-    $('#player-skip-unavailable').textContent=this.skipUnavailable?'跳过失效：开':'跳过失效：关';
-    $('#player-skip-unavailable').setAttribute('aria-pressed',String(this.skipUnavailable));
+    updateModeToggle($('#player-shuffle'),'随机',this.shuffle);
+    updateLabel($('#player-repeat'),{off:'循环：关',all:'列表循环',one:'单曲循环'}[this.repeat]);
+    updateModeToggle($('#player-skip-unavailable'),'跳过失效',this.skipUnavailable);
     this.updateNavigation();
   }
   updateNavigation() {
