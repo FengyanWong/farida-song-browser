@@ -1,5 +1,5 @@
 """Public Farida song index, curated by CLANNADOR; never a login destination."""
-import re
+from .metadata import valid_bvid
 
 URL = 'https://fareeda.songlist.cc/'
 ENDPOINT = 'https://api.starlwr.com/songlist/getView'
@@ -32,7 +32,7 @@ def parse_songlist(payload):
         if bvid is not None and not isinstance(bvid, str):
             raise ValueError('歌单视频编号格式有变化，已保留本机资料。')
         bvid = bvid.strip() if bvid else None
-        if bvid and not re.fullmatch(r'BV[0-9A-Za-z]{10}', bvid):
+        if bvid and not valid_bvid(bvid):
             raise ValueError('歌单视频编号格式有变化，已保留本机资料。')
         row = {'id': song['id'], 'song_title': name.strip(), 'bvid': bvid or None}
         for remote, local in [('singer', 'original_artist'), ('language', 'language'), ('style', 'style')]:

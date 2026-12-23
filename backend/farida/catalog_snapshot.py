@@ -10,8 +10,9 @@ from datetime import datetime
 from operator import itemgetter
 from pathlib import Path
 
-from .adapter import cached_video_matches_parts, valid_bvid, valid_numeric_id, valid_part_number
-from .db import Database, decode_metadata, dict_rows, duration_seconds, encode, now, repaired_video_tags, utc_timestamp
+from .adapter import cached_video_matches_parts, valid_numeric_id, valid_part_number
+from .db import Database, dict_rows, duration_seconds, now, repaired_video_tags, utc_timestamp
+from .metadata import decode_metadata, encode, valid_bvid
 from .songlist import URL as SONGLIST_URL
 
 

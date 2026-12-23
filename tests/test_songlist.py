@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from farida.adapter import BilibiliAdapter, Page, UpstreamError, parse_source
-from farida.db import Database
+from farida.db import Database, video_reference
 from farida.session import SessionStore
 from farida.songlist import ENDPOINT, URL, parse_songlist
 from farida.sync import Collector
@@ -44,6 +44,16 @@ def test_changed_or_malformed_index_is_rejected(video, change):
     if change == 'bad_title': data['songs'][0]['name'] = None
     if change == 'bad_singer': data['songs'][0]['singer'] = {}
     with pytest.raises(ValueError): parse_songlist(response)
+
+
+def test_songlist_and_pasted_ids_require_ten_ascii_letters_or_digits_after_bv():
+    valid = 'BV1br4y1R7BP'
+    assert parse_songlist(payload({'bvid': ' ' + valid + ' '}))[0]['bvid'] == valid
+    assert video_reference(' ' + valid + ' ') == (valid, None)
+    for invalid in (valid.lower(), valid[:-1], valid + '0', valid[:-1] + '１', valid[:-1] + 'é', valid[:-1] + '_'):
+        with pytest.raises(ValueError):
+            parse_songlist(payload({'bvid': invalid}))
+        assert video_reference(invalid) is None
 
 
 async def test_public_index_never_receives_bilibili_credentials(settings, video):

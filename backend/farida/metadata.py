@@ -1,6 +1,12 @@
-"""JSON shared by live catalog updates and stored metadata."""
+"""Shared helpers for live catalog updates and stored metadata."""
 import json
 import re
+
+
+def valid_bvid(value) -> bool:
+    # BV followed by ten ASCII letters or digits.
+    return (isinstance(value, str) and len(value) == 12 and value.startswith("BV")
+            and value.isascii() and value.isalnum())
 
 
 def encode(value):

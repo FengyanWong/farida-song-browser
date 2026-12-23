@@ -10,11 +10,11 @@ from functools import lru_cache, partial
 from pathlib import Path
 from urllib.parse import unquote_plus
 
-from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, valid_bvid, validated_video, video_has_uploader
+from .adapter import MAX_PART_NUMBER, decode_link_ampersands, parse_source, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
                          matches_required_tags, mentions_performer, normalize, normalize_performer,
                          singing_in_title_or_tags, song_title_and_quote)
-from .metadata import decode_metadata, encode
+from .metadata import decode_metadata, encode, valid_bvid
 from .player_state import PlayerState
 from .songlist import CURATOR, URL as SONGLIST_URL
 
@@ -41,7 +41,7 @@ def video_reference(query, *, caption=""):
     if caption:
         query = caption + "\n" + query
     query = query.strip()
-    if BVID.fullmatch(query):
+    if valid_bvid(query):
         return query, None
     if query.startswith("【"):
         # Only unwrap the bounded share format; ordinary text remains a catalog search.

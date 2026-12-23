@@ -17,11 +17,10 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 import httpx
 
 from .config import Settings
-from .metadata import decode_metadata
+from .metadata import decode_metadata, valid_bvid
 from .session import SessionStore
 from .songlist import URL as SONGLIST_URL, ENDPOINT as SONGLIST_ENDPOINT, parse_songlist
 
-BVID = re.compile(r"^BV[0-9A-Za-z]{10}$")
 # Catalog search and playlist import accept up to nine digits in a part link.
 MAX_PART_NUMBER = 999_999_999
 HTML_AMPERSAND = re.compile(r"&(?:amp|AMP|#0*38|#[xX]0*26);")
@@ -185,10 +184,6 @@ def sign_wbi(params: dict, keys: tuple[str, str], timestamp: int | None = None) 
     clean = {k: re.sub(r"[!'()*]", "", str(v)) for k, v in {**params, "wts": timestamp or int(time.time())}.items()}
     encoded = urlencode(sorted(clean.items()), quote_via=quote)
     return {**clean, "w_rid": hashlib.md5((encoded + salt).encode()).hexdigest()}
-
-
-def valid_bvid(value) -> bool:
-    return isinstance(value, str) and BVID.fullmatch(value) is not None
 
 
 def valid_part_number(number) -> bool:
@@ -372,7 +367,7 @@ class BilibiliAdapter:
         return self.songlist
 
     async def get_video_details(self, bvid):
-        if not BVID.fullmatch(bvid):
+        if not valid_bvid(bvid):
             raise ValueError("Invalid BVID")
         return validated_video(await self.request("/x/web-interface/view", {"bvid": bvid}), bvid)
 
@@ -454,7 +449,7 @@ class BilibiliAdapter:
             else:
                 raise ValueError("Unsupported source type")
             if not isinstance(rows, list) or any(
-                not isinstance(row, dict) or not BVID.fullmatch(str(row.get("bvid", ""))) for row in rows
+                not isinstance(row, dict) or not valid_bvid(row.get("bvid")) for row in rows
             ):
                 raise UpstreamError("schema", "Enumeration returned invalid video identities")
             return Page(list(dict.fromkeys(r["bvid"] for r in rows)), more, total, resource_ids)
