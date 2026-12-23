@@ -164,15 +164,25 @@ class Collector:
         return source
 
     def _save_public_index(self, source, songs, job, cp):
+        seen = set(cp["seen"])
+        retitled = set()
+        if seen:
+            # A curator can correct a title without changing the video link.
+            # Reclassify only those videos, ignoring row order and duplicate credits.
+            current = {(row["bvid"], row["song_title"]) for row in songs if row["bvid"] in seen}
+            seen = {bvid for bvid, _ in current}
+            with self.db.connect() as con:
+                rows = con.execute("SELECT bvid,song_title FROM curated_songs WHERE source_id=?", (source["id"],))
+                previous = {(bvid, title) for bvid, title in rows if bvid in seen}
+            skipped = {item["bvid"] for item in cp.get("unavailable", [])}
+            retitled = {bvid for bvid, _ in previous ^ current if bvid not in skipped}
+            seen.difference_update(retitled)
         self.db.save_songlist(source, songs)
-        # The public index can be reordered between attempts. Replay its current
-        # BV list when this source reaches its normal turn for video metadata.
-        current_ids = {row["bvid"] for row in songs if row["bvid"]}
-        seen = current_ids.intersection(cp["seen"])
         # A replaced link no longer counts as skipped on the refreshed list.
         cp["unavailable"] = [item for item in cp.get("unavailable", []) if item["bvid"] in seen]
         cp.update(page=1, page_hashes={}, seen=sorted(seen), processed=len(seen), state="pending", index_fetched_at=now())
         job["processed"] = sum(checkpoint.get("processed", 0) for checkpoint in job["checkpoints"].values())
+        return retitled
 
     async def run(self, job_id):
         job = self.db.job(job_id)
@@ -185,6 +195,7 @@ class Collector:
             # The independently hosted song index can update even if an uploader
             # later hits a Bilibili limit. Keep all BV lookups in the chosen order.
             public_ids = {row["id"] for row in self.db.all("SELECT id FROM sources WHERE source_type='songlist'")}
+            retitled_bvids = set()
             stages = [(sid, True) for sid in job["source_ids"] if sid in public_ids]
             stages.extend((sid, False) for sid in job["source_ids"])
             for source_id, index_only in stages:
@@ -208,14 +219,14 @@ class Collector:
                                            (source_id, cp["source_url"])):
                             raise UpstreamError("source_changed", "采集来源已更改或停用，请重新更新。")
                         if index_only:
-                            self._save_public_index(source, identity["songs"], job, cp)
+                            retitled_bvids.update(self._save_public_index(source, identity["songs"], job, cp))
                         self.db.verified_source(source_id, identity)
                         del identity  # Release the saved song rows before scanning videos.
                         if not index_only:
                             # Classification uses the freshly verified collection identity.
                             source = self._selected_source(source_id, cp["source_url"])
                     if not index_only:
-                        await self.scan_source(adapter, source, job, cp)
+                        await self.scan_source(adapter, source, job, cp, retitled_bvids)
                 except UpstreamError as exc:
                     cp["state"] = "failed"
                     cp["finished_at"] = now()
@@ -251,13 +262,13 @@ class Collector:
             job["finished_at"] = now()
             self.db.save_job(job)
 
-    async def scan_source(self, adapter, source, job, cp):
+    async def scan_source(self, adapter, source, job, cp, retitled_bvids):
         # Bounded updates can resume with one overlapping page. Mutable full lists restart at the head.
         page_number = max(1, cp["page"] - 1)
         seen = set(cp["seen"])
         other_sources_seen = None
 
-        def seen_elsewhere(bvid):
+        def seen_in_job(bvid):
             nonlocal other_sources_seen
             if other_sources_seen is None:
                 # Other checkpoints stay fixed while this source is being scanned.
@@ -266,7 +277,7 @@ class Collector:
                     for key, checkpoint in job["checkpoints"].items() if key != str(source["id"])
                     for seen_id in checkpoint.get("seen", ())
                 }
-            return bvid in other_sources_seen
+            return bvid in other_sources_seen or bvid in retitled_bvids
 
         incremental = job["mode"] == "incremental"
         started_at = _aware_timestamp(job["started_at"])
@@ -303,8 +314,8 @@ class Collector:
             for bvid in page.bvids:
                 if bvid in seen:
                     continue
-                # A full scan can reuse only videos fetched by another source in this job.
-                check_cache = incremental or (started_at is not None and seen_elsewhere(bvid))
+                # A corrected title can reuse details verified earlier in this same job.
+                check_cache = incremental or (started_at is not None and seen_in_job(bvid))
                 if check_cache:
                     existing = self._cached_video_unless_cancelled(job, bvid)
                 else:
@@ -322,7 +333,7 @@ class Collector:
                     # Song index updates can reuse verified part metadata regardless of age.
                     use_cached = incremental and available and (kind == "songlist" or fresh)
                     if not use_cached and fetched_at is not None and started_at is not None and fetched_at >= started_at:
-                        use_cached = seen_elsewhere(bvid)
+                        use_cached = seen_in_job(bvid)
                     if use_cached:
                         data = decode_metadata(existing["raw_metadata"])
                         use_cached = cached_video_matches_parts(data, bvid, json.loads(existing["active_parts"]))

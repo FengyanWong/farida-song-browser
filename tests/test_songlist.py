@@ -192,7 +192,9 @@ async def test_site_failure_preserves_previous_index_and_clips(db, settings, sou
     assert db.source(curated['id'])['listed_songs'] == 2 and db.overview()['entries'] == 2
 
 
-async def test_resume_replays_completed_pages_skips_private_video_and_finishes(db, settings, video):
+@pytest.mark.parametrize("mode", ["incremental", "full"])
+async def test_resume_replays_completed_pages_skips_private_video_and_finishes(db, settings, video, mode):
+    video['pages'][0]['part'] = '《Song》'
     response = payload(video)
     response['data']['songs'] = [{'id': i+1, 'name': f'歌曲{i}', 'video': f'BV{i:010d}'} for i in range(61)]
     blocked, calls, index_calls = True, [], []
@@ -213,14 +215,17 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
         return httpx.Response(200, json={'code': 0, 'data': [{'tag_name': '法里达'}]})
     curated = next(s for s in db.sources() if s['source_type'] == 'songlist')
     worker = Collector(db, settings, lambda _: BilibiliAdapter(settings, transport=httpx.MockTransport(handler)))
-    job = worker.start([curated['id']], 'incremental')
+    job = worker.start([curated['id']], mode)
     await worker.task
     saved = db.job(job['id'])
     assert saved['state'] == 'failed' and saved['processed'] == 31
     assert db.collection_status(curated)['skipped'] == 2
     db.bookmark('BV0000000000:100', True)
     db.annotate(['BV0000000000:100'], {'display_song_title': '保留我的名称'})
-    # The curator replaced one broken link on an already scanned page.
+    assert db.clip('BV0000000001:100')['display_song_title'] == 'Song'
+    # Correct titles and replace one broken link on an already scanned page.
+    for i in (0, 1, 4):
+        response['data']['songs'][i]['name'] = 'SONG'
     response['data']['songs'][5]['video'] = 'BV0000000061'
     blocked = False
     worker.resume(job['id'])
@@ -236,6 +241,9 @@ async def test_resume_replays_completed_pages_skips_private_video_and_finishes(d
     assert db.source(curated['id'])['listed_songs'] == 61
     assert len(index_calls) == 2 and calls.count(private) == 2
     assert calls.count('BV0000000000') == 1 and calls[-1] == 'BV0000000060'
+    assert calls.count('BV0000000001') == 1
+    assert db.clip('BV0000000001:100')['display_song_title'] == 'SONG'
+    assert cp['added_clips'] == 59 * 2
     row = db.clip('BV0000000000:100')
     assert row['bookmarked'] and row['display_song_title'] == '保留我的名称'
     assert db.clip(private + ':100') is None
