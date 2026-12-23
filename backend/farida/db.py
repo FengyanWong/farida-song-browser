@@ -298,6 +298,14 @@ GROUP_KEY = """COALESCE(
     CASE WHEN a.song_group != '' THEN NULLIF(fold(a.song_group),'') END,
     NULLIF(fold(a.display_song_title),''), p.id)"""
 
+# Use collected UTC seconds directly. Preserve fractional digits from restored
+# timestamps before falling back to SQLite for legacy values such as bare dates.
+DISCOVERY_TIME = """CASE
+    WHEN m.first_seen_at GLOB '????-??-??T??:??:??+00:00' AND julianday(m.first_seen_at) IS NOT NULL
+    THEN m.first_seen_at
+    ELSE COALESCE(utc_timestamp(m.first_seen_at), utc_timestamp(strftime('%Y-%m-%dT%H:%M:%fZ', m.first_seen_at)))
+END"""
+
 
 def upload_boundary(value, *, end):
     # The GUI sends precise local-day boundaries. Date-only API clients use UTC days.
@@ -383,7 +391,7 @@ def clip_order(sort):
         "uploader_desc": "fold_uploader(v.uploader_name) DESC",
         # The first source that recorded the video determines discovery for
         # all of its parts. Later refreshes or additional sources cannot move it.
-        "discovered": "(SELECT MIN(julianday(m.first_seen_at)) FROM memberships m "
+        "discovered": f"(SELECT MIN({DISCOVERY_TIME}) FROM memberships m "
                       "WHERE m.video_bvid=p.video_bvid) DESC NULLS LAST, v.published_at DESC",
     }
     # Restored active parts can share a part number. Keep page boundaries stable across query plans.

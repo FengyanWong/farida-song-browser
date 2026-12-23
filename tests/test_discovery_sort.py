@@ -6,6 +6,19 @@ from fastapi.testclient import TestClient
 from farida.app import create_app
 
 
+def test_discovery_sort_preserves_fractional_seconds_across_offsets(db, source, video):
+    # The first two instants differ by 100 ns. Both round to the same SQLite millisecond.
+    times = ["2026-01-02T10:00:00.1234567+08:00", "2026-01-02T02:00:00.1234568Z",
+             "2026-01-02", "unknown"]
+    for i, stamp in enumerate(times):
+        bvid = f"BV{i:010d}"
+        db.save_video(source, {**video, "bvid": bvid}, [])
+        db.execute("UPDATE memberships SET first_seen_at=? WHERE video_bvid=?", (stamp, bvid))
+    expected = [f"BV{i:010d}:{cid}" for i in (1, 0, 2, 3) for cid in (100, 200)]
+    assert [row["id"] for row in db.clips(sort="discovered")["items"]] == expected
+    assert [row["id"] for row in db.playback_queue(sort="discovered")] == expected
+
+
 def test_original_video_discovery_is_stable_across_sources_and_views(settings, video):
     with TestClient(create_app(settings, scan_on_start=False)) as client:
         db = client.app.state.db
