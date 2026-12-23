@@ -1,6 +1,18 @@
 export function playlistControl(list,index,selector) {
-  // A search can hide earlier songs, so verify the full index even on the expected row.
-  return list.children[index]?.querySelector(selector) ?? list.querySelector(selector);
+  const rows=list.children, direct=rows[index]?.querySelector(selector);
+  if(direct)return direct;
+  // Native selector lookup is faster for a short list of matches.
+  if(rows.length<=32)return list.querySelector(selector);
+  // Filtering preserves order and can only move a song to an earlier row.
+  let low=0,high=Math.min(index,rows.length)-1;
+  while(low<=high){
+    const mid=Math.floor((low+high)/2),row=rows[mid];
+    const position=Number(row.firstElementChild?.dataset.dragIndex);
+    if(position===index)return row.querySelector(selector);
+    if(position<index)low=mid+1;
+    else high=mid-1;
+  }
+  return null;
 }
 
 // Pointer reordering keeps full playlist indices, including rows hidden by search.

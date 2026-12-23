@@ -121,6 +121,15 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
 
     await open();
     const list=page.locator('#playlist-items');
+    await page.locator('#playlist-search').fill('歌曲');
+    assert.equal(await list.locator('li').count(),997);
+    await list.locator('[data-drag-index="998"]').press('ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'999');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.dragIndex),'998');
+    assert.equal(await unsaved(),false);
+    await page.locator('#playlist-search').fill('');
+    pass('Keyboard focus follows a song at the end of a long filtered playlist in both directions');
     for(const [edge,direction] of [[0,-1],[999,1]]){
       const start=edge-2*direction;
       await list.locator(`[data-item="${start}"][data-move="${direction}"]`).focus();
