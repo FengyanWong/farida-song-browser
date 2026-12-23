@@ -332,6 +332,27 @@ def upload_boundary(value, *, end):
         return str(value) + ("T24:00:00+00:00" if end else "T00:00:00+00:00")
 
 
+def upload_filters(uploader=None, after=None, before=None, before_exclusive=False, **_):
+    """Filters shared by every part of an upload, including hidden siblings."""
+    if not uploader and after is None and before is None:
+        return "", ()
+    clauses, args = [], []
+    if uploader:
+        clauses.append("v.uploader_uid=?")
+        args.append(uploader)
+    start = upload_boundary(after, end=False)
+    end = upload_boundary(before, end=not before_exclusive)
+    if start and end and (start > end or (before_exclusive and start == end)):
+        raise ValueError("起始上传日期不能晚于结束日期")
+    if start:
+        clauses.append("v.published_at>=?")
+        args.append(start)
+    if end:
+        clauses.append("v.published_at<?" if before_exclusive else "v.published_at<=?")
+        args.append(end)
+    return " AND ".join(clauses), args
+
+
 def utc_timestamp(value):
     stamp = ZONED_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
     if not stamp:
@@ -907,19 +928,10 @@ class Database:
             else:
                 clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
             args.append(source_id)
-        if uploader:
-            clauses.append("v.uploader_uid=?")
-            args.append(uploader)
-        start = upload_boundary(after, end=False)
-        end = upload_boundary(before, end=not before_exclusive)
-        if start and end and (start > end or (before_exclusive and start == end)):
-            raise ValueError("起始上传日期不能晚于结束日期")
-        if start:
-            clauses.append("v.published_at>=?")
-            args.append(start)
-        if end:
-            clauses.append("v.published_at<?" if before_exclusive else "v.published_at<=?")
-            args.append(end)
+        upload_where, upload_args = upload_filters(uploader, after, before, before_exclusive)
+        if upload_where:
+            clauses.append(upload_where)
+            args.extend(upload_args)
         if bookmarked:
             clauses.append("u.bookmarked=1")
         # Let SQLite discard rows before calling the Python text normalizer.
@@ -998,18 +1010,17 @@ class Database:
         where, args, reference, order = self.catalog_query(sort, **filters)
         extra_join = ""
         count_args = ()
-        # Text, source and uploader filters can match thousands of parts per upload.
-        # Keep indexed counts for narrower filters.
+        # Even a single day can match thousands of parts from one upload.
         broad_multipart = (self._average_parts_per_upload >= 2 and not reference
                            and filters.get("source_id") not in self._small_sources
-                           and not any(filters.get(key) for key in ("bookmarked", "after", "before")))
+                           and not filters.get("bookmarked"))
         if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
             # Count all active siblings once per upload, including those outside the filter.
             columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
+            upload_where, count_args = upload_filters(**filters)
             count_filter = ""
-            if uploader := filters.get("uploader"):
-                count_filter = " AND video_bvid IN (SELECT bvid FROM videos WHERE uploader_uid=?)"
-                count_args = (uploader,)
+            if upload_where:
+                count_filter = f" AND video_bvid IN (SELECT v.bvid FROM videos v WHERE {upload_where})"
             extra_join = f""" LEFT JOIN (
                 SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1{count_filter}
                 GROUP BY video_bvid HAVING COUNT(*)>1

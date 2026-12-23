@@ -1,5 +1,6 @@
 import csv
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import importlib
 import io
 
@@ -119,7 +120,7 @@ def test_json_export_counts_active_parts_even_when_status_hides_them(db, source,
 
 
 @pytest.mark.parametrize("grouped", [False, True])
-@pytest.mark.parametrize("scope", ["source", "uploader"])
+@pytest.mark.parametrize("scope", ["source", "uploader", "day", "uploader_day"])
 def test_filtered_json_export_keeps_live_part_counts_and_order(db, source, video, grouped, scope):
     first, second = "BV0000000001", video["bvid"]
     video["pages"].append({"cid": 300, "page": 3, "part": "旧版", "duration": 60})
@@ -127,11 +128,19 @@ def test_filtered_json_export_keeps_live_part_counts_and_order(db, source, video
         db.save_video(source, {**video, "bvid": bvid}, [])
     other = db.source(2)
     other_owner = {"mid": int(other["uid"]), "name": "Other"}
-    db.save_video(other, {**video, "bvid": "BV0000000002", "owner": other_owner}, [])
+    tomorrow = {**video, "bvid": "BV0000000002", "owner": other_owner, "pubdate": video["pubdate"] + 86400}
+    db.save_video(other, tomorrow, [])
     db.overview(compact=True)
     db.execute("UPDATE parts SET active=0 WHERE id=?", (first + ":300",))
     db.annotate([first + ":100", second + ":100"], {"song_group": "Shared"})
-    selection = {"source_id": source["id"]} if scope == "source" else {"uploader": source["uid"]}
+    start = datetime.fromtimestamp(video["pubdate"], timezone(timedelta(hours=8)))
+    utc_day = start.astimezone(timezone.utc).date()
+    selection = {
+        "source": {"source_id": source["id"]},
+        "uploader": {"uploader": source["uid"]},
+        "day": {"after": start, "before": start + timedelta(days=1), "before_exclusive": True},
+        "uploader_day": {"uploader": source["uid"], "after": utc_day, "before": utc_day},
+    }[scope]
     for query in ("", "月亮", "Shared"):
         filters = dict(q=query, status="all", **selection)
         expected = (db.grouped_clips if grouped else db.clips)(**filters)["items"]
