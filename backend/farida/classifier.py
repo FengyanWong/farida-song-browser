@@ -50,12 +50,19 @@ def song_title_and_quote(video_title, part_title, multipart, curated_song=None):
     return curated_song or title, bool(quote)
 
 
+def _has_chinese_credit(text):
+    return "法里达" in text or "法里達" in text
+
+
 def _names_performer(text):
-    return "法里达" in text or "法里達" in text or ENGLISH_PERFORMER.search(text) is not None
+    return _has_chinese_credit(text) or ENGLISH_PERFORMER.search(text) is not None
 
 
 def mentions_performer(video, tags):
     title = QUOTED_SONG.sub(" ", video["title"])
+    # A literal credit outside the song title avoids normalizing the full description and tags.
+    if _has_chinese_credit(title):
+        return True
     return _names_performer(normalize(" ".join([title, video.get("desc") or "", *tags])))
 
 

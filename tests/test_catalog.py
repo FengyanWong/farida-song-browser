@@ -383,7 +383,8 @@ def test_multipart_singing_signals_share_tags_but_keep_caption_evidence_local(db
                            (["现场录音", "ＣＯＶＥＲ"], ["included", "needs_review", "included"])]:
         scanned.clear()
         db.save_video(source, video, tags)
-        assert len(scanned) == 2  # Once for performer credits and once for singing keywords.
+        # The title already credits the performer. Only the shared singing keywords need the tags.
+        assert scanned == [" ".join([video["title"], *tags])]
         assert [db.clip(f"{video['bvid']}:{part['cid']}")["inclusion_status"] for part in video["pages"]] == expected
 
 
@@ -502,14 +503,15 @@ def test_multipart_parent_song_does_not_replace_other_parts(db,source,video):
     assert clip['display_song_title']=='夜に駆ける'
 
 
-def test_song_named_after_performer_needs_a_separate_credit(db, source, video):
-    video.update(title="现场翻唱《Ｆａｒｅｅｄａ》", pages=video["pages"][:1])
+@pytest.mark.parametrize("name", ["Ｆａｒｅｅｄａ", "法里达", "法里達"])
+def test_song_named_after_performer_needs_a_separate_credit(db, source, video, name):
+    video.update(title=f"现场翻唱《{name}》", pages=video["pages"][:1])
     for desc, tags, status in [("", [], "needs_review"), ("演唱：法里達", [], "included"),
                                ("", ["Farida"], "included")]:
         video["desc"] = desc
         db.save_video(source, video, tags)
         clip = db.clip(video["bvid"] + ":100")
-        assert (clip["display_song_title"], clip["inclusion_status"]) == ("Ｆａｒｅｅｄａ", status)
+        assert (clip["display_song_title"], clip["inclusion_status"]) == (name, status)
 
 
 @pytest.mark.parametrize("credit", ["法里達", "Ｆａｒｅｅｄａ"])
