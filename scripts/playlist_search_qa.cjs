@@ -950,7 +950,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       assert.equal(await rows.getAttribute(attribute),'2');
       await input.press('Escape');
     }
-    for(const item of all)item.uploader_name='测试歌手';
+    for(const item of all)item.uploader_name='测试歌手甲';
+    all.at(-2).uploader_name='测试歌手乙';
     useFullQueue=true;
     await page.locator('#play-all').click();await until(async()=>await page.locator('#player-queue button').count()===all.length);
     assert.ok(all.length>=1000);
@@ -977,6 +978,13 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await page.evaluate(()=>document.activeElement.id),'player-queue-search');
     pass('Clearing a queue search reveals the current song without taking focus from search');
     const queueSearch=page.locator('#player-queue-search');
+    await queueSearch.fill('测试歌手甲');
+    assert.equal(await queue.locator('button').count(),all.length-1);
+    await page.locator('#player-prev').click();await until(()=>plays.at(-1)===all.at(-2).id);
+    assert.equal(await queue.locator('[aria-current]').count(),0);
+    await page.locator('#player-next').click();await until(()=>plays.at(-1)===all.at(-1).id);
+    assert.equal(await queue.locator('[aria-current]').getAttribute('data-queue-index'),String(all.length-1));
+    pass('The final song regains the highlight after playing a hidden neighbor in a long filtered queue');
     await queueSearch.fill('测试歌手');
     assert.equal(await queue.locator('button').count(),all.length);
     const playingRow=await queue.locator('[aria-current]').elementHandle();

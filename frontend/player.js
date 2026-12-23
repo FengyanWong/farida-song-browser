@@ -425,8 +425,17 @@ export class PlaylistPlayer {
   }
   queueButton(list,index) {
     if (index<0) return null;
-    const row=this.queueMatches ? this.queueMatches.indexOf(index) : index;
-    return row<0 ? null : list.children[row]?.firstElementChild ?? null;
+    const matches=this.queueMatches;
+    if (!matches) return list.children[index]?.firstElementChild ?? null;
+    // Filtering preserves order and can only move a song to an earlier row.
+    let low=0,high=Math.min(index,matches.length-1);
+    while (low<=high) {
+      const mid=Math.floor((low+high)/2);
+      if (matches[mid]===index) return list.children[mid]?.firstElementChild ?? null;
+      if (matches[mid]<index) low=mid+1;
+      else high=mid-1;
+    }
+    return null;
   }
   renderQueue(searchOnly=false) {
     if (this.compact) return;
