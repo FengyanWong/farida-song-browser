@@ -546,6 +546,7 @@ class Database:
     def __init__(self, path):
         self.path = Path(path)
         self._majority_status = None
+        self._date_page_max_offset = 100
         self._average_parts_per_upload = 0
         self._many_bookmarked_parts = False
         self._cache_uploader_names = False
@@ -986,8 +987,8 @@ class Database:
                 status = filters.get("status", "included")
                 bounded = filters.get("after") is not None and filters.get("before") is not None
                 broad = status == self._majority_status or (status == "all" and not bounded)
-                # Skip at most one maximum-size page. Other filters can use more selective indexes.
-                date_page = (offset <= 100 and broad and sort in ("newest", "oldest")
+                # Other filters can use more selective indexes.
+                date_page = (offset <= self._date_page_max_offset and broad and sort in ("newest", "oldest")
                              and reference is None and filters.get("source_id") is None
                              and not filters.get("uploader") and not filters.get("bookmarked"))
                 page_from = DATE_PAGE_FROM if date_page else CLIP_FROM
@@ -1521,6 +1522,15 @@ class Database:
             self._many_bookmarked_parts = counts["bookmarked"] >= 4 * max(1, counts["submissions"])
             self._majority_status = next((status for status in ("included", "needs_review", "excluded")
                                           if counts[status] * 2 > counts["entries"]), None)
+            # Extend indexed paging to the first quarter of the majority status (or All).
+            # If all uploads share one timestamp, even the first page must sort every match.
+            offset = counts.get(self._majority_status, counts["entries"]) // 4
+            if offset > 100 and con.execute(
+                "SELECT (SELECT MIN(published_at) FROM videos) < (SELECT MAX(published_at) FROM videos)"
+            ).fetchone()[0]:
+                self._date_page_max_offset = offset
+            else:
+                self._date_page_max_offset = 100
             # Only compare fetch times for accounts with more than one observed name.
             uploaders = list(dict_rows(con.execute("""
                 SELECT v.uploader_uid AS uid,
