@@ -917,7 +917,12 @@ function updateSelection({syncClipCheckboxes=true,changedInput}={}) {
   // Row rendering and single-checkbox clicks already set the affected checkboxes.
   if (syncClipCheckboxes) {
     const checked=selectPage.indeterminate ? undefined : selectPage.checked;
-    $$('[data-select]',rows).forEach(el=>el.checked=checked ?? state.selected.has(el.dataset.select));
+    // A bulk review clears at most 100 selections per batch, even in a large expanded group.
+    const inputs=rows.querySelectorAll('[data-select]');
+    for (let i=0;i<inputs.length;i++) {
+      const input=inputs[i], next=checked ?? state.selected.has(input.dataset.select);
+      if (input.checked!==next) input.checked=next;
+    }
   }
 }
 function resetCatalogPage() {
