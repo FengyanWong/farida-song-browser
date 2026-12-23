@@ -36,10 +36,7 @@ export class AccountLogin {
     });
     document.addEventListener('click',event=>{if(!event.target.closest('#account-menu-wrap'))this.toggleMenu(false);});
     document.addEventListener('keydown',event=>{
-      if (event.key!=='Escape' || $('#account-menu').hidden) return;
-      const returnFocus=$('#account-menu').contains(document.activeElement);
-      this.toggleMenu(false);
-      if (returnFocus) $('#account-toggle').focus({preventScroll:true});
+      if (event.key==='Escape') this.toggleMenu(false);
     });
   }
   canCollect() {return this.initialized && !this.loggingOut && (this.preview||this.auth?.state==='connected');}
@@ -50,7 +47,10 @@ export class AccountLogin {
   toggleMenu(open=$('#account-menu').hidden) {
     const menu=$('#account-menu'), recovery=$('#backup-recovery');
     if (open===!menu.hidden) return;
-    menu.hidden=!open;$('#account-toggle').setAttribute('aria-expanded',String(open));
+    // Give the login dialog a visible control to return to after the menu closes.
+    const toggle=$('#account-toggle'),returnFocus=!open && menu.contains(document.activeElement);
+    menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if (returnFocus) toggle.focus({preventScroll:true});
     const revision=++this.menuRevision;
     recovery.hidden=true;
     if (open) {
@@ -145,7 +145,8 @@ export class AccountLogin {
   async accountAction(action) {
     if(this.stopped||this.busy||this.preview)return;
     const epoch=this.peerEpoch,previous=this.auth,wasInitialized=this.initialized;
-    this.busy=true;this.loggingOut=action==='logout';++this.revision;this.render(this.auth);this.toggleMenu(false);
+    this.toggleMenu(false);
+    this.busy=true;this.loggingOut=action==='logout';++this.revision;this.render(this.auth);
     // Startup verification stays in the header. Open the login dialog only
     // after checking the saved session, so a valid login never flashes a QR box.
     if(action==='check'&&this.dialog.open&&!this.canCollect())this.showChecking();

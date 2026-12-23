@@ -138,6 +138,7 @@ const connected=()=>({state:'connected',stored:true,account:{uid:'123',name:'测
   assert.equal(await page.locator('#login-dialog').isVisible(),true);assert.equal(attempt,previousAttempt);
   await page.keyboard.press('Escape');assert.equal(await page.locator('#login-dialog').isVisible(),true);
   checkOverride={state:'connected',message:''};await page.locator('#login-check').click();await signedIn();
+  assert.ok(await accountToggle.evaluate(el=>el===document.activeElement),'Rechecking login should return focus to Account');
   checks.push('Unverifiable saved login remains locked; successful recheck unlocks without rescan');
   const quit=page.locator('#login-dialog [data-quit-app]');
   // Simulate the desktop Quit button without shutting down the test server.
@@ -161,7 +162,10 @@ const connected=()=>({state:'connected',stored:true,account:{uid:'123',name:'测
   while(!creating)await page.waitForTimeout(10);
   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
   assert.ok(await page.locator('#login-dialog').isVisible(),'Holding Enter must not dismiss the account switch');
-  await page.keyboard.press('Escape');await menu();await page.locator('#login-button').click();
+  await page.keyboard.press('Escape');
+  assert.ok(await accountToggle.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Enter');await page.locator('#login-button').click();
+  checks.push('Checking login and dismissing an account switch return focus to Account for keyboard reopening');
   await page.locator('#login-qr').waitFor({state:'visible'});
   assert.ok(cancelled.includes('offline-qr-'+firstAttempt));assert.equal(attempt,firstAttempt+1);assert.ok(!cancelled.includes('offline-qr-'+attempt));
   checks.push('Optional account switch can close/reopen safely without cancelling the new QR');
