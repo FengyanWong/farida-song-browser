@@ -315,7 +315,12 @@ async function loadClips({retry=false}={}) {
     if (!params) throw new Error(searchLimitMessage);
     params.set('compact','true');
     const result=await api('/api/clips?'+params);
-    if (request!==state.request || scope!==catalogScope(parameters())) return;
+    if (request!==state.request) return;
+    if (scope!==catalogScope(parameters())) {
+      // A search draft interrupted a refresh of the visible rows. Undo must fetch their updates.
+      if (searchTimer!==undefined && scope===displayedCatalogScope) refreshCatalog=true;
+      return;
+    }
     // The database may have answered this GET before a star update was committed.
     if (newerBookmarks.size && params.has('bookmarked')) return loadClips();
     if (newerBookmarks.size) for (const item of result.items) {

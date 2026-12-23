@@ -584,6 +584,28 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
     assert.equal(await selectedSong.isChecked(),true);
     pass('A background update during a reverted search refreshes the selected page once without sending the draft');
+    const selectedTitle=page.locator(`[data-play="${selectedId}"]`), beforeRename=await selectedTitle.textContent();
+    const readsBeforeRename=queries.length;
+    await api(detailPath(selectedId)+'/annotation','PATCH',{display_song_title:'另一页的新歌名'});
+    await page.route(url=>url.pathname==='/api/clips',async route=>{
+      const response=await route.fetch();
+      await search.fill('temporary');
+      await route.fulfill({response});
+    },{times:1});
+    const renameRefresh=catalogResponse();
+    await page.evaluate(titleId=>{
+      const peer=new BroadcastChannel('farida-catalog');
+      peer.postMessage({titleId});peer.close();
+    },selectedId);
+    await (await renameRefresh).finished();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await search.fill('');
+    await selectedTitle.filter({hasText:'另一页的新歌名'}).waitFor({timeout:3000});
+    assert.deepEqual(queries.slice(readsBeforeRename),[null,null]);
+    assert.equal(await selectedSong.isChecked(),true);
+    assert.equal(await page.locator('#page-number').textContent(),'2 / 3');
+    await api(detailPath(selectedId)+'/annotation','PATCH',{display_song_title:beforeRename});
+    pass('Undoing a search keeps a rename that arrived from another window during typing');
     await search.focus();
     const ime=await context.newCDPSession(page);
     const compose=text=>ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
