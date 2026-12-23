@@ -255,6 +255,7 @@ DATE_PAGE_FROM = """ FROM videos v INDEXED BY videos_pubdate
  CROSS JOIN annotations a ON a.clip_id=p.id"""
 ACTIVE_CLIPS = " WHERE p.active=1"
 CLIPS_BY_STATUS = ACTIVE_CLIPS + " AND a.inclusion_status=?"
+SOURCE_VIDEOS = "SELECT video_bvid FROM memberships WHERE source_id=?"
 
 SOURCE_SELECT = """SELECT s.*, (SELECT COUNT(*) FROM memberships m WHERE m.source_id=s.id) AS submissions,
             (SELECT COUNT(*) FROM memberships m JOIN parts p ON p.video_bvid=m.video_bvid WHERE m.source_id=s.id AND p.active=1) AS entries,
@@ -924,7 +925,7 @@ class Database:
             # Start with a smaller source when the status filter would scan most of the catalog.
             broad = status in ("all", self._majority_status) and source_id in self._small_sources
             if (text_search or broad) and not any((reference, bookmarked, uploader, after, before)):
-                clauses.append("p.video_bvid IN (SELECT video_bvid FROM memberships WHERE source_id=?)")
+                clauses.append(f"p.video_bvid IN ({SOURCE_VIDEOS})")
             else:
                 clauses.append("EXISTS(SELECT 1 FROM memberships m WHERE m.video_bvid=v.bvid AND m.source_id=?)")
             args.append(source_id)
@@ -1010,10 +1011,8 @@ class Database:
         where, args, reference, order = self.catalog_query(sort, **filters)
         extra_join = ""
         count_args = ()
-        # Even a single day can match thousands of parts from one upload.
-        broad_multipart = (self._average_parts_per_upload >= 2 and not reference
-                           and filters.get("source_id") not in self._small_sources
-                           and not filters.get("bookmarked"))
+        # Even a source with a single upload can match thousands of parts.
+        broad_multipart = self._average_parts_per_upload >= 2 and not reference and not filters.get("bookmarked")
         if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
             # Count all active siblings once per upload, including those outside the filter.
             columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
@@ -1021,6 +1020,10 @@ class Database:
             count_filter = ""
             if upload_where:
                 count_filter = f" AND video_bvid IN (SELECT v.bvid FROM videos v WHERE {upload_where})"
+            source_id = filters.get("source_id")
+            if source_id in self._small_sources:
+                count_filter += f" AND video_bvid IN ({SOURCE_VIDEOS})"
+                count_args = (*count_args, source_id)
             extra_join = f""" LEFT JOIN (
                 SELECT video_bvid,COUNT(*) AS total FROM parts WHERE active=1{count_filter}
                 GROUP BY video_bvid HAVING COUNT(*)>1

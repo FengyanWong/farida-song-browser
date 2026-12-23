@@ -129,7 +129,15 @@ def test_source_filter_uses_current_memberships_between_overviews(db, source, vi
     assert [row["id"] for row in db.clips(**filters)["items"]] == expected
     assert [row["id"] for row in db.playback_queue(**filters)] == expected
     with db.export_rows("json", status="all", **filters) as rows:
-        assert [row["id"] for row in rows] == expected
+        assert [(row["id"], row["part_count"]) for row in rows] == [(clip_id, 2) for clip_id in expected]
+
+    # Only one song from each upload matches, including the newly shared upload.
+    query = dict(**filters, uploader=source["uid"], q="月亮")
+    for grouped, browse in ((False, db.clips), (True, db.grouped_clips)):
+        with db.export_rows("json", grouped=grouped, **query) as rows:
+            exported = list(rows)
+        assert exported == browse(**query)["items"]
+        assert [row["part_count"] for row in exported] == [2, 2]
 
 
 def test_detailed_clip_responses_preserve_restored_metadata(settings, video):
