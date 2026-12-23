@@ -228,6 +228,7 @@ DROP INDEX IF EXISTS videos_uploader;
 CREATE INDEX IF NOT EXISTS annotation_status ON annotations(inclusion_status);
 CREATE INDEX IF NOT EXISTS membership_video ON memberships(video_bvid);
 CREATE UNIQUE INDEX IF NOT EXISTS single_active_job ON sync_jobs((1)) WHERE state IN ('queued','running');
+CREATE INDEX IF NOT EXISTS sync_jobs_recent ON sync_jobs((state IN ('queued','running')),heartbeat);
 """
 
 CLIP_METADATA_JOINS = """ JOIN videos v ON v.bvid=p.video_bvid

@@ -39,6 +39,18 @@ def test_overview_uses_already_loaded_jobs_for_each_source(db, monkeypatch):
     assert sum("FROM sync_jobs" in query for query in queries) == 1
 
 
+def test_recent_job_index_preserves_active_priority_and_breaks_ties_by_insertion(db):
+    db.execute("DROP INDEX sync_jobs_recent")
+    for number in (1, 3, 2):
+        add_job(db, number, [1])
+    db.execute("UPDATE sync_jobs SET heartbeat='2026-01-01T00:00:04+00:00' WHERE id IN ('2','3')")
+    db.initialize()
+    assert db.one("PRAGMA index_info(sync_jobs_recent)")
+    assert [job["id"] for job in db.jobs(limit=2)] == ["2", "3"]
+    db.execute("UPDATE sync_jobs SET state='queued' WHERE id='1'")
+    assert [job["id"] for job in db.overview(compact=True)["jobs"]] == ["1", "2", "3"]
+
+
 def test_uploader_filter_uses_the_latest_fetched_name_for_the_same_uid(db, source, video):
     for index, (name, fetched_at) in enumerate([
         ("旧名称", "2026-01-03T00:10:00+14:00"),
