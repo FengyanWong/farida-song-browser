@@ -959,10 +959,10 @@ function guardSourceUnload(event) {
 $('#source-form').addEventListener('keydown',event=>{
   if (!event.isComposing) preventRepeatedEnter(event);
 });
-// A scan can fail or a source toggle can reverse before Enter is released.
+// A held Enter can retry a scan, reverse a source toggle or close a skipped-video list.
 for (const control of $$('#sync-button,#first-scan,#job-banner,#sources-view')) {
   control.addEventListener('keydown',event=>{
-    if (event.target.matches('button')) preventRepeatedEnter(event);
+    if (event.target.matches('button,summary')) preventRepeatedEnter(event);
   });
 }
 $('#source-dialog').addEventListener('close',event=>{
@@ -1008,7 +1008,7 @@ function allowDetailClose() {
 detailDialog.addEventListener('cancel',event=>{if(!allowDetailClose())event.preventDefault();});
 detailDialog.addEventListener('keydown',event=>{
   // A quick reply can restore focus while Enter is still down. Notes accept repeated newlines.
-  if (!event.isComposing && event.target.matches('button,input')) preventRepeatedEnter(event);
+  if (!event.isComposing && event.target.matches('button,input,summary')) preventRepeatedEnter(event);
 });
 detailDialog.addEventListener('click',event=>{
   if (event.target.closest('.close-dialog') && !allowDetailClose()) {

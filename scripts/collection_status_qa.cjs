@@ -257,7 +257,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const sourceSkipped=card(paused).locator('.unavailable-videos');
     const oldJobSkipped=page.locator('#job-history details').filter({hasText:'BV0000000999'});
     const currentJobSkipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
-    await sourceSkipped.locator('summary').click();await oldJobSkipped.locator('summary').click();
+    await sourceSkipped.locator('summary').focus();await holdEnter();
+    await oldJobSkipped.locator('summary').click();
     const previousOverview=structuredClone(overview), pendingPoll=await holdPoll();
     await card(paused).locator('[data-resume]').evaluate(button=>{
       button.click();document.querySelector('#job-banner [data-resume]').click();
@@ -269,7 +270,9 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await sourceSkipped.evaluate(el=>el.open),true);
     assert.equal(await oldJobSkipped.evaluate(el=>el.open),true);
     assert.equal(await currentJobSkipped.evaluate(el=>el.open),false);
-    await oldJobSkipped.locator('summary').click();
+    await oldJobSkipped.locator('summary').focus();await holdEnter();
+    assert.equal(await oldJobSkipped.evaluate(el=>el.open),false);
+    pass('Holding Enter opens or closes a skipped-video list once');
     assert.match(await page.locator('#job-banner').textContent(),/第 3 页/,'An older poll must not undo the newly resumed job');
     assert.match(await page.locator('#job-banner').textContent(),new RegExp(paused.display_name));
     assert.match(await page.locator('#job-banner').textContent(),/已检查 35 个视频/);

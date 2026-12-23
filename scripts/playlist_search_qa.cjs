@@ -145,9 +145,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     const detailButton=page.locator('#clip-rows [data-detail]').first(), details=page.locator('#detail-dialog');
     const detailURL=base+'/api/clips/'+encodeURIComponent(await detailButton.getAttribute('data-detail'));
     const note=page.locator('#annotation-form [name=notes]');
+    async function expandWithEnter(summary){
+      await summary.waitFor();await summary.focus();
+      await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+      assert.ok(await summary.evaluate(el=>el.parentElement.open && el===document.activeElement));
+    }
     let finishEdit=await holdRead(editURL,editButton);
     await detailButton.click();
-    await details.getByText('修改歌名、分组与备注',{exact:true}).click();
+    await expandWithEnter(details.getByText('修改歌名、分组与备注',{exact:true}));
     await note.fill('片段备注');await finishEdit();
     await page.keyboard.insertText('继续编辑');
     assert.equal(await note.inputValue(),'片段备注继续编辑');assert.equal(await playlistDialog.isVisible(),false);
@@ -842,7 +847,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       el.value=Array(count).fill(line).join('\n');
       el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
     },{count,line});
-    await page.locator('#playlist-new').click();await page.locator('#playlist-import summary').click();
+    await page.locator('#playlist-new').click();await expandWithEnter(page.locator('#playlist-import summary'));
+    pass('Holding Enter opens song notes and playlist link import once and keeps the heading focused');
     const copiedLinks=links.split('\n');
     await pasted.fill(copiedLinks[0]);await pasted.press('End');await pasted.press('Enter');
     assert.equal(await pasted.inputValue(),copiedLinks[0]+'\n');
