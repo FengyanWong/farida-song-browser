@@ -15,7 +15,7 @@ const clipFilters = {included:'已收录',bookmarked:'星标收藏',needs_review
 const labels = {queued:'等待采集',running:'采集中',paused:'访问受限',failed:'采集未完成',interrupted:'上次运行中断',cancelled:'已取消',completed:'已完成'};
 const sourceTypes = {uploader:'UP 主',season:'合集',series:'系列列表',favorites:'收藏夹',search:'标签发现',songlist:'整理歌单'};
 let pollTimer, lastOverview, polling = false, refreshCatalog = false;
-let connecting=false, sessionRetried=false, sessionRetryTimer, startupOverviewError;
+let connecting=false, sessionRetried=false, sessionRetryTimer;
 function schedulePoll(delay) {
   clearTimeout(pollTimer);
   if (!state.stopping && !document.hidden) pollTimer = setTimeout(poll, delay);
@@ -40,6 +40,11 @@ async function api(path, {asBlob=false, asText=false, ...options}={}) {
   return data;
 }
 function notice(message, error=false) { const el=$('#notice');el.textContent=message;el.hidden=!message;el.classList.toggle('error',error); }
+let overviewNotice;
+function showOverviewError(message) {
+  notice(message,true);
+  overviewNotice=$('#notice').firstChild;
+}
 let actionError;
 function showActionError(message,action,id) {
   notice(message,true);toast(message);
@@ -224,8 +229,8 @@ async function loadOverview() {
   }
   schedulePoll(o.jobs.some(j=>['running','queued'].includes(j.state)) ? 1500 : 10000);
   showConnection('本地运行 · 自动保存','var(--green)');
-  if (startupOverviewError && $('#notice').textContent===startupOverviewError) notice('');
-  startupOverviewError=null;
+  if (overviewNotice?.isConnected) notice('');
+  overviewNotice=null;
   if (!changed) return;
   lastOverview = signature;
   for (const source of o.sources) source.id=String(source.id_text ?? source.id);
@@ -1459,7 +1464,7 @@ $('#source-form').onsubmit=async event=>{
   }
   toast('来源已保存。');
   try {await loadOverview();}
-  catch(error){notice('来源已保存，列表暂时未能刷新。'+error.message,true);}
+  catch(error){showOverviewError('来源已保存，列表暂时未能刷新。'+error.message);}
 };
 let searchShortcutHeld=false;
 document.addEventListener('keydown',event=>{
@@ -1530,8 +1535,7 @@ async function initializeApp() {
   accountLogin.initialize(state.preview);
   const overview=loadOverview().catch(error=>{
     if (state.stopping) return;
-    startupOverviewError='暂时无法读取采集状态，将自动重试。'+error.message;
-    notice(startupOverviewError,true);
+    showOverviewError('暂时无法读取采集状态，将自动重试。'+error.message);
     showConnection('正在重试本地连接','var(--danger)');
     schedulePoll(1500);
   });

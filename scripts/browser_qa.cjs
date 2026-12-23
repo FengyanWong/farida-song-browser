@@ -317,7 +317,13 @@ async function checkCatalogRefreshFocus(browser, base) {
     await page.locator('#add-source').click();
     await page.locator('#source-name').fill('新的草稿');
     await sourceUrl.fill('UID: 111333');
-    releaseSource();await page.locator('.source-card h3').filter({hasText:'延迟保存的来源'}).waitFor({state:'attached'});
+    await page.route(url=>url.pathname==='/api/overview',route=>route.fulfill({status:503,json:{detail:'暂时无法读取列表'}}),{times:1});
+    releaseSource();
+    await page.locator('#notice').filter({hasText:'来源已保存，列表暂时未能刷新。'}).waitFor();
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('.source-card h3').filter({hasText:'延迟保存的来源'}).waitFor({state:'attached'});
+    assert.ok(await page.locator('#notice').isHidden());
+    checks.push('The next successful poll clears a source list refresh warning without repeating the save');
     assert.equal(sourcePosts,1);
     assert.equal(await form.isVisible(),true);assert.equal(await saveSource.isEnabled(),true);
     assert.equal(await page.locator('#source-name').inputValue(),'新的草稿');
