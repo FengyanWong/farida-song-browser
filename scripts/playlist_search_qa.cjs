@@ -214,6 +214,8 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     pass('Different queries keep the same queue rows only when the matching songs agree, even with equal counts');
     const narrowSearch=index=>[
       ['亮之',[index]],['月亮之上',[index]],['阿见 月亮之上',[index]],['CLANNADOR 阿见 月亮之上',[]],
+      ['月亮 阿',[index]],['月亮 分Ｐ 阿',[index]],['阿见 分Ｐ 月亮',[index]],
+      ['阿见 １ 月亮',[]],['阿见 ４ 月亮',[index]],
       ['月亮之',[index]],['月亮之 阿',[index]],['月亮之 阿月',[]],['月亮之 阿月光',[]],
       ['月亮之 阿见',[index]],['月亮之 阿见 分Ｐ ４',[index]],['月亮之 阿见 分Ｐ ４０',[]]
     ];
