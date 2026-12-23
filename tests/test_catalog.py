@@ -422,6 +422,22 @@ def test_bulk_is_atomic(db,source,video):
     assert db.clip(video["bvid"]+":100")["inclusion_status"]=="included"
 
 
+def test_bulk_review_reads_once_and_returns_conflicts_in_selection_order(db, source, video):
+    db.save_video(source, video, [])
+    first, second = (video["bvid"] + suffix for suffix in (":100", ":200"))
+    ids = ["missing-z", second, first, "missing-a"]
+    expected = dict.fromkeys(ids, "included")
+    expected[second] = "excluded"
+    statements = []
+    with db.connect() as con:
+        con.set_trace_callback(statements.append)
+        conflicts = db._write_annotations(con, ids, {"inclusion_status": "needs_review"}, expected_statuses=expected)
+    assert sum(sql.lstrip().upper().startswith("SELECT") for sql in statements) == 1
+    assert conflicts == ["missing-z", second, "missing-a"]
+    assert db.clip(first)["inclusion_status"] == "needs_review"
+    assert db.clip(second)["inclusion_status"] == "included"
+
+
 def test_bulk_review_preserves_each_clips_manual_fields(db, source, video):
     video["pages"].append({"cid": 300, "page": 3, "part": "第三首", "duration": 60})
     db.save_video(source, video, [])

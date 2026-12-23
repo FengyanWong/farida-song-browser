@@ -1371,30 +1371,33 @@ class Database:
             assignments = ",".join(key + "=?" for key in values)
             update = f"UPDATE annotations SET {assignments},manual_fields=? WHERE clip_id=?"
             merged_fields = {}
+            updates = []
         # Reset and edit must read the same manual fields they are about to update.
         con.execute("BEGIN IMMEDIATE")
+        # Read the batch before any writes. Report conflicts in the caller's original order.
+        ids = tuple(ids)
+        rows = con.execute("SELECT p.id,a.manual_fields,a.inclusion_status,p.active" + REQUESTED_PARTS_FROM +
+                           " JOIN annotations a ON a.clip_id=p.id", (encode(ids),))
+        rows.row_factory = None
+        existing = {key: (raw, status, active) for key, raw, status, active in rows}
         for clip_id in ids:
-            previous = con.execute(
-                "SELECT a.manual_fields,a.inclusion_status,p.active FROM annotations a "
-                "JOIN parts p ON p.id=a.clip_id WHERE a.clip_id=?", (clip_id,),
-            ).fetchone()
-            if expected_statuses is not None and (
-                not previous or not previous["active"] or previous["inclusion_status"] != expected_statuses[clip_id]
-            ):
+            raw, status, active = existing.get(clip_id, (None, None, None))
+            if expected_statuses is not None and (not active or status != expected_statuses[clip_id]):
                 conflicts.append(clip_id)
                 continue
-            if not previous:
+            if raw is None:
                 raise KeyError(clip_id)
             if values:
                 # All clips in this edit get the same patch, often on the same set of overrides.
-                raw = previous["manual_fields"]
                 if raw not in merged_fields:
                     fields = {field for field in decode_manual_fields(raw) if isinstance(field, str)}
                     fields.update(manual_keys)
                     merged_fields[raw] = encode(sorted(fields))
-                con.execute(update, (*values.values(), merged_fields[raw], clip_id))
+                updates.append((*values.values(), merged_fields[raw], clip_id))
             if "notes" in patch:
                 con.execute("INSERT INTO user_state(clip_id,notes) VALUES(?,?) ON CONFLICT(clip_id) DO UPDATE SET notes=excluded.notes", (clip_id,patch["notes"]))
+        if values:
+            con.executemany(update, updates)
         return conflicts
 
     def bookmark(self, clip_id, value):
