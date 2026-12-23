@@ -289,10 +289,19 @@ export class PlaylistPlayer {
     else if (!$('#music-player').hidden && this.queue.length && !list.childElementCount) {
       this.renderQueue();
     }
-    if(persist)this.persistPreferences();
+    if(persist){
+      if(this.startupPreferences)delete this.startupPreferences.compact;
+      this.persistPreferences();
+    }
   }
   preferences() {return {volume:this.video.volume,muted:this.video.muted,compact:this.compact};}
   schedulePreferences() {
+    // A listener can change a setting and return to its default before the saved values arrive.
+    const initial=this.startupPreferences;
+    if(initial){
+      if(this.video.volume!==initial.volume)delete initial.volume;
+      if(this.video.muted!==initial.muted)delete initial.muted;
+    }
     if(!this.preferencesReady)return;
     clearTimeout(this.preferencesTimer);this.preferencesTimer=setTimeout(()=>this.persistPreferences(),180);
   }
@@ -493,6 +502,7 @@ export class PlaylistPlayer {
     const lists=this.loadPlaylists().catch(()=>toast('暂时无法读取本地歌单。刷新页面可重试。'));
     try {
       const initial=this.preferences();
+      this.startupPreferences=initial;
       const summary=await this.api('/api/player-state?summary=true');
       this.preferenceWriter=summary.preference_writer;this.preferenceSequence=0;
       // A saved playlist can start while the playback summary is still loading.
@@ -509,6 +519,7 @@ export class PlaylistPlayer {
       }
       this.updateResumeButton();
     } catch { /* Playback memory must not prevent opening the library. */ }
+    finally {this.startupPreferences=null;}
     await lists;
   }
   applySavedModes(saved) {
