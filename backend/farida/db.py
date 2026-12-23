@@ -8,7 +8,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import unquote_plus
 
 from .adapter import BVID, MAX_PART_NUMBER, decode_link_ampersands, parse_source, valid_bvid, validated_video, video_has_uploader
 from .classifier import (SINGING_COLLECTION_TYPES, classify, curated_song_matcher, is_singing_collection,
@@ -62,7 +62,16 @@ def video_reference(query, *, caption=""):
     if query_string.startswith("p=") and PART_NUMBER.fullmatch(query_string, 2):
         return bvid, int(query_string[2:])
     part = None
-    for value in parse_qs(query_string, keep_blank_values=True).get("p", ()):
+    # Shared links can have many tracking fields. Only decode part numbers,
+    # splitting first so encoded separators stay inside their original field.
+    for field in query_string.split("&"):
+        name, _, value = field.partition("=")
+        if "%" in name:
+            name = unquote_plus(name)
+        if name != "p":
+            continue
+        if "%" in value:
+            value = unquote_plus(value)
         if not PART_NUMBER.fullmatch(value):
             return bvid, 0
         number = int(value)
