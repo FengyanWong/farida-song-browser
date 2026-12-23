@@ -116,6 +116,28 @@ def test_source_filter_uses_current_memberships_between_overviews(db, source, vi
         assert [row["id"] for row in rows] == expected
 
 
+def test_detailed_clip_responses_preserve_restored_metadata(settings, video):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        db.save_video(db.source(1), video, ["翻唱"])
+        backup = export_backup(db)
+        metadata = {"details": "来源 🎵", "history": [{"_saved_at": "2026-01-01", "id": 2**53 + 1}]}
+        backup["tables"]["videos"][0]["provenance"] = json.dumps(metadata)
+        restore_backup(db, backup)
+        for grouped in (False, True):
+            page = client.get("/api/clips", params={"grouped": grouped}).json()
+            assert [item["provenance"] for item in page["items"]] == [metadata, metadata]
+        clip_id = video["bvid"] + ":100"
+        path = "/api/clips/" + clip_id
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        assert client.get(path).json()["provenance"] == metadata
+        renamed = client.patch(path + "/annotation", json={"display_song_title": "新歌名"})
+        assert renamed.json()["provenance"] == metadata
+        assert client.post(path + "/automatic-title").json()["provenance"] == metadata
+        assert client.put("/api/player-state", json={"clip_ids": [clip_id]}).status_code == 200
+        assert client.get("/api/player-state").json()["items"][0]["provenance"] == metadata
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_compact_catalog_matches_full_page_for_sort_filter_and_group(settings, video, grouped):
     with TestClient(create_app(settings, scan_on_start=False)) as client:

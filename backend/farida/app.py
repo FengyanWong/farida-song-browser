@@ -405,8 +405,9 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         result = query(q=q, status=status, source_id=source_id, uploader=uploader, after=after, before=before,
                        before_exclusive=before_exclusive, bookmarked=bookmarked, sort=sort, page=page,
                        page_size=page_size, compact=compact)
-        # A compact page can include every recording of a song, even with page_size=1.
-        return PydanticJSONResponse(result) if compact else result
+        # Detailed clips already contain JSON values. FastAPI's recursive conversion
+        # copies every recording and drops restored metadata keys starting with "_sa".
+        return PydanticJSONResponse(result) if compact else JSONResponse(result)
 
     @app.get('/api/play-queue')
     def play_queue(q: str='', status: Literal['included','excluded','needs_review','all']='included', source_id: int | None=None,
@@ -506,15 +507,16 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         result = db.clip(clip_id)
         if not result:
             raise KeyError(clip_id)
-        return with_exact_source_ids(result)
+        return JSONResponse(with_exact_source_ids(result))
 
     @app.patch("/api/clips/{clip_id}/annotation")
     def annotation(clip_id: str, body: Annotation):
-        return with_exact_source_ids(db.annotate_clip(clip_id, body.model_dump(exclude_none=True)))
+        result = db.annotate_clip(clip_id, body.model_dump(exclude_none=True))
+        return JSONResponse(with_exact_source_ids(result))
 
     @app.post("/api/clips/{clip_id}/automatic-title")
     def automatic_title(clip_id: str):
-        return with_exact_source_ids(db.reset_song_title(clip_id))
+        return JSONResponse(with_exact_source_ids(db.reset_song_title(clip_id)))
 
     @app.patch("/api/review/bulk")
     def bulk_annotation(body: BulkAnnotation):
@@ -662,7 +664,7 @@ def create_app(settings=None, adapter_factory=None, browser_opener=None, *, scan
         if writer:
             result["preference_writer"] = writer
         # Summaries and compact queues contain only fixed player fields and JSON-native values.
-        return PydanticJSONResponse(result) if compact or summary else result
+        return PydanticJSONResponse(result) if compact or summary else JSONResponse(result)
 
     @app.put("/api/player-state")
     def save_player_state(body: PlayerState, request: Request, preserve_preferences: bool = False):
