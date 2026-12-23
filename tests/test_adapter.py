@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from farida.adapter import BilibiliAdapter, UpstreamError, parse_source, sign_wbi, validated_video
+from farida.adapter import BilibiliAdapter, UpstreamError, cached_video_matches_parts, parse_source, sign_wbi, validated_video
 
 
 @pytest.mark.parametrize("url,kind",[("394803911","uploader"),("https://space.bilibili.com/394803911","uploader"),("https://space.bilibili.com/1/lists/2?type=season","season"),("https://space.bilibili.com/1/channel/seriesdetail?sid=2","series"),("https://space.bilibili.com/1/favlist?fid=2","favorites")])
@@ -112,6 +112,16 @@ async def test_non_integer_response_codes_are_schema_errors(settings, code):
 def test_video_identity_and_part_validation(video):
     video["pages"][1]["cid"]=100
     with pytest.raises(UpstreamError):validated_video(video,video["bvid"])
+
+
+def test_cached_parts_require_the_same_recordings_and_numbers_in_any_order(video):
+    bvid = video["bvid"]
+    parts = {"200": 2, "100": 1}
+    assert cached_video_matches_parts(video, bvid, parts)
+    for changed in (None, {"100": 1}, {**parts, "300": 3}, {"100": 1, "300": 2}, {"100": 2, "200": 1}):
+        assert not cached_video_matches_parts(video, bvid, changed)
+    video["pages"][1] = video["pages"][0]
+    assert not cached_video_matches_parts(video, bvid, parts)
 
 
 def test_largest_supported_part_number_round_trips_in_links(db, source, video):

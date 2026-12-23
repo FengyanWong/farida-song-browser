@@ -233,7 +233,14 @@ def cached_video_matches_parts(data, bvid, active_parts):
         validated_video(data, bvid)
     except UpstreamError:
         return False
-    return {str(part["cid"]): part["page"] for part in data["pages"]} == active_parts
+    # Validation guarantees unique CIDs, so compare directly without building a second mapping.
+    pages = data["pages"]
+    if not isinstance(active_parts, dict) or len(pages) != len(active_parts):
+        return False
+    for part in pages:
+        if active_parts.get(str(part["cid"])) != part["page"]:
+            return False
+    return True
 
 
 def video_has_uploader(data: dict, uid: str) -> bool:
