@@ -92,6 +92,7 @@ def test_equivalent_uploader_edits_preserve_memberships_and_history(settings, vi
         assert original["entries"] == 2 and original["submissions"] == 1
         before_memberships = db.all("SELECT * FROM memberships WHERE source_id=1")
         for url in (original["uid"], original["canonical_url"], original["canonical_url"] + "/",
+                    original["canonical_url"] + "/upload?type=video&business=share",
                     original["canonical_url"] + "/video?spm_id_from=333"):
             response = client.patch("/api/sources/1", json={
                 "display_name": "新名称", "url": url, "enabled": False, "singing_collection": True,
@@ -149,6 +150,10 @@ def test_collection_alias_and_real_replacement_are_distinguished(settings, video
         tracking = "&from=https://www.bilibili.com/video/BV1br4y1R7BP&ref=https%3A%2F%2Fspace.bilibili.com%2F123&tag=a%20b+c"
         assert client.patch(path, json={"url": url + tracking}).json() == old
         for ambiguous in ("https://space.bilibili.com/123?sid=", "https://space.bilibili.com/123?fid=",
+                          "https://space.bilibili.com/123/video?business=space_series&business_id=701",
+                          "https://space.bilibili.com/123?business=space_collection&amp;business_id=678",
+                          "https://space.bilibili.com/123/upload?type=season",
+                          "https://space.bilibili.com/123?business_id=701",
                           space + "/lists/701?type=season&from=copy，" + url,
                           space + "/favlist?fid=789#details," + alias.replace("www.", "WWW."),
                           space + "/lists/701/" + url,

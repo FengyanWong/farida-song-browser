@@ -154,8 +154,8 @@ def parse_source(value: str) -> dict:
             raise ValueError("不支持此播放列表类型")
     else:
         raise ValueError("无法识别来源；请粘贴个人空间、合集或收藏夹链接")
-    # Mixed URL formats must agree on both ID and list type. Ignore unrelated query values.
-    if collection is not None and (
+    # Check list IDs and types on uploader paths too. Dropping them would select every upload.
+    if (
         ("fid" in query and kind != "favorites")
         or (parts[-1] == "favlist" and kind != "favorites")
         or (parts[-1] in ("seriesdetail", "collectiondetail") and kind == "favorites")
