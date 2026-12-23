@@ -231,6 +231,17 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     const [clipA,clipB]=await firstDetails.evaluateAll(buttons=>buttons.slice(0,2).map(b=>b.dataset.detail));
     const openDetail=async id=>{await page.locator(`[data-detail="${id}"]`).click();};
     const dialog=page.locator('#detail-dialog'),form=dialog.locator('#annotation-form');
+    const detailUrl=base+'/api/clips/'+encodeURIComponent(clipA),detailReads=[];
+    await page.route(detailUrl,route=>{detailReads.push(route);});
+    await firstDetails.first().dblclick();await until(()=>detailReads.length);
+    await detailReads[0].fulfill({status:503,json:{detail:'片段详情读取失败'}});
+    await until(async()=>detailReads.length>1 || await page.locator('#toast').textContent()==='片段详情读取失败');
+    assert.equal(detailReads.length,1);
+    await page.unroute(detailUrl);
+    await page.keyboard.press('Enter');await dialog.waitFor();
+    assert.equal(await form.getAttribute('data-id'),clipA);
+    await dialog.locator('.close-dialog').click();
+    pass('Double-clicking Details reads the clip once and Enter retries after a failed read');
     async function checkDetailsAfterNavigation(navigate) {
       const id=await firstDetails.first().getAttribute('data-detail'), pending=await holdDetailReply(id);
       await openDetail(id);await pending.received;

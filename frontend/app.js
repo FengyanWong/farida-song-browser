@@ -51,8 +51,8 @@ const accountLogin = new AccountLogin(api, async()=>{
   notice('');
   if(initialViewReady)await refresh();
 });
-let detailRequest=0;
-function cancelPendingDetail() { ++detailRequest; }
+let detailRequest=0,pendingDetailButton;
+function cancelPendingDetail() { ++detailRequest;pendingDetailButton=null; }
 const playlistPlayer = new PlaylistPlayer(api, requestParameters, selectedClips,
   ()=>accountLogin.canCollect() && !state.stopping, cancelPendingDetail);
 const miniPlayer = new MiniPlayer(playlistPlayer);
@@ -1027,13 +1027,16 @@ detailDialog.addEventListener('close',()=>{
   }
 });
 const statLabels={view:'播放',like:'点赞',coin:'投币',favorite:'收藏',share:'分享',reply:'评论',danmaku:'弹幕'};
-async function showDetail(id) {
-  if (state.page!==state.clips?.page) return;
+async function showDetail(button) {
+  // A refreshed row can have newer annotations even when the clip ID is unchanged.
+  if (state.page!==state.clips?.page || button===pendingDetailButton) return;
   playlistPlayer.cancelPendingEdit();
-  const request=++detailRequest;
+  const id=button.dataset.detail,request=++detailRequest;
+  pendingDetailButton=button;
   let clip;
   try { clip=await api('/api/clips/'+encodeURIComponent(id)); }
   catch (error) { if (request===detailRequest && !state.stopping) throw error; return; }
+  finally { if (request===detailRequest) pendingDetailButton=null; }
   if (request!==detailRequest || state.stopping || document.querySelector('dialog[open]')) return;
   const el=$('#detail-content');
   const credit=clip.songlist_credits?.length?`<dt>歌单整理</dt><dd><a href="https://fareeda.songlist.cc/" target="_blank" rel="noopener noreferrer">CLANNADOR · 小法的歌单 ↗</a><br>${clip.songlist_credits.map(song=>`${e(song.song_title)}${song.original_artist?` · 原唱 ${e(song.original_artist)}`:''}`).join('<br>')}</dd>`:'';
@@ -1171,7 +1174,7 @@ document.addEventListener('click',async event=>{
       if(!result.opened)toast('无法启动默认浏览器，请使用原视频链接。',result.url);
     }
     if(button.dataset.bookmark)await toggleBookmark(button);
-    if(button.dataset.detail)await showDetail(button.dataset.detail);
+    if(button.dataset.detail)await showDetail(button);
     if(button.dataset.classify)await saveAnnotation(detailEditor,{inclusion_status:button.dataset.classify},'已保存你的决定，后续采集会保留。');
     if(button.id==='detail-auto-title')await saveAnnotation(detailEditor,{},'已使用自动歌名。',{automaticTitle:true});
     if(button.dataset.bulk){
