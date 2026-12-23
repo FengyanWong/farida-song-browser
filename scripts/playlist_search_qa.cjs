@@ -210,7 +210,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
       ['月亮之',[index]],['月亮之 阿',[index]],['月亮之 阿月',[]],['月亮之 阿月光',[]],
       ['月亮之 阿见',[index]],['月亮之 阿见 分Ｐ ４',[index]],['月亮之 阿见 分Ｐ ４０',[]]
     ];
-    for (const [query,expected] of [...narrowSearch('4'),['月亮',['1','4']]]) {
+    for (const [query,expected] of [
+      ...narrowSearch('4'),['CLANNADOR',['0','1','2','3','5']],
+      ['CLANNADOR 歌',['0','5']],['CLANNADOR 歌切',['0','5']],['月亮',['1','4']]
+    ]) {
       await page.locator('#player-queue-search').fill(query);
       assert.deepEqual(await page.locator('#player-queue button').evaluateAll(rows=>rows.map(row=>row.dataset.queueIndex)),expected);
     }

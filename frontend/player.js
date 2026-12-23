@@ -75,8 +75,8 @@ function songRows(items, indexes, rowMarkup) {
 
 function sameMatches(previous, next) {
   // Null means every song is visible. An empty array means no songs matched.
-  if (!previous || !next) return previous===next;
-  if (previous.length!==next.length) return false;
+  if (previous===next) return true;
+  if (!previous || !next || previous.length!==next.length) return false;
   for (let i=0; i<next.length; i++) {
     if (previous[i]!==next[i]) return false;
   }
@@ -363,7 +363,8 @@ export class PlaylistPlayer {
       else candidates=null;
     }
     const terms=query.split(' ');
-    const matches=[];
+    // Reuse the previous indexes until the search actually rules out a song.
+    let matches=candidates && start===0 ? null : [];
     const count=candidates?.length ?? items.length;
     for (let i=start;i<count;i++) {
       const index=candidates ? candidates[i] : i;
@@ -374,9 +375,10 @@ export class PlaylistPlayer {
         // A renamed selection is a spread copy. Keep the cached text non-enumerable.
         if(Object.isExtensible(item))Object.defineProperty(item,searchText,{value:text});
       }
-      if (matchesTerms(text,terms)) matches.push(index);
+      if (matchesTerms(text,terms)) matches?.push(index);
+      else if (!matches) matches=candidates.slice(0,i);
     }
-    return matches;
+    return matches ?? candidates;
   }
   setQueueTabStop(button) {
     if (this.queueTabStop === button) return;
