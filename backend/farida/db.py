@@ -121,6 +121,17 @@ def decode_manual_fields(value):
     return [] if value == "[]" else json.loads(value)
 
 
+def decode_source_metadata(raw):
+    value = json.loads(raw)
+    if "\\ud" in raw or "\\uD" in raw:
+        # Decode first to preserve emoji pairs and literal escapes. Repair only
+        # lone surrogates in the response, leaving the original backup fields intact.
+        cleaned, changed = re.subn(r"[\ud800-\udfff]", "\ufffd", encode(value))
+        if changed:
+            return json.loads(cleaned)
+    return value
+
+
 def normalized_tags(tags_json):
     return normalize_performer(" ".join(json.loads(tags_json)))
 
@@ -641,8 +652,8 @@ class Database:
         row = dict(row)
         if row["source_type"] not in SINGING_COLLECTION_TYPES:
             row["singing_collection"] = 0
-        row["required_tags"] = json.loads(row["required_tags"])
-        row["last_error"] = json.loads(row["last_error"]) if row["last_error"] else None
+        row["required_tags"] = decode_source_metadata(row["required_tags"])
+        row["last_error"] = decode_source_metadata(row["last_error"]) if row["last_error"] else None
         return row
 
     def _read_source(self, con, source_id, *, include_counts=True):

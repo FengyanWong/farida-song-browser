@@ -1,3 +1,4 @@
+import json
 from contextlib import contextmanager
 
 import pytest
@@ -56,6 +57,31 @@ def test_restored_source_error_survives_listing_and_renaming(settings):
         client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
         renamed = client.patch(f"/api/sources/{source_id}", json={"display_name": "新名称"})
         assert renamed.json() == {**listed, "display_name": "新名称"}
+
+
+def test_restored_source_surrogates_do_not_block_overview_or_edits(settings):
+    with TestClient(create_app(settings, scan_on_start=False)) as client:
+        db = client.app.state.db
+        backup = export_backup(db)
+        source = backup["tables"]["sources"][0]
+        source["required_tags"] = json.dumps(["前\ud800后", "🎵", r"\uD800"])
+        source["last_error"] = json.dumps({"details": [{"message": "低\udfff", "_saved": "🎵"}]})
+        restore_backup(db, backup)
+
+        client.headers["X-Farida-Token"] = client.get("/api/session").json()["token"]
+        edited = client.patch(f"/api/sources/{source['id']}", json={"display_name": "新名称"})
+        assert edited.status_code == 200
+        result = edited.json()
+        assert result["required_tags"] == ["前�后", "🎵", r"\uD800"]
+        assert result["last_error"] == {"details": [{"message": "低�", "_saved": "🎵"}]}
+        assert result in client.get("/api/sources").json()
+        for compact in ("true", "false"):
+            rows = client.get("/api/overview", params={"compact": compact}).json()["sources"]
+            listed = next(row for row in rows if row["id"] == source["id"])
+            assert listed["required_tags"] == result["required_tags"]
+            assert listed["last_error"] == result["last_error"]
+        stored = db.one("SELECT required_tags,last_error FROM sources WHERE id=?", (source["id"],))
+        assert stored == {key: source[key] for key in stored}
 
 
 def test_equivalent_uploader_edits_preserve_memberships_and_history(settings, video):
