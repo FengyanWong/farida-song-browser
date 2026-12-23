@@ -127,11 +127,14 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.match(await text(search),/标签搜索仅检查限定页数，不代表全部视频/);
     pass('Unstarted sources are distinct from legacy unknown counts, and tag discovery explains its bounded coverage');
     const bannerButton=page.locator('#job-banner button');
+    const bannerStatus=page.locator('#job-banner b');
     const bannerFocused=()=>bannerButton.evaluate(button=>button===document.activeElement);
     const updateBanner=async job=>deliver(await holdPoll(),{json:{...overview,jobs:[job,...overview.jobs.slice(1)]}});
     const checkpoints=structuredClone(task.checkpoints);
     checkpoints[complete.id].unavailable=[{...unavailable,upstream_code:62012},{...unavailable,bvid:'BV0000000456',upstream_code:62004}];
+    const pausedStatus=await bannerStatus.elementHandle();
     await bannerButton.focus();await updateBanner({...task,processed:33,checkpoints});
+    assert.ok(await pausedStatus.evaluate(el=>el.isConnected),'Skipped videos changed but the live pause message did not');
     assert.ok(await bannerFocused(),'Resume should keep focus for the same job');
     const skipped=page.locator('#job-history details').filter({hasText:unavailable.bvid});
     assert.match(await skipped.locator('summary').textContent(),/已跳过 2 个不可访问视频/);
@@ -333,6 +336,10 @@ async function until(check,timeout=20000){const end=Date.now()+timeout;while(Dat
     assert.equal(await oldJobSkipped.locator('summary').evaluate(el=>el===document.activeElement),true);
     pass('Skipped-video lists retain their individual open or closed state and keyboard focus across collection updates');
     pass('Retry routes to the selected task; resumed active progress and terminal completion refresh the banner and source actions');
+    const completedStatus=await bannerStatus.elementHandle();
+    await deliver(await holdPoll(),{json:{...overview,bookmarked:overview.bookmarked+1}});
+    assert.ok(await completedStatus.evaluate(el=>el.isConnected));
+    pass('Unrelated changes leave paused and completed scan messages intact in the live region');
     const delayedFailure=await holdPoll();
     const toggle=card(legacy).locator('[data-toggle-source]');
     await toggle.focus();await page.keyboard.press('Enter');await until(()=>!!firstToggle);

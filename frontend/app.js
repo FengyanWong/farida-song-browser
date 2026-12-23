@@ -653,12 +653,17 @@ function jobAdditions(job) {
   if(!checkpoints.length||checkpoints.some(cp=>cp.added_clips==null))return '新增数未记录';
   return `新增 ${checkpoints.reduce((n,cp)=>n+cp.added_clips,0)} 个片段（已收录 ${checkpoints.reduce((n,cp)=>n+(cp.added_included||0),0)}）`;
 }
+let lastJobMessage;
 function renderJobBanner(banner, message, jobId, action, label, disabled) {
   let button=banner.querySelector('button');
+  // Unrelated catalog updates should leave the live region quiet.
+  const sameMessage=message===lastJobMessage;
+  lastJobMessage=message;
   if (action && button?.dataset[action]===jobId) {
     // Keep the actual button mounted so a Space press survives a progress update.
-    button.previousElementSibling.innerHTML=message;
+    if (!sameMessage) button.previousElementSibling.innerHTML=message;
   } else {
+    if (!action && !button && sameMessage) return;
     banner.innerHTML=(action==='cancel'?'<span class="spinner"></span>':'')+`<span>${message}</span>`;
     if (!action) return;
     button=document.createElement('button');
@@ -666,7 +671,7 @@ function renderJobBanner(banner, message, jobId, action, label, disabled) {
     button.dataset[action]=jobId;
     banner.append(button);
   }
-  button.disabled=!!disabled;
+  if (button.disabled!==!!disabled) button.disabled=!!disabled;
   if (button.textContent!==label) button.textContent=label;
 }
 function renderJob() {
