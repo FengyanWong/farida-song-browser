@@ -259,6 +259,10 @@ catalogChannel?.addEventListener('message',async ({data})=>{
 let retryCatalog=false;
 let requestedCatalogScope, requestedCatalogPage;
 const pendingBookmarks=new Set();
+function showCatalogError(message) {
+  catalogLoadError=message;
+  notice(message,true);
+}
 function clearCatalogError() {
   if (catalogLoadError && $('#notice').textContent===catalogLoadError) notice('');
   catalogLoadError=null;
@@ -360,8 +364,7 @@ async function loadClips({retry=false}={}) {
     guardCatalogResults(scope);
     // A failed initial read or filter change leaves no usable rows. Retry once on the next poll.
     retryCatalog=!retry && scope!==displayedCatalogScope && (error.status>=500 || error instanceof TypeError);
-    catalogLoadError=error.message;
-    notice(error.message,true);
+    showCatalogError(error.message);
   } finally {
     if (bookmarksDuringRead===newerBookmarks) bookmarksDuringRead=null;
   }
@@ -1267,6 +1270,8 @@ function scheduleSearch() {
   if (query===catalogQuery) return;
   catalogQuery=query;
   const scope=catalogScope(parameters());
+  // Export can flag a long paste before the search timer runs. Undo may need no new request.
+  if (scope!==null && catalogLoadError===searchLimitMessage) clearCatalogError();
   // Keep previous choices inert until the search runs, in case the user undoes the edit.
   guardCatalogResults(scope,{pendingSearch:true});
   clearTimeout(searchTimer);
@@ -1335,7 +1340,7 @@ const exportError='导出失败，请重试。';
 $('#export-button').onkeydown=preventRepeatedEnter;
 $('#export-button').onclick=async()=>{
   const params=parameters();
-  if (!params) { notice(searchLimitMessage,true); return; }
+  if (!params) return showCatalogError(searchLimitMessage);
   const scope=catalogScope(params);
   if (scope!==displayedCatalogScope) {
     await loadClips();

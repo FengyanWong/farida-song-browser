@@ -593,6 +593,18 @@ print(json.dumps({'ids':ids,'source_ids':[source['id'] for source in sources]},e
     assert.equal(await page.locator('#bulk-bar').evaluate(bar=>bar.inert),false);
     assert.equal(queries.length,readsBeforeUndo);
     pass('Undoing a search before it runs keeps the current page and selection without another request');
+    const limitWarning=await search.evaluate(input=>{
+      input.value='歌'.repeat(2049);input.dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('#export-button').click();
+      const warning=document.querySelector('#notice').textContent;
+      input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+      return warning;
+    });
+    assert.match(limitWarning,/2,048/);
+    assert.ok(await page.locator('#notice').isHidden());
+    assert.equal(await selectedSong.isChecked(),true);
+    assert.equal(queries.length,readsBeforeUndo);
+    pass('Undoing an oversized paste after an immediate Export clears the warning and keeps the selected song');
     const changedOverview=await api('/api/overview?compact=true');
     changedOverview.included=Number(await page.locator('#nav-included').textContent())+1;
     await page.route(url=>url.pathname==='/api/overview',async route=>{
