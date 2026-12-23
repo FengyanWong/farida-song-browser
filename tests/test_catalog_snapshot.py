@@ -230,9 +230,12 @@ def test_restored_duplicate_part_numbers_keep_both_recordings_without_guessing_l
         assert {row["cid"]: row["playback_url"] for row in rows} == expected
     assert db.playback_target(bvid + ":200")["playback_url"] is None
     ids = [bvid + ":" + cid for cid in expected]
-    assert [row["id"] for row in db.saved_queue(ids, compact=True)] == ids[:1]
+    for compact in (False, True):
+        assert [row["id"] for row in db.saved_queue(ids, compact=compact)] == ids[:1]
+        assert db.saved_queue([ids[1]], compact=compact) == []
     db.save_video(source, video, [])
-    assert [row["playback_url"] for row in db.saved_queue(ids, compact=True)] == [url + str(n) for n in (1, 2, 3)]
+    for compact in (False, True):
+        assert [row["playback_url"] for row in db.saved_queue(ids, compact=compact)] == [url + str(n) for n in (1, 2, 3)]
 
 
 def test_public_csv_keeps_invalid_parts_without_linking_to_a_different_part(db, source, video, tmp_path):

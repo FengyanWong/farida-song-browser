@@ -275,6 +275,7 @@ PLAYABLE = f"""p.active=1 AND v.verification_status='verified' AND v.availabilit
 )"""
 PART_URL = "'https://www.bilibili.com/video/' || p.video_bvid || '/?p=' || p.part_number"
 PLAYBACK_URL = f"CASE WHEN {PLAYABLE} THEN {PART_URL} END AS playback_url"
+KNOWN_PLAYABLE_URL = PART_URL + " AS playback_url"
 
 # A missing caption still needs a visible label. Keep grouping based on actual song titles.
 DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P' || p.part_number)"
@@ -283,7 +284,7 @@ DISPLAY_TITLE = "COALESCE(NULLIF(a.display_song_title,''), v.raw_title || ' · P
 QUEUE_FIELDS = (f"p.id,p.video_bvid,p.cid,p.part_number,{DISPLAY_TITLE} AS display_song_title,v.uploader_name,"
                 "p.duration_seconds,v.raw_title,p.raw_part_title")
 QUEUE_COLUMNS = QUEUE_FIELDS + "," + PLAYBACK_URL
-PLAYABLE_QUEUE_COLUMNS = QUEUE_FIELDS + "," + PART_URL + " AS playback_url"
+PLAYABLE_QUEUE_COLUMNS = QUEUE_FIELDS + "," + KNOWN_PLAYABLE_URL
 QUEUE_SELECT = "SELECT " + QUEUE_COLUMNS + CLIP_FROM
 
 # Only combine a long queue with its small checkpoint when a caller reads it.
@@ -304,13 +305,19 @@ ROW_PART_COUNT = PART_COUNT.format(video="p.video_bvid")
 CATALOG_COLUMNS = f"""{{part_count}} AS part_count,
  v.uploader_uid,v.uploader_name,v.raw_title,v.thumbnail_url,v.published_at,
  {DISPLAY_TITLE} AS display_song_title,a.song_group,a.inclusion_status,COALESCE(u.bookmarked,0) AS bookmarked,
- """ + CURATED_CREDIT + "," + PLAYBACK_URL
+ """ + CURATED_CREDIT
 BROWSE_COLUMNS_TEMPLATE = "p.id,p.part_number,p.raw_part_title," + CATALOG_COLUMNS
 DETAIL_COLUMNS_TEMPLATE = """p.*,v.description,v.tags,v.availability_status,v.verification_status,v.statistics,
  v.stats_fetched_at,v.stats_scope,v.fetched_at,v.provenance,
  a.classification_reason,a.classification_version,a.manual_fields,COALESCE(u.notes,'') AS notes,""" + CATALOG_COLUMNS
-DETAIL_COLUMNS = DETAIL_COLUMNS_TEMPLATE.format(part_count=ROW_PART_COUNT)
-CLIP_SELECT = "SELECT " + DETAIL_COLUMNS + CLIP_FROM
+
+
+def catalog_columns(compact, part_count=ROW_PART_COUNT, *, playable_only=False):
+    template = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
+    return template.format(part_count=part_count) + "," + (KNOWN_PLAYABLE_URL if playable_only else PLAYBACK_URL)
+
+
+CLIP_SELECT = "SELECT " + catalog_columns(False) + CLIP_FROM
 GROUP_KEY = """COALESCE(
     CASE WHEN a.song_group != '' THEN NULLIF(fold(a.song_group),'') END,
     NULLIF(fold(a.display_song_title),''), p.id)"""
@@ -457,11 +464,10 @@ def ordered_catalog_sql(columns, where, order, grouped, extra_join=""):
 
 
 def page_columns(compact, reference):
-    columns = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
     if reference and reference[1] is None:
         # Rows from one upload share the count of all its active parts.
-        return columns.format(part_count=PART_COUNT.format(video="?")), (reference[0],)
-    return columns.format(part_count=ROW_PART_COUNT), ()
+        return catalog_columns(compact, PART_COUNT.format(video="?")), (reference[0],)
+    return catalog_columns(compact), ()
 
 
 def selected_page_columns(con, compact, ids, reference=None):
@@ -480,7 +486,7 @@ def page_rows_sql(columns, ids_json):
             + CLIP_JOINS + " ORDER BY requested.key")
 
 
-def multipart_rows_sql(compact, page_sql=None):
+def multipart_rows_sql(compact, page_sql=None, *, playable_only=False):
     # Count active siblings once per upload. Grouped pages and saved queues restore their own order.
     if page_sql is None:
         page = "SELECT p.id, p.video_bvid" + REQUESTED_PARTS_FROM
@@ -489,8 +495,7 @@ def multipart_rows_sql(compact, page_sql=None):
         page = ("SELECT id, video_bvid, ROW_NUMBER() OVER () AS ordinal "
                 f"FROM (SELECT p.id, p.video_bvid{page_sql})")
         order = " ORDER BY page.ordinal"
-    template = BROWSE_COLUMNS_TEMPLATE if compact else DETAIL_COLUMNS_TEMPLATE
-    columns = template.format(part_count="counts.total")
+    columns = catalog_columns(compact, "counts.total", playable_only=playable_only)
     count = PART_COUNT.format(video="page.video_bvid")
     return f"""WITH page AS ({page}), counts AS (
         SELECT video_bvid, {count} AS total FROM page GROUP BY video_bvid
@@ -1019,7 +1024,7 @@ class Database:
         broad_multipart = self._average_parts_per_upload >= 2 and not reference and not filters.get("bookmarked")
         if format == "json" and (where in (ACTIVE_CLIPS, CLIPS_BY_STATUS) or broad_multipart):
             # Count all active siblings once per upload, including those outside the filter.
-            columns = DETAIL_COLUMNS_TEMPLATE.format(part_count="COALESCE(counts.total,1)")
+            columns = catalog_columns(False, "COALESCE(counts.total,1)")
             upload_where, count_args = upload_filters(**filters)
             count_filter = ""
             if upload_where:
@@ -1196,12 +1201,12 @@ class Database:
         by_id = dict.fromkeys(clip_ids)
         ids = sorted(by_id)
         with self.connect() if connection is None else nullcontext(connection) as con:
+            # The WHERE clause checks availability and part uniqueness for both queue formats.
             # Skip grouping if the last overview contained only single-part uploads.
             if not compact and len(ids) > 1 and self._average_parts_per_upload != 1:
-                sql = multipart_rows_sql(compact=False)
+                sql = multipart_rows_sql(compact=False, playable_only=True)
             else:
-                # The WHERE clause already excludes unavailable recordings.
-                columns = PLAYABLE_QUEUE_COLUMNS if compact else DETAIL_COLUMNS
+                columns = PLAYABLE_QUEUE_COLUMNS if compact else catalog_columns(False, playable_only=True)
                 joins = CLIP_METADATA_JOINS if compact else CLIP_JOINS
                 sql = "SELECT " + columns + REQUESTED_PARTS_FROM + joins
             for row in dict_rows(con.execute(sql + " WHERE " + PLAYABLE, (encode(ids),))):
